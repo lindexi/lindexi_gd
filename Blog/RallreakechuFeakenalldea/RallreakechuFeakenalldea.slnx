@@ -5,12 +5,12 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/Lib/">
-    <Project Path="../SemanticKernelSamples/Microsoft.Agents.AI.Extensions/src/Microsoft.Extensions.AI.DeepSeek/Microsoft.Extensions.AI.DeepSeek.csproj" />
-    <Project Path="../SemanticKernelSamples/Microsoft.Agents.AI.Reasoning/Microsoft.Agents.AI.Reasoning.csproj" />
+    <Project Path="../PrismCodingAgent/Code/Lib/Microsoft.Agents.AI.Extensions/src/Microsoft.Extensions.AI.DeepSeek/Microsoft.Extensions.AI.DeepSeek.csproj" />
+    <Project Path="../PrismCodingAgent/Code/Lib/Microsoft.Agents.AI.Reasoning/Microsoft.Agents.AI.Reasoning.csproj" />
   </Folder>
   <Folder Name="/Lib/AgentLib/">
-    <Project Path="../SemanticKernelSamples/AgentLib/AgentLib.Tests/AgentLib.Tests.csproj" />
-    <Project Path="../SemanticKernelSamples/AgentLib/AgentLib/AgentLib.csproj" />
+    <Project Path="../PrismCodingAgent/Code/Lib/AgentLib/AgentLib.Tests/AgentLib.Tests.csproj" />
+    <Project Path="../PrismCodingAgent/Code/Lib/AgentLib/AgentLib/AgentLib.csproj" />
   </Folder>
   <Folder Name="/Lib/LightTextEditorPlus/">
     <Project Path="../LightTextEditorPlus/Analyzers/TextEditorInternalAnalyzer/TextEditorInternalAnalyzer.csproj" />

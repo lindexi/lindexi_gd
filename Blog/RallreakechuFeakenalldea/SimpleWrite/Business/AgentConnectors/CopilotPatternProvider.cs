@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 using AgentLib.Model;
 using AvaloniaAgentLib.ViewModel;
@@ -13,7 +14,7 @@ namespace SimpleWrite.Business.AgentConnectors;
 
 sealed class CopilotPatternProvider(CopilotViewModel copilotViewModel, ConfigurationManager configurationManager)
 {
-    public void AddCopilotPatterns(CommandPatternManager commandPatternManager)
+    public async Task AddCopilotPatternsAsync(CommandPatternManager commandPatternManager)
     {
         ArgumentNullException.ThrowIfNull(commandPatternManager);
 
@@ -41,10 +42,10 @@ sealed class CopilotPatternProvider(CopilotViewModel copilotViewModel, Configura
             return copilotViewModel.SendMessageInNewSessionAsync(prompt);
         }, supportSingleLine: false, priority: 160);
 
-        AddXmlAbilityPatterns(commandPatternManager);
+        await AddXmlAbilityPatternsAsync(commandPatternManager);
     }
 
-    private void AddXmlAbilityPatterns(CommandPatternManager commandPatternManager)
+    private async Task AddXmlAbilityPatternsAsync(CommandPatternManager commandPatternManager)
     {
         var loadErrorList = new List<string>();
         foreach (var ability in CopilotAbilityLoader.Load(configurationManager, loadErrorList))
@@ -59,7 +60,7 @@ sealed class CopilotPatternProvider(CopilotViewModel copilotViewModel, Configura
         if (loadErrorList.Count > 0)
         {
             string message = "以下 Copilot 能力文件未成功加载：" + Environment.NewLine + string.Join(Environment.NewLine, loadErrorList);
-            copilotViewModel.ChatMessages.Add(CopilotChatMessage.CreateAssistant(message, isPresetInfo: true));
+            await copilotViewModel.SelectedSession.AddMessageAsync(CopilotChatMessage.CreateAssistant(message, isPresetInfo: true));
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using AgentLib;
+using AgentLib;
 using AgentLib.Model;
 
 using Microsoft.Agents.AI;
@@ -78,7 +78,7 @@ public class CopilotViewModel : CopilotChatManager
             nestedSubAgentItem.MessageItems.Add(new CopilotChatTextItem("已定位 Docs/Knowledge"));
             subAgentItem.MessageItems.Add(nestedSubAgentItem);
             copilotChatMessage.MessageItems.Add(subAgentItem);
-            session.ChatMessages.Add(copilotChatMessage);
+            session.Entries.Add(copilotChatMessage);
         }
     }
 
