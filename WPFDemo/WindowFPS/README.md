@@ -8,6 +8,20 @@ Windows 11 桌面工具。通过系统捕获选择器选择目标，在小窗口
 - 分发：运行 Windows x64 自包含发布目录中的 `WindowFPS.exe`，无需另外安装 .NET。
 - Windows 11 22H2 及以上版本使用系统 Mica；不能启用时使用纯色背景。
 
+## 命令行采样
+
+不传参数时仍打开手动界面。自动模式需要指定一个目标、采样时长和新建的 CSV 文件路径。例如：
+
+- `WindowFPS.exe --foreground --duration 10 --output "D:\Reports\foreground.csv"`
+- `WindowFPS.exe --hwnd 0x001204AE --duration 5.5 --output "D:\Reports\window.csv"`
+- `WindowFPS.exe --help`
+
+`--foreground` 只使用程序启动时的前台窗口，不跟随焦点切换。如果从已在前台的终端启动，目标可能就是终端，建议用 `--hwnd` 指定窗口。`--hwnd` 接受十进制或 `0x` 十六进制句柄。`--duration` 的单位是秒，支持小数（0.001–86400 秒）。`--output` 的父目录必须存在，不会覆盖已有文件。
+
+自动模式的状态窗使用 `WS_EX_NOACTIVATE`，并通过 `WDA_EXCLUDEFROMCAPTURE` 请求 Windows 将**状态窗自身**排除在录屏之外，不改变目标窗口或系统捕获提示。系统拒绝排除时不显示状态窗，采样继续；不保证所有录屏方式都遵守此设置。手动模式保留正常的焦点和键盘操作。
+
+CSV 每约 250 毫秒写入一行，并在采样结束时写入最后一行。列为 `elapsed_seconds,capture_fps,status`；`capture_fps` 仍是最近一秒内收到的捕获帧数，采样启动不足一秒时只包含已收到的帧。没有新帧时该字段留空，状态为 `no_frames`；有帧时为 `capturing`；捕获提前停止时写入 `stopped`，保留已写入的数据。退出码：`0` 表示正常完成或显示帮助，`1` 表示运行失败或提前停止，`2` 表示参数无效。
+
 ## 读数含义
 
 每 250 毫秒更新一次，读数是最近 1 秒内收到的捕获帧数。它不是目标程序的渲染帧率，也不是显示器刷新率。统计过程不把图像像素复制到 CPU。

@@ -4,7 +4,7 @@ using WinRT;
 
 namespace WindowFPS;
 
-internal static class NativeMethods
+internal static partial class NativeMethods
 {
     private const uint D3D11CreateDeviceBgraSupport = 0x20;
     private const uint D3D11SdkVersion = 7;
