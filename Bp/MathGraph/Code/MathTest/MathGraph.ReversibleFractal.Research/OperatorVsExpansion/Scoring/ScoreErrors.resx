@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="EmptyResidual" xml:space="preserve"><value>At least one residual entry is required.</value></data>
+  <data name="NonFiniteInput" xml:space="preserve"><value>All entries must be finite.</value></data>
+  <data name="RowCountMismatch" xml:space="preserve"><value>The Jacobian must have one row per residual entry.</value></data>
+</root>

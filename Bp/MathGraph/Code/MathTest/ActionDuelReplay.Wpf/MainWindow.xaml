@@ -1,0 +1,113 @@
+<Window x:Class="MathGraph.ActionDuelReplay.MainWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{StaticResource WindowTitle}" Language="zh-CN" FontSize="14"
+        Width="1040" Height="850" MinWidth="610" MinHeight="440"
+        Background="{StaticResource PageBrush}" UseLayoutRounding="True">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource LineBrush}"
+                BorderThickness="0,0,0,1" Padding="24,16,24,12">
+            <StackPanel>
+                <TextBlock Text="{StaticResource Heading}" FontSize="30" FontWeight="Bold" />
+                <TextBlock Style="{StaticResource Hint}" Text="{StaticResource Intro}" Margin="0,3,0,12" />
+                <StackPanel x:Name="ReplayControls" IsEnabled="False">
+                    <WrapPanel Margin="0,0,0,8">
+                        <StackPanel Margin="0,0,14,0">
+                            <TextBlock x:Name="TaskLabel" Text="{StaticResource TaskLabel}" />
+                            <ComboBox x:Name="TaskPicker" Margin="0,3,0,0" AutomationProperties.LabeledBy="{Binding ElementName=TaskLabel}"
+                                      SelectionChanged="TaskChanged" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,0">
+                            <TextBlock x:Name="CheckpointLabel" Text="{StaticResource CheckpointLabel}" />
+                            <ComboBox x:Name="CheckpointPicker" Margin="0,3,0,0" AutomationProperties.LabeledBy="{Binding ElementName=CheckpointLabel}"
+                                      SelectionChanged="CheckpointChanged" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock x:Name="SeedLabel" Text="{StaticResource SeedLabel}" />
+                            <ComboBox x:Name="SeedPicker" Margin="0,3,0,0" AutomationProperties.LabeledBy="{Binding ElementName=SeedLabel}"
+                                      SelectionChanged="SeedChanged" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="PreviousButton" Content="{StaticResource Previous}" Click="PreviousClicked" Margin="0,0,6,0" />
+                        <UniformGrid Grid.Column="1" Rows="1">
+                            <RadioButton x:Name="WarmupButton" GroupName="Stage" Style="{StaticResource StageButton}" Click="StageClicked">
+                                <TextBlock Text="{StaticResource WarmupStage}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" TextAlignment="Center" />
+                            </RadioButton>
+                            <RadioButton x:Name="HandoffButton" GroupName="Stage" Style="{StaticResource StageButton}" Click="StageClicked">
+                                <TextBlock Text="{StaticResource HandoffStage}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" TextAlignment="Center" />
+                            </RadioButton>
+                            <RadioButton x:Name="PilotButton" GroupName="Stage" Style="{StaticResource StageButton}" Click="StageClicked">
+                                <TextBlock Text="{StaticResource PilotStage}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" TextAlignment="Center" />
+                            </RadioButton>
+                            <RadioButton x:Name="SelectionButton" GroupName="Stage" Style="{StaticResource StageButton}" Click="StageClicked">
+                                <TextBlock Text="{StaticResource SelectionStage}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" TextAlignment="Center" />
+                            </RadioButton>
+                            <RadioButton x:Name="OutcomeButton" GroupName="Stage" Style="{StaticResource StageButton}" Click="StageClicked">
+                                <TextBlock Text="{StaticResource OutcomeStage}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" TextAlignment="Center" />
+                            </RadioButton>
+                        </UniformGrid>
+                        <Button Grid.Column="2" x:Name="NextButton" Content="{StaticResource Next}" Click="NextClicked" Margin="6,0,0,0" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <ScrollViewer x:Name="BodyScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,16">
+                <Border x:Name="StatusPanel" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="StatusTitle" Style="{StaticResource SectionTitle}" Text="{StaticResource Loading}"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="StatusDetail" Style="{StaticResource Hint}" />
+                        <Button x:Name="RetryButton" Content="{StaticResource Retry}" Click="RetryClicked" Visibility="Collapsed"
+                                HorizontalAlignment="Left" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+                <StackPanel x:Name="ReplayContent" Visibility="Collapsed">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock x:Name="StageHeading" Style="{StaticResource SectionTitle}" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="StageDetail" />
+                            <Border x:Name="GatePanel" Background="{StaticResource SoftAccentBrush}" CornerRadius="5" Padding="9"
+                                    Margin="0,10,0,0">
+                                <TextBlock x:Name="GateStatus" FontWeight="SemiBold" />
+                            </Border>
+                            <StackPanel x:Name="PilotPanel" Margin="0,8,0,0">
+                                <TextBlock x:Name="ExpansionScore" />
+                                <TextBlock x:Name="OperatorScore" />
+                            </StackPanel>
+                            <UniformGrid x:Name="GraphPanel" Margin="0,12,0,0" SizeChanged="GraphPanelResized" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{StaticResource CostsTitle}" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="{StaticResource CostsHint}" Style="{StaticResource Hint}" />
+                            <TextBlock x:Name="CostsDetail" Margin="0,4,0,0" />
+                            <ProgressBar x:Name="BudgetBar" Height="8" Margin="0,10,0,7" Foreground="{StaticResource AccentBrush}"
+                                         AutomationProperties.Name="{StaticResource Spent}" />
+                            <Grid x:Name="CostGrid" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="ResultsPanel" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{StaticResource ResultsTitle}" Style="{StaticResource SectionTitle}" />
+                            <Grid x:Name="ResultsGrid" />
+                            <TextBlock Text="{StaticResource Footnote}" Style="{StaticResource Hint}" Margin="0,8,0,0" />
+                            <TextBlock Text="{StaticResource GapTitle}" Style="{StaticResource SectionTitle}" Margin="0,14,0,8" />
+                            <TextBlock Text="{StaticResource GapDefinitions}" />
+                            <TextBlock x:Name="ValidationGap" Margin="0,8,0,2" FontWeight="SemiBold" />
+                            <TextBlock x:Name="TestGap" Margin="0,0,0,8" FontWeight="SemiBold" />
+                            <TextBlock Text="{StaticResource GapNote}" Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

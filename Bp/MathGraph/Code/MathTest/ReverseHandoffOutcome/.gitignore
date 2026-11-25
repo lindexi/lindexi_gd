@@ -1,0 +1,9 @@
+bin/
+obj/
+/*.dll
+/*.exe
+/*.pdb
+/ReverseHandoffOutcome.deps.json
+/ReverseHandoffOutcome.runtimeconfig.json
+/results/*
+!/results/outcome.json

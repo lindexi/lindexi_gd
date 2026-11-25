@@ -1,0 +1,8 @@
+/bin/
+/obj/
+/results/*.dll
+/results/*.exe
+/results/InteractionIncrementalProbe.pdb
+/results/InteractionIncrementalProbe.deps.json
+/results/InteractionIncrementalProbe.runtimeconfig.json
+/results/results/

@@ -1,0 +1,9 @@
+/bin/
+/obj/
+/results/*
+!/results/action.json
+/*.dll
+/*.exe
+/*.pdb
+/InteractionBlindAction.deps.json
+/InteractionBlindAction.runtimeconfig.json
