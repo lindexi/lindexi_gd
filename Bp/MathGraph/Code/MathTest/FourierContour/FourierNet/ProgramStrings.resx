@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Usage" xml:space="preserve"><value>用法：
+  FourierNet train [--assets 目录] [--model 文件] [--epochs 轮数] [--seed 整数]
+  FourierNet predict --image 图片 [--model 文件] [--output JSON文件]
+默认使用 FourierContour 下的 Assets 和 artifacts/contour-model.bin，训练 160 轮，种子为 42。
+模型由 ContourModel 保存和加载；推理默认在控制台显示系数和公式。</value></data>
+  <data name="UnknownCommand" xml:space="preserve"><value>未知命令：{0}</value></data>
+  <data name="UnknownOption" xml:space="preserve"><value>未知选项：{0}</value></data>
+  <data name="MissingValue" xml:space="preserve"><value>选项缺少值：{0}</value></data>
+  <data name="DuplicateOption" xml:space="preserve"><value>选项重复：{0}</value></data>
+  <data name="InvalidInteger" xml:space="preserve"><value>选项 {0} 需要一个整数。</value></data>
+  <data name="PositiveEpochs" xml:space="preserve"><value>训练轮数必须大于零。</value></data>
+  <data name="ImageRequired" xml:space="preserve"><value>推理需要 --image 指定输入图片。</value></data>
+  <data name="OutputOverwritesInput" xml:space="preserve"><value>推理输出路径不能覆盖输入图片或模型。</value></data>
+  <data name="OutputFileRequired" xml:space="preserve"><value>请为推理输出指定文件路径。</value></data>
+  <data name="Canceled" xml:space="preserve"><value>训练已取消。</value></data>
+  <data name="ModelSaved" xml:space="preserve"><value>模型已保存：{0}</value></data>
+  <data name="Coefficients" xml:space="preserve"><value>系数 [x0,y0,a1,b1,c1,d1,...]：{0}</value></data>
+  <data name="PredictionSaved" xml:space="preserve"><value>系数和公式已导出：{0}</value></data>
+</root>

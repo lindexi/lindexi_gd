@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="GettingStarted" xml:space="preserve"><value>请选择图片和已保存的模型。如果还没有模型文件，请先训练并保存模型，再选择该文件。</value></data>
+  <data name="ImageRequired" xml:space="preserve"><value>已选定模型文件，请选择要预测的图片。</value></data>
+  <data name="ModelRequired" xml:space="preserve"><value>已显示原图。请选择已保存的模型；如果模型尚未生成，请先训练并保存。</value></data>
+  <data name="ModelNotFound" xml:space="preserve"><value>找不到所选模型文件。请重新选择；如果模型尚未生成，请先训练并保存。</value></data>
+  <data name="SelectImage" xml:space="preserve"><value>选择要预测的图片</value></data>
+  <data name="ImageFilter" xml:space="preserve"><value>图像文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|所有文件|*.*</value></data>
+  <data name="SelectModel" xml:space="preserve"><value>选择已保存的 FourierNet 模型</value></data>
+  <data name="ModelFilter" xml:space="preserve"><value>FourierNet 权重|*.bin|所有文件|*.*</value></data>
+  <data name="ReadingImage" xml:space="preserve"><value>正在读取原图…</value></data>
+  <data name="LoadingModel" xml:space="preserve"><value>正在加载模型…</value></data>
+  <data name="Predicting" xml:space="preserve"><value>正在预测轮廓…</value></data>
+  <data name="Completed" xml:space="preserve"><value>预测完成。轮廓超出图像的部分会被裁剪。</value></data>
+  <data name="ImageError" xml:space="preserve"><value>无法读取图片：{0}</value></data>
+  <data name="ModelError" xml:space="preserve"><value>无法加载模型：{0}</value></data>
+  <data name="PredictionError" xml:space="preserve"><value>预测失败：{0}</value></data>
+</root>

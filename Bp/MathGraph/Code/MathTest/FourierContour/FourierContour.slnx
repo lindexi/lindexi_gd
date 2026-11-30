@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="FourierNet/FourierNet.csproj" />
+  <Project Path="FourierNet.Tests/FourierNet.Tests.csproj" />
+  <Project Path="FourierNet.Wpf/FourierNet.Wpf.csproj" />
+</Solution>
