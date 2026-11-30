@@ -23,7 +23,7 @@ internal static class Program
             switch (args[0])
             {
                 case "train":
-                    Train(ParseOptions(args, "--assets", "--model", "--epochs", "--seed"));
+                    Train(ParseOptions(args, "--assets", "--validation", "--model", "--epochs", "--seed", "--max-side"));
                     break;
                 case "predict":
                     Predict(ParseOptions(args, "--image", "--model", "--output"));
@@ -55,13 +55,20 @@ internal static class Program
 
     private static void Train(Dictionary<string, string> options)
     {
-        int epochs = ReadInt(options, "--epochs", 160);
+        var defaults = new TrainingSettings();
+        int epochs = ReadInt(options, "--epochs", defaults.Epochs);
         if (epochs <= 0)
         {
             throw new UsageException(Text("PositiveEpochs"));
         }
 
-        int seed = ReadInt(options, "--seed", 42);
+        int maxSide = ReadInt(options, "--max-side", defaults.MaxInputSide);
+        if (maxSide is < ContourModel.MinNetworkSide or > ContourModel.MaxNetworkSide)
+        {
+            throw new UsageException(Text("InvalidMaxSide"));
+        }
+
+        int seed = ReadInt(options, "--seed", defaults.Seed);
         string directory = FindProjectDirectory();
         string assets = Path.GetFullPath(options.GetValueOrDefault("--assets") ?? Path.Combine(directory, "Assets"));
         string modelPath = GetModelPath(options, directory);
@@ -75,8 +82,11 @@ internal static class Program
         Console.CancelKeyPress += cancel;
         try
         {
-            var report = ContourTrainer.Train(assets, modelPath, epochs, seed, cancellation.Token);
+            var report = ContourTrainer.Train(assets, modelPath,
+                new TrainingSettings(Epochs: epochs, Seed: seed, MaxInputSide: maxSide,
+                    ValidationDirectory: options.GetValueOrDefault("--validation")), cancellationToken: cancellation.Token);
             Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            Console.WriteLine(Message("LossReport", Text("NormalizedBoundaryLoss")));
             Console.WriteLine(Message("ModelSaved", modelPath));
         }
         finally
@@ -102,7 +112,7 @@ internal static class Program
         }
 
         var model = ContourModel.Load(modelPath);
-        float[] coefficients = model.Predict(ContourData.ReadImage(imagePath));
+        float[] coefficients = model.PredictImage(imagePath);
         string formula = ContourData.FormatFormula(coefficients);
         if (outputPath is null)
         {

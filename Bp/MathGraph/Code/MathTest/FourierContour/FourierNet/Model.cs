@@ -1,37 +1,59 @@
 using System;
 using System.IO;
-using System.Numerics;
 using System.Threading;
 
 namespace FourierContour;
 
-/// <summary>在 CPU 上将 32×32 前景强度回归为八阶傅里叶轮廓系数。</summary>
+/// <summary>在 CPU 上将图像前景强度回归为 24 阶傅里叶轮廓系数。</summary>
 public sealed class ContourModel
 {
     private const int FileSignature = 0x544E4346; // FCNT
-    private const int FileVersion = 1;
-    private const int PooledSide = ContourData.Side / 2;
-    internal const int InputCount = PooledSide * PooledSide;
-    internal const int HiddenCount = 48;
+    private const int FileVersion = 4;
+    private const int FileSize = 9 * sizeof(int) + ConvEncoder.ParameterCount * sizeof(float);
+    internal const int MinNetworkSide = 32;
+    internal const int MaxNetworkSide = 1024;
     internal const int OutputCount = 2 + 4 * ContourData.Order;
-    internal const int HiddenBiasOffset = HiddenCount * InputCount;
-    internal const int OutputWeightOffset = HiddenBiasOffset + HiddenCount;
-    internal const int OutputBiasOffset = OutputWeightOffset + OutputCount * HiddenCount;
-    internal const int ParameterCount = OutputBiasOffset + OutputCount;
 
     private readonly float[] _parameters;
 
-    internal ContourModel(float[] parameters) => _parameters = parameters;
-
-    /// <summary>预测可以直接交给 <see cref="ContourData.Decode"/> 的轮廓系数。</summary>
-    public float[] Predict(float[] pixels)
+    private ContourModel(float[] parameters, int maxInputSide)
     {
-        ArgumentNullException.ThrowIfNull(pixels);
-        Span<float> input = stackalloc float[InputCount];
-        Span<float> hidden = stackalloc float[HiddenCount];
+        _parameters = parameters;
+        MaxInputSide = maxInputSide;
+    }
+
+    /// <summary>图像输入的最长边上限。</summary>
+    public int MaxInputSide { get; }
+
+    internal static ContourModel CreateConvolutional(float[] parameters, int maxInputSide)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxInputSide, MinNetworkSide);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxInputSide, MaxNetworkSide);
+        if (parameters.Length != ConvEncoder.ParameterCount)
+        {
+            throw new ArgumentException("卷积模型参数数量与配置不一致。", nameof(parameters));
+        }
+
+        return new ContourModel(parameters, maxInputSide);
+    }
+
+    internal ContourModel CreateSnapshot() => new((float[])_parameters.Clone(), MaxInputSide);
+
+    /// <summary>按模型的最长边上限读取图像并预测轮廓系数。</summary>
+    public float[] PredictImage(string path) => Predict(ContourData.ReadNetworkImage(path, MaxInputSide));
+
+    /// <summary>用卷积模型预测预处理图像的轮廓系数；图像最长边不能超过 <see cref="MaxInputSide"/>。</summary>
+    public float[] Predict(NetworkImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        if (Math.Max(image.Width, image.Height) > MaxInputSide)
+        {
+            throw new ArgumentException("图像最长边超过模型配置的上限。", nameof(image));
+        }
+
         var output = new float[OutputCount];
-        PrepareInput(pixels, input);
-        Forward(input, hidden, output);
+        ConvEncoder.Forward(_parameters, ConvEncoder.Prepare(image.Pixels, image.Width, image.Height), output);
         foreach (float coefficient in output)
         {
             if (!float.IsFinite(coefficient))
@@ -43,22 +65,28 @@ public sealed class ContourModel
         return output;
     }
 
-    /// <summary>读取并校验版本、网络维度及模型参数。</summary>
+    /// <summary>读取 v4 模型并校验文件大小、网络维度及模型参数。</summary>
     public static ContourModel Load(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         using var stream = File.OpenRead(path);
         using var reader = new BinaryReader(stream);
-        const int headerSize = 6 * sizeof(int);
-        if (stream.Length != headerSize + ParameterCount * sizeof(float) ||
-            reader.ReadInt32() != FileSignature || reader.ReadInt32() != FileVersion ||
-            reader.ReadInt32() != ContourData.Side || reader.ReadInt32() != InputCount ||
-            reader.ReadInt32() != HiddenCount || reader.ReadInt32() != OutputCount)
+        const string invalidFormat = "轮廓模型的文件格式、版本或网络维度不匹配。";
+        if (stream.Length != FileSize || reader.ReadInt32() != FileSignature || reader.ReadInt32() != FileVersion)
         {
-            throw new InvalidDataException("轮廓模型的文件格式、版本或网络维度不匹配。");
+            throw new InvalidDataException(invalidFormat);
         }
 
-        var parameters = new float[ParameterCount];
+        int maxInputSide = reader.ReadInt32();
+        if (maxInputSide is < MinNetworkSide or > MaxNetworkSide ||
+            reader.ReadInt32() != ConvEncoder.GridSide || reader.ReadInt32() != ConvEncoder.ChannelCount ||
+            reader.ReadInt32() != OutputCount || reader.ReadInt32() != ConvEncoder.KernelSide ||
+            reader.ReadInt32() != ConvEncoder.CoarseSide || reader.ReadInt32() != ConvEncoder.ParameterCount)
+        {
+            throw new InvalidDataException(invalidFormat);
+        }
+
+        var parameters = new float[ConvEncoder.ParameterCount];
         for (int i = 0; i < parameters.Length; i++)
         {
             float value = reader.ReadSingle();
@@ -70,7 +98,7 @@ public sealed class ContourModel
             parameters[i] = value;
         }
 
-        return new ContourModel(parameters);
+        return new ContourModel(parameters, maxInputSide);
     }
 
     /// <summary>将模型保存到指定路径；完整写入后才替换已有文件。</summary>
@@ -86,6 +114,7 @@ public sealed class ContourModel
         Directory.CreateDirectory(directory);
         string temporaryPath = Path.Combine(directory, $".contour-{Guid.NewGuid():N}.tmp");
         var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        bool committed = false;
         try
         {
             using (stream)
@@ -93,97 +122,34 @@ public sealed class ContourModel
             {
                 writer.Write(FileSignature);
                 writer.Write(FileVersion);
-                writer.Write(ContourData.Side);
-                writer.Write(InputCount);
-                writer.Write(HiddenCount);
+                writer.Write(MaxInputSide);
+                writer.Write(ConvEncoder.GridSide);
+                writer.Write(ConvEncoder.ChannelCount);
                 writer.Write(OutputCount);
+                writer.Write(ConvEncoder.KernelSide);
+                writer.Write(ConvEncoder.CoarseSide);
+                writer.Write(ConvEncoder.ParameterCount);
+
                 foreach (float value in _parameters)
                 {
                     if (!float.IsFinite(value))
                     {
                         throw new InvalidOperationException("不能保存包含非有限参数的模型。");
                     }
-
                     writer.Write(value);
                 }
             }
 
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, destination, overwrite: true);
+            committed = true;
         }
         finally
         {
-            File.Delete(temporaryPath);
-        }
-    }
-
-    internal static void PrepareInput(float[] pixels, Span<float> input)
-    {
-        const int side = ContourData.Side;
-        if (pixels.Length != side * side)
-        {
-            throw new ArgumentException("输入必须包含 32×32 个像素。", nameof(pixels));
-        }
-
-        foreach (float pixel in pixels)
-        {
-            if (!float.IsFinite(pixel) || pixel < 0 || pixel > 1)
+            if (!committed)
             {
-                throw new ArgumentException("像素强度必须为 [0, 1] 内的有限数。", nameof(pixels));
+                File.Delete(temporaryPath);
             }
         }
-
-        for (int y = 0; y < PooledSide; y++)
-        {
-            for (int x = 0; x < PooledSide; x++)
-            {
-                int index = 2 * (y * side + x);
-                float a = pixels[index];
-                float b = pixels[index + 1];
-                float c = pixels[index + side];
-                float d = pixels[index + side + 1];
-                // 最大池化保留细线，平均池化保留局部覆盖率。
-                input[y * PooledSide + x] = 0.5f * MathF.Max(MathF.Max(a, b), MathF.Max(c, d)) +
-                    0.125f * (a + b + c + d);
-            }
-        }
-    }
-
-    internal void Forward(ReadOnlySpan<float> input, Span<float> hidden, Span<float> output)
-    {
-        for (int h = 0; h < HiddenCount; h++)
-        {
-            float sum = _parameters[HiddenBiasOffset + h] + Dot(input, h * InputCount);
-            hidden[h] = MathF.Tanh(sum);
-        }
-
-        for (int o = 0; o < OutputCount; o++)
-        {
-            output[o] = _parameters[OutputBiasOffset + o] + Dot(hidden, OutputWeightOffset + o * HiddenCount);
-        }
-    }
-
-    private float Dot(ReadOnlySpan<float> values, int offset)
-    {
-        int i = 0;
-        float sum = 0;
-        if (Vector.IsHardwareAccelerated)
-        {
-            var accumulator = Vector<float>.Zero;
-            int width = Vector<float>.Count;
-            for (; i <= values.Length - width; i += width)
-            {
-                accumulator += new Vector<float>(values.Slice(i, width)) * new Vector<float>(_parameters, offset + i);
-            }
-
-            sum = Vector.Sum(accumulator);
-        }
-
-        for (; i < values.Length; i++)
-        {
-            sum += values[i] * _parameters[offset + i];
-        }
-
-        return sum;
     }
 }

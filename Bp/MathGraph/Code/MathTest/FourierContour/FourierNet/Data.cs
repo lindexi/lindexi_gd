@@ -6,11 +6,36 @@ namespace FourierContour;
 
 public static partial class ContourData
 {
-    public const int Side = 32;
-    public const int Order = 8;
+    public const int Order = 24;
+    private const int LabelMaxSide = 512;
 
-    /// <summary>读取行优先排列的 32×32 前景对比强度，取值为 [0, 1]。</summary>
-    public static float[] ReadImage(string path)
+    /// <summary>读取行优先排列的前景对比强度（[0, 1]），仅在长边超出 32 到 1024 之间的指定上限时等比缩小。</summary>
+    public static NetworkImage ReadNetworkImage(string path, int maxSide)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxSide, ContourModel.MinNetworkSide);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxSide, ContourModel.MaxNetworkSide);
+
+        var (pixels, columns, rows) = ReadIntensities(path, maxSide, forLabel: false);
+        return new NetworkImage(columns, rows, pixels);
+    }
+
+    /// <summary>从原图的高分辨率前景强度提取最大连通域的外边界，并计算傅里叶系数。</summary>
+    public static float[] ReadLabel(string path)
+    {
+        var (pixels, columns, rows) = ReadIntensities(path, LabelMaxSide, forLabel: true);
+        return MakeHighResolutionLabel(pixels, columns, rows, path);
+    }
+
+    private static (float[] Pixels, int Columns, int Rows) ReadIntensities(string path, int maxSide, bool forLabel)
+    {
+        var (source, width, height, stride) = ReadBitmap(path);
+        double scale = Math.Min(1.0, (double)maxSide / Math.Max(width, height));
+        int columns = Math.Max(1, (int)Math.Round(width * scale));
+        int rows = Math.Max(1, (int)Math.Round(height * scale));
+        return (SampleIntensities(source, width, height, stride, columns, rows, forLabel), columns, rows);
+    }
+
+    private static (byte[] Source, int Width, int Height, int Stride) ReadBitmap(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -22,17 +47,21 @@ public static partial class ContourData
         int stride = checked(width * 4);
         var source = new byte[checked(stride * height)];
         bitmap.CopyPixels(source, stride, 0);
+        return (source, width, height, stride);
+    }
 
+    private static float[] SampleIntensities(byte[] source, int width, int height, int stride, int columns, int rows, bool forLabel)
+    {
         uint background = FindBackground(source, width, height, stride);
-        var pixels = new float[Side * Side];
-        for (int y = 0; y < Side; y++)
+        var pixels = new float[columns * rows];
+        for (int y = 0; y < rows; y++)
         {
-            double top = (double)y * height / Side;
-            double bottom = (double)(y + 1) * height / Side;
-            for (int x = 0; x < Side; x++)
+            double top = (double)y * height / rows;
+            double bottom = (double)(y + 1) * height / rows;
+            for (int x = 0; x < columns; x++)
             {
-                double left = (double)x * width / Side;
-                double right = (double)(x + 1) * width / Side;
+                double left = (double)x * width / columns;
+                double right = (double)(x + 1) * width / columns;
                 double sum = 0;
                 double peak = 0;
                 for (int sy = (int)top; sy < bottom; sy++)
@@ -43,13 +72,17 @@ public static partial class ContourData
                         double weight = rowWeight * (Math.Min(sx + 1, right) - Math.Max(sx, left));
                         double contrast = GetContrast(source, sy * stride + sx * 4, background);
                         sum += weight * contrast;
-                        peak = Math.Max(peak, contrast);
+                        if (!forLabel)
+                        {
+                            peak = Math.Max(peak, contrast);
+                        }
                     }
                 }
 
                 double mean = sum / ((right - left) * (bottom - top));
-                // 只用面积平均会让窄于下采样网格的笔画消失。
-                pixels[y * Side + x] = (float)Math.Clamp((0.35 * mean + 0.65 * peak) / 255, 0, 1);
+                // 只有网络输入需要峰值项来保留窄笔画；标签只使用面积平均。
+                double intensity = forLabel ? mean : 0.35 * mean + 0.65 * peak;
+                pixels[y * columns + x] = (float)Math.Clamp(intensity / 255, 0, 1);
             }
         }
 

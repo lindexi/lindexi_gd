@@ -1,3 +1,6 @@
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FourierContour.Tests;
@@ -33,28 +36,48 @@ public sealed class ContourDataTests
         Assert.AreEqual("x(t) = 0.5 - 0.25 * cos(t)" + Environment.NewLine + "y(t) = 0 + 0.125 * sin(2 * t)", formula);
     }
 
-    [DataTestMethod]
+    [STATestMethod]
     [DataRow(0, 0.375)]
     [DataRow(1, 0.5)]
-    public void MakeLabelUsesCenterOfLargestComponent(int coordinate, double expected)
+    public void ReadLabelUsesCenterOfLargestComponent(int coordinate, double expected)
     {
-        var pixels = new float[ContourData.Side * ContourData.Side];
-        pixels[0] = 1;
-        for (int y = 12; y < 20; y++)
+        const int width = 64, height = 48;
+        var pixels = new byte[width * height];
+        pixels[width + 1] = 255;
+        for (int y = 18; y < 30; y++)
         {
-            Array.Fill(pixels, 1f, y * ContourData.Side + 8, 8);
+            Array.Fill(pixels, (byte)255, y * width + 16, 16);
         }
 
-        var coefficients = ContourData.MakeLabel(pixels);
+        using var image = new TempLabelImage(width, height, pixels);
+        var coefficients = ContourData.ReadLabel(image.Path);
 
         Assert.AreEqual(expected, (double)coefficients[coordinate], 1e-6);
     }
 
-    [TestMethod]
-    public void MakeLabelRejectsBlankImage()
+    [STATestMethod]
+    public void ReadLabelRejectsBlankImage()
     {
-        var pixels = new float[ContourData.Side * ContourData.Side];
+        const int width = 64, height = 48;
+        using var image = new TempLabelImage(width, height, new byte[width * height]);
 
-        Assert.ThrowsException<ArgumentException>(() => ContourData.MakeLabel(pixels));
+        Assert.ThrowsException<ArgumentException>(() => ContourData.ReadLabel(image.Path));
+    }
+
+    internal sealed class TempLabelImage : IDisposable
+    {
+        internal TempLabelImage(int width, int height, byte[] pixels)
+        {
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"contour-label-{Guid.NewGuid():N}.png");
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96, PixelFormats.Gray8,
+                null, pixels, width)));
+            using var stream = File.Create(Path);
+            encoder.Save(stream);
+        }
+
+        internal string Path { get; }
+
+        public void Dispose() => File.Delete(Path);
     }
 }

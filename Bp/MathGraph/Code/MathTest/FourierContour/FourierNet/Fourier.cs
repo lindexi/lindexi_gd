@@ -6,51 +6,73 @@ namespace FourierContour;
 public static partial class ContourData
 {
     private const int CoefficientCount = 2 + 4 * Order;
-    private const int Vertices = Side + 1;
+    private const int ArcSamples = 4096;
     private static readonly int[] StepX = [1, 0, -1, 0];
     private static readonly int[] StepY = [0, 1, 0, -1];
 
-    /// <summary>从最大连通域的外边界计算 [x0,y0,a1,b1,c1,d1,...]。</summary>
-    /// <remarks>外边界顺时针，从最上方再最左侧的网格顶点开始；按整张图的宽高归一化。</remarks>
-    public static float[] MakeLabel(float[] pixels)
+    private static float[] MakeHighResolutionLabel(float[] pixels, int columns, int rows, string path)
     {
-        ArgumentNullException.ThrowIfNull(pixels);
-        if (pixels.Length != Side * Side)
-        {
-            throw new ArgumentException("Expected 32 × 32 pixels.", nameof(pixels));
-        }
-
-        float peak = 0;
+        // 在面积平均后的强度上最大化类间方差，避免用极低阈值把抗锯齿边缘当成实心前景。
+        Span<int> histogram = stackalloc int[256];
+        histogram.Clear();
+        double sum = 0;
         foreach (float pixel in pixels)
         {
-            if (!float.IsFinite(pixel) || pixel < 0 || pixel > 1)
+            int level = (int)Math.Round(pixel * 255);
+            histogram[level]++;
+            sum += level;
+        }
+
+        int lowerCount = 0;
+        double lowerSum = 0;
+        double bestVariance = 0;
+        float threshold = 1;
+        for (int level = 0; level < histogram.Length - 1; level++)
+        {
+            lowerCount += histogram[level];
+            lowerSum += level * (double)histogram[level];
+            int upperCount = pixels.Length - lowerCount;
+            if (lowerCount == 0 || upperCount == 0)
             {
-                throw new ArgumentException("Pixel intensities must be finite and in [0, 1].", nameof(pixels));
+                continue;
             }
 
-            peak = Math.Max(peak, pixel);
+            double lowerMean = lowerSum / lowerCount;
+            double upperMean = (sum - lowerSum) / upperCount;
+            double difference = upperMean - lowerMean;
+            double variance = lowerCount * (double)upperCount * difference * difference;
+            if (variance > bestVariance)
+            {
+                bestVariance = variance;
+                threshold = (float)((lowerMean + upperMean) / (2 * 255));
+            }
         }
 
-        if (peak == 0)
+        if (bestVariance == 0)
         {
-            throw new ArgumentException("No foreground was found.", nameof(pixels));
+            throw new ArgumentException("No foreground was found.", nameof(path));
         }
 
-        // 上限为满量程的 8%，低对比图放宽至峰值的 20%。
-        var component = FindLargestComponent(pixels, Math.Min(0.08f, 0.20f * peak));
-        var boundary = TraceOuterBoundary(component);
+        return FitBoundary(pixels, columns, rows, threshold);
+    }
+
+    private static float[] FitBoundary(float[] pixels, int columns, int rows, float threshold)
+    {
+        var component = FindLargestComponent(pixels, columns, rows, threshold);
+        var boundary = TraceOuterBoundary(component, columns, rows);
         var coefficients = new double[CoefficientCount];
 
-        // 每条网格边长度均为 1；每条边取相同数量的样本，保留顶点相位。
-        int count = boundary.Count * 8;
+        // 在保持原图纵横比的采样网格上计算弧长，拟合时再分别归一化坐标。
+        int count = ArcSamples;
         for (int i = 0; i < count; i++)
         {
-            int edge = i / 8;
-            double fraction = (i % 8) / 8.0;
+            double position = (double)i * boundary.Count / count;
+            int edge = (int)position;
+            double fraction = position - edge;
             var start = boundary[edge];
             var end = boundary[(edge + 1) % boundary.Count];
-            double x = (start.X + fraction * (end.X - start.X)) / Side;
-            double y = (start.Y + fraction * (end.Y - start.Y)) / Side;
+            double x = (start.X + fraction * (end.X - start.X)) / columns;
+            double y = (start.Y + fraction * (end.Y - start.Y)) / rows;
             coefficients[0] += x;
             coefficients[1] += y;
             double t = Math.Tau * i / count;
@@ -142,13 +164,14 @@ public static partial class ContourData
     private static void ValidateCoefficients(float[] coefficients)
     {
         ArgumentNullException.ThrowIfNull(coefficients);
-        if (coefficients.Length != CoefficientCount || Array.Exists(coefficients, static value => !float.IsFinite(value)))
+        if (coefficients.Length != CoefficientCount ||
+            Array.Exists(coefficients, static value => !float.IsFinite(value)))
         {
             throw new ArgumentException($"Expected {CoefficientCount} finite Fourier coefficients.", nameof(coefficients));
         }
     }
 
-    private static bool[] FindLargestComponent(float[] pixels, float threshold)
+    private static bool[] FindLargestComponent(float[] pixels, int columns, int rows, float threshold)
     {
         var visited = new bool[pixels.Length];
         var queue = new int[pixels.Length];
@@ -166,13 +189,13 @@ public static partial class ContourData
             visited[start] = true;
             for (int head = 0; head < count; head++)
             {
-                int x = queue[head] % Side;
-                int y = queue[head] / Side;
-                for (int ny = Math.Max(0, y - 1); ny <= Math.Min(Side - 1, y + 1); ny++)
+                int x = queue[head] % columns;
+                int y = queue[head] / columns;
+                for (int ny = Math.Max(0, y - 1); ny <= Math.Min(rows - 1, y + 1); ny++)
                 {
-                    for (int nx = Math.Max(0, x - 1); nx <= Math.Min(Side - 1, x + 1); nx++)
+                    for (int nx = Math.Max(0, x - 1); nx <= Math.Min(columns - 1, x + 1); nx++)
                     {
-                        int next = ny * Side + nx;
+                        int next = ny * columns + nx;
                         if (!visited[next] && pixels[next] >= threshold && pixels[next] > 0)
                         {
                             visited[next] = true;
@@ -196,12 +219,13 @@ public static partial class ContourData
         return largest;
     }
 
-    private static List<(int X, int Y)> TraceOuterBoundary(bool[] component)
+    private static List<(int X, int Y)> TraceOuterBoundary(bool[] component, int columns, int rows)
     {
-        var sides = new bool[Vertices * Vertices * 4];
-        for (int y = 0; y < Side; y++)
+        int vertexColumns = columns + 1;
+        var sides = new bool[vertexColumns * (rows + 1) * 4];
+        for (int y = 0; y < rows; y++)
         {
-            for (int x = 0; x < Side; x++)
+            for (int x = 0; x < columns; x++)
             {
                 if (!Contains(x, y))
                 {
@@ -231,8 +255,8 @@ public static partial class ContourData
             do
             {
                 visited[edge] = true;
-                int x = (edge / 4) % Vertices;
-                int y = (edge / 4) / Vertices;
+                int x = (edge / 4) % vertexColumns;
+                int y = (edge / 4) / vertexColumns;
                 int direction = edge % 4;
                 int nx = x + StepX[direction];
                 int ny = y + StepY[direction];
@@ -255,7 +279,7 @@ public static partial class ContourData
 
         return outer;
 
-        bool Contains(int x, int y) => (uint)x < Side && (uint)y < Side && component[y * Side + x];
-        static int Edge(int x, int y, int direction) => 4 * (y * Vertices + x) + direction;
+        bool Contains(int x, int y) => (uint)x < (uint)columns && (uint)y < (uint)rows && component[y * columns + x];
+        int Edge(int x, int y, int direction) => 4 * (y * vertexColumns + x) + direction;
     }
 }
