@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="BackupCodeApp.Core/BackupCodeApp.Core.csproj" />
+  <Project Path="BackupCodeApp.Wpf/BackupCodeApp.Wpf.csproj" />
+  <Project Path="BackupCodeApp.Tests/BackupCodeApp.Tests.csproj" />
+</Solution>
