@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="DestinationExists" xml:space="preserve"><value>备份位置已存在。请选择一个尚未创建的目录。</value></data>
+  <data name="DestinationInsideSource" xml:space="preserve"><value>备份位置不能在源工作区内。</value></data>
+  <data name="DirectoryMissing" xml:space="preserve"><value>目录不存在或无法访问：{0}</value></data>
+  <data name="UnsupportedDirectory" xml:space="preserve"><value>该目录是非链接的重解析点，未遍历。</value></data>
+  <data name="DirectoryLinkCycle" xml:space="preserve"><value>目录链接指向当前扫描分支中的目录，已停止递归。</value></data>
+  <data name="GitStartError" xml:space="preserve"><value>无法启动 Git，请确认 Git 已安装并在 PATH 中。</value></data>
+  <data name="GitTimeout" xml:space="preserve"><value>读取 Git 仓库信息超时。</value></data>
+  <data name="GitExitCode" xml:space="preserve"><value>Git 未返回所需信息（退出代码 {0}）。</value></data>
+</root>

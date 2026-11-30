@@ -1,0 +1,63 @@
+<Window x:Class="BackupCodeApp.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="{StaticResource Title}" Width="620" Height="410" MinWidth="460" MinHeight="320"
+        WindowStartupLocation="CenterScreen" WindowStyle="SingleBorderWindow" ResizeMode="CanResize"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,22,28,22">
+            <Grid x:Name="PathFields">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Label Target="{Binding ElementName=SourcePath}" Content="{StaticResource SourceLabel}" Padding="0,0,0,6" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <ui:TextBox x:Name="SourcePath" Grid.Row="1" TextChanged="Path_TextChanged" />
+                <ui:Button Grid.Row="1" Grid.Column="1" Margin="8,0,0,0" Click="BrowseSource_Click"
+                           Content="{StaticResource Browse}" AutomationProperties.Name="{StaticResource BrowseSource}" />
+                <Label Grid.Row="2" Target="{Binding ElementName=DestinationParent}" Content="{StaticResource DestinationLabel}" Padding="0,16,0,6" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <ui:TextBox x:Name="DestinationParent" Grid.Row="3" TextChanged="Path_TextChanged" />
+                <ui:Button Grid.Row="3" Grid.Column="1" Margin="8,0,0,0" Click="BrowseDestination_Click"
+                           Content="{StaticResource Browse}" AutomationProperties.Name="{StaticResource BrowseDestination}" />
+            </Grid>
+            <DockPanel Margin="0,16,0,0" LastChildFill="True">
+                <ui:Button x:Name="StartButton" DockPanel.Dock="Right" Appearance="Primary" IsDefault="True"
+                           IsEnabled="False" Click="StartBackup_Click" Content="{StaticResource Start}" />
+                <ui:Button x:Name="ExportButton" DockPanel.Dock="Right" Margin="0,0,8,0"
+                           IsEnabled="False" Click="ExportManifest_Click" Content="{StaticResource ExportXml}" />
+                <ui:Button x:Name="CancelButton" DockPanel.Dock="Right" Visibility="Collapsed"
+                           Click="CancelBackup_Click" Content="{StaticResource Cancel}" />
+                <TextBlock Text="{StaticResource BackupScope}" Margin="0,0,12,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+            </DockPanel>
+
+            <StackPanel x:Name="TaskPanel" Margin="0,16,0,0" Visibility="Collapsed">
+                <ProgressBar x:Name="Activity" Height="4" Margin="0,0,0,8" Visibility="Collapsed" />
+                <TextBlock x:Name="Status" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock x:Name="Detail" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            </StackPanel>
+
+            <StackPanel x:Name="ResultPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                <Separator Margin="0,0,0,10" />
+                <TextBlock x:Name="ResultSummary" TextWrapping="Wrap" />
+                <TextBlock x:Name="OutputDirectory" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                <WrapPanel Margin="0,8,0,0">
+                    <ui:Button Margin="0,0,8,0" Click="OpenBackup_Click" Content="{StaticResource OpenBackup}" />
+                    <ui:Button Click="OpenManifest_Click" Content="{StaticResource OpenManifest}" />
+                </WrapPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <sys:String x:Key="Title">代码工作区备份</sys:String>
+    <sys:String x:Key="SourceLabel">源工作区</sys:String>
+    <sys:String x:Key="DestinationLabel">保存到</sys:String>
+    <sys:String x:Key="BackupScope">复制普通文件，目录链接用 Link.xml 记录。</sys:String>
+    <sys:String x:Key="Browse">浏览…</sys:String>
+    <sys:String x:Key="BrowseSource">选择源工作区</sys:String>
+    <sys:String x:Key="BrowseDestination">选择保存位置</sys:String>
+    <sys:String x:Key="Start">开始备份</sys:String>
+    <sys:String x:Key="ExportXml">仅导出 XML</sys:String>
+    <sys:String x:Key="Exporting">正在导出 XML…</sys:String>
+    <sys:String x:Key="ExportCompleted">XML 已导出</sys:String>
+    <sys:String x:Key="ExportCounts">{0} 个目录链接 · {1} 条警告</sys:String>
+    <sys:String x:Key="Cancel">取消</sys:String>
+    <sys:String x:Key="OpenBackup">打开目录</sys:String>
+    <sys:String x:Key="OpenManifest">查看清单</sys:String>
+    <sys:String x:Key="InvalidSourcePath">请输入源工作区的完整路径。</sys:String>
+    <sys:String x:Key="InvalidDestinationPath">请输入保存位置的完整路径。</sys:String>
+    <sys:String x:Key="Running">正在备份…</sys:String>
+    <sys:String x:Key="Canceling">正在取消…</sys:String>
+    <sys:String x:Key="Canceled">已取消。</sys:String>
+    <sys:String x:Key="CloseConfirmation">是否取消当前任务并关闭窗口？</sys:String>
+    <sys:String x:Key="Counts">{0} 个文件 · {1} 个目录链接 · {2} 条警告</sys:String>
+    <sys:String x:Key="ResultSummary">{0}：{1}</sys:String>
+    <sys:String x:Key="Completed">备份完成</sys:String>
+    <sys:String x:Key="PreviousResult">上次结果</sys:String>
+    <sys:String x:Key="ExportFailed">导出失败</sys:String>
+    <sys:String x:Key="Failed">备份失败</sys:String>
+    <sys:String x:Key="OpenFailed">无法打开备份结果：{0}</sys:String>
+</ResourceDictionary>
