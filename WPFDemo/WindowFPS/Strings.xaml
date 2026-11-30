@@ -13,4 +13,7 @@
     <sys:String x:Key="CaptureUnavailable">当前设备不支持窗口捕获。</sys:String>
     <sys:String x:Key="CaptureFailed">无法捕获所选窗口，请重试或选择其他窗口。</sys:String>
     <sys:String x:Key="UnnamedWindow">未命名窗口</sys:String>
+    <sys:String x:Key="CommandUsage">用法：WindowFPS.exe (--foreground | --hwnd HWND) --duration 秒数 --output CSV路径</sys:String>
+    <sys:String x:Key="CommandInvalidWindow">未找到有效的目标窗口。</sys:String>
+    <sys:String x:Key="CommandFailed">自动捕获失败：</sys:String>
 </ResourceDictionary>
