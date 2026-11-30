@@ -42,6 +42,38 @@ public partial class MainWindow : Window
         }
     }
 
+    internal void ShowAutomationOverlay(string title)
+    {
+        ShowActivated = false;
+        ShowInTaskbar = false;
+        PickButton.Visibility = Visibility.Hidden;
+        SetTargetTitle(title);
+        RenderReading(false, null);
+
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        if (!NativeMethods.TryConfigureAutomationOverlay(handle))
+        {
+            Close();
+            return;
+        }
+
+        HwndSource.FromHwnd(handle)?.AddHook(PreventMouseActivation);
+        Show();
+    }
+
+    private static nint PreventMouseActivation(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        const int wmMouseActivate = 0x0021;
+        const int maNoActivate = 3;
+        if (message == wmMouseActivate)
+        {
+            handled = true;
+            return maNoActivate;
+        }
+
+        return 0;
+    }
+
     private async void OnPickWindow(object sender, RoutedEventArgs e)
     {
         if (!GraphicsCaptureSession.IsSupported())
@@ -68,10 +100,7 @@ public partial class MainWindow : Window
             _capture = capture;
             previousCapture?.Dispose();
 
-            TargetTitle.Text = string.IsNullOrWhiteSpace(title) ? Text("UnnamedWindow") : title;
-            TargetTitle.ToolTip = TargetTitle.Text;
-            EmptyIcon.Visibility = Visibility.Collapsed;
-            TargetIcon.Visibility = Visibility.Visible;
+            SetTargetTitle(title);
             PickButton.Content = Text("ChangeWindow");
             _timer.Start();
             UpdateReading();
@@ -103,10 +132,7 @@ public partial class MainWindow : Window
         }
 
         var (stopped, fps) = capture.GetReading();
-        Reading.Text = fps?.ToString("0.0", CultureInfo.CurrentCulture) ?? Text("NoReading");
-        Status.Visibility = Visibility.Visible;
-        StatusText.Text = Text(stopped ? "CaptureStopped" : fps.HasValue ? "Capturing" : "NoFrames");
-        StatusDot.Fill = fps.HasValue ? ActiveDot : IdleDot;
+        RenderReading(stopped, fps);
 
         if (stopped)
         {
@@ -114,6 +140,22 @@ public partial class MainWindow : Window
             _capture = null;
             capture.Dispose();
         }
+    }
+
+    private void SetTargetTitle(string title)
+    {
+        TargetTitle.Text = string.IsNullOrWhiteSpace(title) ? Text("UnnamedWindow") : title;
+        TargetTitle.ToolTip = TargetTitle.Text;
+        EmptyIcon.Visibility = Visibility.Collapsed;
+        TargetIcon.Visibility = Visibility.Visible;
+    }
+
+    internal void RenderReading(bool stopped, double? fps)
+    {
+        Reading.Text = fps?.ToString("0.0", CultureInfo.CurrentCulture) ?? Text("NoReading");
+        Status.Visibility = Visibility.Visible;
+        StatusText.Text = Text(stopped ? "CaptureStopped" : fps.HasValue ? "Capturing" : "NoFrames");
+        StatusDot.Fill = fps.HasValue ? ActiveDot : IdleDot;
     }
 
     private string Text(string key) => (string)FindResource(key);
