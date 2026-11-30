@@ -13,6 +13,8 @@ internal sealed class RenderingModeMenu : IDisposable
 {
     private readonly MediaPlayerControl _control;
     private readonly Button _more;
+    private readonly Button _feedback;
+    private readonly StackPanel _toolbar = new() { Orientation = Orientation.Horizontal };
     private readonly TextBlock _status;
     private readonly ContextMenu _menu = new();
     private readonly Dictionary<VideoRenderingMode, MenuItem> _items = new();
@@ -45,7 +47,16 @@ internal sealed class RenderingModeMenu : IDisposable
             (new Setter(HeaderedItemsControl.HeaderTemplateProperty, new DataTemplate { VisualTree = header }));
         _menu.Resources.Add(typeof(MenuItem), menuItemStyle);
         _more.ContextMenu = _menu;
-        control.ToolbarContent = _more;
+        _feedback = new Button
+        {
+            Content = Lang.Current.DemoFeedbackText.ToString(),
+            ToolTip = Lang.Current.DemoLocalLogPrivacyText.ToString()
+        };
+        _feedback.SetResourceReference(FrameworkElement.StyleProperty, "PlayerButtonStyle");
+        _feedback.Click += OnFeedback;
+        _toolbar.Children.Add(_more);
+        _toolbar.Children.Add(_feedback);
+        control.ToolbarContent = _toolbar;
         _status = new TextBlock
         {
             Margin = new Thickness(8), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
@@ -135,6 +146,20 @@ internal sealed class RenderingModeMenu : IDisposable
         _menu.PlacementTarget = _more;
         _menu.Placement = PlacementMode.Bottom;
         _menu.IsOpen = true;
+    }
+
+    private void OnFeedback(object sender, RoutedEventArgs e)
+    {
+        DiagnosticAction(() =>
+        {
+            string logPath = PlaybackDiagnostics.LogPath;
+            if (!System.IO.File.Exists(logPath))
+                throw new System.IO.FileNotFoundException(Lang.Current.DemoFeedbackLogMissingText, logPath);
+
+            string explorer = System.IO.Path.Combine
+                (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            using var process = Process.Start(new ProcessStartInfo(explorer, $"/select,\"{logPath}\""));
+        });
     }
 
     private async void OnSelectionAsync(object sender, RoutedEventArgs e)
@@ -449,8 +474,9 @@ internal sealed class RenderingModeMenu : IDisposable
         _lifetime.Cancel();
         _lifetime.Dispose();
         _menu.IsOpen = false;
-        if (ReferenceEquals(_control.ToolbarContent, _more)) _control.ToolbarContent = null;
+        if (ReferenceEquals(_control.ToolbarContent, _toolbar)) _control.ToolbarContent = null;
         _more.Click -= OnMore;
+        _feedback.Click -= OnFeedback;
         foreach (var item in _items.Values) item.Click -= OnSelectionAsync;
         _control.Player.PropertyChanged -= OnPlayerChanged;
         _control.Player.Failed -= OnPlaybackFailedAsync;

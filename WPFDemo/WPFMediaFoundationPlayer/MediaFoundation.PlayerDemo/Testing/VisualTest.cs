@@ -300,8 +300,9 @@ internal static class VisualTest
         Validate();
         Capture(window, "visual-narrow-printwindow.png", true);
         Capture(window, "visual-narrow.png");
-        var more = control.ToolbarContent as Button ??
-                   throw new InvalidOperationException("Missing Demo toolbar content");
+        var toolbar = control.ToolbarContent as Panel ??
+                      throw new InvalidOperationException("Missing Demo toolbar content");
+        var more = toolbar.Children.OfType<Button>().Single(button => button.ContextMenu != null);
         var moreBounds = more.TransformToAncestor(control).TransformBounds(new Rect(more.RenderSize));
         Check
         (
@@ -379,6 +380,25 @@ internal static class VisualTest
             throw new InvalidOperationException("Empty state must show WPF hint without native video host");
         Capture(window, "visual-empty.png", expectVideo: false);
         log("PASS VISUAL empty hint visible, native host collapsed");
+
+        double width = window.Width;
+        window.Width = window.MinWidth;
+        try
+        {
+            window.UpdateLayout();
+            var toolbar = (Panel)control.ToolbarContent!;
+            var feedback = toolbar.Children.OfType<Button>().Single
+                (button => Equals(button.Content, Lang.Current.DemoFeedbackText.ToString()));
+            var bounds = feedback.TransformToAncestor(control).TransformBounds(new Rect(feedback.RenderSize));
+            if (!feedback.IsVisible || !feedback.IsEnabled || bounds.Width <= 0 || bounds.Height <= 0 ||
+                !new Rect(control.RenderSize).Contains(bounds))
+                throw new InvalidOperationException("Feedback button must be available inside the narrow viewport");
+            log("PASS VISUAL feedback button available inside narrow viewport");
+        }
+        finally
+        {
+            window.Width = width;
+        }
     }
 
     internal static void Capture
