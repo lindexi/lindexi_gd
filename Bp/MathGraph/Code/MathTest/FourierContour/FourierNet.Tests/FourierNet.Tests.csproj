@@ -14,6 +14,8 @@
     <Compile Include="../FourierNet/ContourGeometryLoss.cs" Link="ContourGeometryLoss.cs" />
     <ProjectReference Include="../FourierNet/FourierNet.csproj" />
     <ProjectReference Include="../FourierNet.Wpf/FourierNet.Wpf.csproj" />
+    <ProjectReference Include="../FourierEpicycles.Wpf/FourierEpicycles.Wpf.csproj" />
+    <ProjectReference Include="../FourierProjections.Wpf/FourierProjections.Wpf.csproj" />
     <AssemblyMetadata Include="FourierContourDirectory" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))" />
   </ItemGroup>
 </Project>

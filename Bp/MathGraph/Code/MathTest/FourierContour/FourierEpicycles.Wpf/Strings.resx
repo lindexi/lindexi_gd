@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Title" xml:space="preserve"><value>傅里叶旋转圆链</value></data>
+  <data name="Description" xml:space="preserve"><value>从 DC 出发，逐阶叠加一对反向旋转的矢量。链的末端对应右侧轨迹上的当前点；图像的 Y 轴向下。</value></data>
+  <data name="Positive" xml:space="preserve"><value>+k 顺时针</value></data>
+  <data name="Negative" xml:space="preserve"><value>−k 逆时针</value></data>
+  <data name="Selection" xml:space="preserve"><value>第 {0} 阶</value></data>
+  <data name="ZeroSelection" xml:space="preserve"><value>第 {0} 阶 · 零振幅</value></data>
+  <data name="Endpoint" xml:space="preserve"><value>终点</value></data>
+</root>
