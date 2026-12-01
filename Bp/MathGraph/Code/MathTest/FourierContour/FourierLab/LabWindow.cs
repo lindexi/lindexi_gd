@@ -82,9 +82,16 @@ public partial class LabWindow : Window
 
     private int SelectedOrder => _order.SelectedIndex + 1;
 
-    private void SetCoefficients(float[] values, string source)
+    /// <summary>复制一组完整的系数用于独立编辑，并将绘制进度重置到起点。</summary>
+    protected void SetCoefficients(float[] values, string source)
     {
-        _coefficients = values;
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        if (values.Length != CoefficientCount || !Array.TrueForAll(values, float.IsFinite))
+        {
+            throw new ArgumentException(LabText.Get("InvalidFormat"), nameof(values));
+        }
+        _coefficients = (float[])values.Clone();
         Array.Fill(_enabled, true);
         _source.Text = source;
         _source.ToolTip = source;

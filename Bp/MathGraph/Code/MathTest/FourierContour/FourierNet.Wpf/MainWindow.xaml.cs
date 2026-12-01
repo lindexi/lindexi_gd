@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private string _trainingDirectory;
     private string? _validationDirectory;
     private string? _imagePath;
+    private float[]? _displayedCoefficients;
     private string? _manualImagePath;
     private string? _modelPath;
     private CancellationTokenSource? _training;
@@ -519,9 +520,19 @@ public partial class MainWindow : Window
         PredictedContour.StrokeThickness = Math.Max(ImageSurface.Width, ImageSurface.Height) / 180.0;
         ReferenceContour.StrokeThickness = PredictedContour.StrokeThickness * 0.75;
         PredictedContour.Data = prediction?.Geometry;
+        _displayedCoefficients = prediction?.Values;
+        OpenEpicyclesButton.IsEnabled = prediction is not null;
         CoefficientsGrid.ItemsSource = prediction?.Coefficients;
         FormulaText.Text = prediction?.Formula ?? string.Empty;
         _ = RefreshReferenceContourAsync();
+    }
+
+    private void OpenEpicycles_Click(object sender, RoutedEventArgs e)
+    {
+        if (_displayedCoefficients is not { } coefficients) return;
+        string source = OriginalImage.ToolTip is string path
+            ? $"{PreviewTitle.Text} · {Path.GetFileName(path)}" : PreviewTitle.Text;
+        new FourierEpicycles.Wpf.MainWindow(coefficients, source) { Owner = this }.Show();
     }
 
     private async void ReferenceContour_Changed(object sender, RoutedEventArgs e) => await RefreshReferenceContourAsync();
@@ -622,7 +633,7 @@ public partial class MainWindow : Window
             char prefix = "abcd"[term % 4];
             rows[i] = CreateRow(string.Create(CultureInfo.InvariantCulture, $"{prefix}{term / 4 + 1}"), i);
         }
-        return new Prediction(geometry, rows, ContourData.FormatFormula(coefficients));
+        return new Prediction(geometry, rows, ContourData.FormatFormula(coefficients), coefficients);
 
         CoefficientRow CreateRow(string name, int index) => new(name, coefficients[index].ToString("G9", CultureInfo.InvariantCulture));
     }
@@ -636,7 +647,7 @@ public partial class MainWindow : Window
     private static string Message(string key, params object[] arguments) =>
         string.Format(CultureInfo.CurrentCulture, Text(key), arguments);
 
-    private sealed record Prediction(StreamGeometry Geometry, CoefficientRow[] Coefficients, string Formula);
+    private sealed record Prediction(StreamGeometry Geometry, CoefficientRow[] Coefficients, string Formula, float[] Values);
     private sealed record ReferenceResult(StreamGeometry? Geometry, string? Error);
     private sealed record CoefficientRow(string Name, string Value)
     {

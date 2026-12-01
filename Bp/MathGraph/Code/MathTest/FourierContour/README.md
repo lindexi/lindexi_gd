@@ -8,7 +8,11 @@
 | 通过 MSTest 运行同一训练器 | `dotnet test FourierNet.Tests --filter TestCategory=Training` |
 | 仅运行快速单测，不写训练权重 | `dotnet test FourierNet.Tests --filter "TestCategory!=Training"` |
 | 用模型预测并导出数值、公式 | `dotnet run --project FourierNet -- predict --image Assets/a.png --output prediction.json` |
-| 可视化 | `dotnet run --project FourierNet.Wpf` |
+| 训练工作台与预测预览 | `dotnet run --project FourierNet.Wpf` |
+| 旋转圆链：看各阶如何合成一个端点 | `dotnet run --project FourierEpicycles.Wpf` |
+| 坐标投影：看各阶如何分别贡献 X、Y | `dotnet run --project FourierProjections.Wpf` |
+
+两个绘图入口都可以直接从内置示例开始，也可以导入上面 `predict --output` 导出的 JSON，无需在窗口中加载模型。左侧显示当前相位的分解，右侧只画已经走过的轨迹，完整走过一周期后闭合。可播放、暂停、单步或重置；选择一阶并修改其四个系数或关闭它，可从起点重画并观察差异。圆链视图将每阶拆成两个反向旋转的圆；投影视图显示横、纵坐标各自的旋转相量在实轴上的投影。两端采用与模型一致的图像坐标方向（Y 向下）。
 
 WPF 默认使用随应用分发的 `Assets/`。可以先选择预览图片、数据目录，设置轮数、种子、批大小和输入长边上限；点击“开始训练”即执行，无需选择文件。学习率在训练中仍可修改，从下一次参数更新开始生效。选中一个已有运行，用“继续训练”追加轮数（默认 1），可改变批大小和学习率。续训保留末轮网络、优化器和数据划分；取消未完成的一段不会覆盖已有进度。每段至多采样 60 帧。选定运行与轮次后，用图库或上一张 / 下一张切换图片，对比同一快照的轮廓、参数和公式，无需重训。参考轮廓是独立的可选图层，不是模型输出。
 

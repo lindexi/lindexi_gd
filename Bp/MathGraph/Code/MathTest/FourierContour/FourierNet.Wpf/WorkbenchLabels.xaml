@@ -3,6 +3,7 @@
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="Title">傅里叶轮廓 · 训练工作台</sys:String>
     <sys:String x:Key="Subtitle">训练、回放与预测 · FourierNet</sys:String>
+    <sys:String x:Key="OpenEpicycles">查看旋转圆链</sys:String>
     <sys:String x:Key="Setup">训练设置</sys:String>
     <sys:String x:Key="DataFolder">训练图片目录</sys:String>
     <sys:String x:Key="Browse">选择目录…</sys:String>

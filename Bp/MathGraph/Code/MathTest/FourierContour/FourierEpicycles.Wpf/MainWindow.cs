@@ -10,6 +10,12 @@ public class MainWindow : LabWindow
     {
     }
 
+    /// <summary>以调用方提供的轮廓系数和来源说明打开独立的圆链视图。</summary>
+    public MainWindow(float[] coefficients, string source) : this()
+    {
+        SetCoefficients(coefficients, source);
+    }
+
     private MainWindow(EpicycleView view)
         : base(EpicycleText.Get("Title"), EpicycleText.Get("Description"), view, view.Update)
     {

@@ -162,6 +162,40 @@ public sealed class FourierLabWindowTests
         TestContext.WriteLine($"Layout screenshot: {path}");
     });
 
+    [STATestMethod]
+    public void EpicycleConstructorUsesAnEditableCopyOfTheSuppliedCoefficients()
+    {
+        float[] input = FourierDecompositionTests.CreateCoefficients();
+        float[] original = (float[])input.Clone();
+        const string source = "Constructor snapshot";
+        // Keep the test project buildable while the production overload is being implemented.
+        var constructor = typeof(EpicycleWindow).GetConstructor([typeof(float[]), typeof(string)]);
+        Assert.IsNotNull(constructor, "Expected the public MainWindow(float[], string) constructor.");
+        var window = (EpicycleWindow)constructor.Invoke([input, source]);
+        WithWindow(window, lab =>
+        {
+            Assert.IsTrue(Descendants(lab).OfType<TextBlock>().Any(text =>
+                text.IsVisible && text.Text.Contains(source, StringComparison.Ordinal)), "The supplied source should be visible.");
+            AssertTrajectory(lab, original);
+
+            input[0] = 0.875f;
+            var order = Find<ComboBox>(lab, "OrderSelector");
+            order.SelectedItem = 2;
+            var enabled = Find<CheckBox>(lab, "OrderEnabledCheckBox");
+            enabled.IsChecked = false;
+            enabled.IsChecked = true;
+            AssertTrajectory(lab, original);
+
+            float[] callerValues = (float[])input.Clone();
+            original[0] = 0.125f;
+            Find<TextBox>(lab, "OffsetX").Text = "0.125";
+            Click(lab, "ApplyButton");
+
+            CollectionAssert.AreEqual(callerValues, input, "Applying an edit must not write to the caller's array.");
+            AssertTrajectory(lab, original);
+        });
+    }
+
     [TestMethod]
     public async Task PredictionImportReadsTheExportedCoefficientsInOrderAsync()
     {
@@ -183,9 +217,29 @@ public sealed class FourierLabWindowTests
         await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ReadPredictionAsync(path));
     }
 
-    private static void WithWindow(Type entryPoint, Action<LabWindow> test)
+    internal static void AssertTrajectory(LabWindow window, float[] coefficients)
     {
-        var window = (LabWindow)Activator.CreateInstance(entryPoint)!;
+        Click(window, "ResetButton");
+        var expected = ContourData.Decode(coefficients, window.CycleStepCount);
+        AssertPosition(0);
+        for (int step = 1; step <= expected.Length; step++)
+        {
+            Click(window, "StepButton");
+            AssertPosition(step);
+        }
+
+        void AssertPosition(int step)
+        {
+            var (x, y) = expected[step % expected.Length];
+            Assert.AreEqual((step, new Point(x, y)), (window.CurrentStep, window.PreviewPosition), $"Trajectory step {step}");
+        }
+    }
+
+    private static void WithWindow(Type entryPoint, Action<LabWindow> test) =>
+        WithWindow((LabWindow)Activator.CreateInstance(entryPoint)!, test);
+
+    private static void WithWindow(LabWindow window, Action<LabWindow> test)
+    {
         window.ShowActivated = false;
         window.ShowInTaskbar = false;
         window.WindowStartupLocation = WindowStartupLocation.Manual;

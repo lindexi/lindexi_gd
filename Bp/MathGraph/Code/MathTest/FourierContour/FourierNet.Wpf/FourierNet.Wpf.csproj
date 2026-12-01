@@ -10,5 +10,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../FourierNet/FourierNet.csproj" />
+    <ProjectReference Include="../FourierEpicycles.Wpf/FourierEpicycles.Wpf.csproj" />
   </ItemGroup>
 </Project>

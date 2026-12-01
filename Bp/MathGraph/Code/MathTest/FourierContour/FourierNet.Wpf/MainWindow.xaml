@@ -259,7 +259,10 @@
                         <RowDefinition Height="Auto" /><RowDefinition Height="*" />
                         <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="{StaticResource Coefficients}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                    <WrapPanel Margin="0,0,0,6">
+                        <TextBlock Text="{StaticResource Coefficients}" Style="{StaticResource SectionTitle}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <Button x:Name="OpenEpicyclesButton" Content="{StaticResource OpenEpicycles}" IsEnabled="False" Click="OpenEpicycles_Click" />
+                    </WrapPanel>
                     <DataGrid x:Name="CoefficientsGrid" Grid.Row="1" IsReadOnly="True" AutoGenerateColumns="False"
                               CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="None"
                               Background="#F8FAFD" AlternatingRowBackground="#EDF3FC" BorderBrush="#D9E3EF" FontFamily="Consolas"

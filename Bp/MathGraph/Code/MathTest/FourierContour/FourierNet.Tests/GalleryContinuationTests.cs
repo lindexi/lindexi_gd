@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using FourierContour.Wpf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using ContourPath = System.Windows.Shapes.Path;
+using EpicycleWindow = FourierEpicycles.Wpf.MainWindow;
 using static FourierContour.Tests.MainWindowReplayTests;
 
 namespace FourierContour.Tests;
@@ -206,6 +207,121 @@ public sealed class GalleryContinuationTests
                 Assert.AreEqual(-1, frames.SelectedIndex);
                 AssertPreview(window, alternateImage, model.PredictImage(alternateImage));
             }
+        });
+    }
+
+    [STATestMethod]
+    [TestCategory("Training")]
+    public void OpenEpicyclesUsesTheDisplayedHistoryFrameAndKeepsEditsLocal()
+    {
+        var settings = new TrainingSettings(Epochs: 3, Seed: 73);
+        WithWindow((window, _) =>
+        {
+            var open = window.FindName("OpenEpicyclesButton") as Button;
+            Assert.IsNotNull(open, "Expected the workbench's OpenEpicyclesButton.");
+            Assert.IsFalse(open.IsEnabled, "There is no prediction before training.");
+
+            StartTraining(window, settings);
+            var gallery = Find<ComboBox>(window, "GallerySelector");
+            var frames = Find<ComboBox>(window, "FrameSelector");
+            var formula = Find<TextBox>(window, "FormulaText");
+            var title = Find<TextBlock>(window, "PreviewTitle");
+            var image = Find<Image>(window, "OriginalImage");
+            var best = Find<Button>(window, "BestButton");
+
+            string imagePath = Path.Combine(AppContext.BaseDirectory, "Assets", "a.png");
+            gallery.SelectedItem = gallery.Items.Cast<object>().Single(item =>
+                Equals(TypeDescriptor.GetProperties(item)["Path"]?.GetValue(item), imagePath));
+            WaitForPreview();
+            float[] latest = ReadDisplayedCoefficients();
+
+            frames.SelectedIndex = 1;
+            WaitForPreview();
+            float[] historical = ReadDisplayedCoefficients();
+            var bestPrediction = ContourModel.Load((string)best.ToolTip).PredictImage(imagePath);
+            Assert.IsFalse(historical.SequenceEqual(latest), "The selected epoch must differ from the latest frame.");
+            Assert.IsFalse(historical.SequenceEqual(bestPrediction), "The selected epoch must differ from the best checkpoint.");
+            Assert.IsTrue(open.IsEnabled, "Displaying the historical frame should enable the button.");
+
+            var first = OpenWindow();
+            FourierLabWindowTests.AssertTrajectory(first, historical);
+            float[] edited = (float[])historical.Clone();
+            edited[0] += 0.25f;
+            ((TextBox)first.FindName("OffsetX")).Text = edited[0].ToString("R", CultureInfo.InvariantCulture);
+            Click((Button)first.FindName("ApplyButton"));
+            FourierLabWindowTests.AssertTrajectory(first, edited);
+            CollectionAssert.AreEqual(historical, ReadDisplayedCoefficients(), "Editing the child must not change the workbench.");
+
+            var second = OpenWindow();
+            FourierLabWindowTests.AssertTrajectory(second, historical);
+
+            Click(best);
+            AssertPreview(window, imagePath, bestPrediction);
+            Assert.IsTrue(open.IsEnabled, "Displaying a standalone prediction should enable the button.");
+            FourierLabWindowTests.AssertTrajectory(OpenWindow(), bestPrediction);
+
+            void WaitForPreview()
+            {
+                WaitUntil(window.Dispatcher, () => formula.Text.Length != 0 && Equals(image.ToolTip, imagePath),
+                    () => $"Expected a preview for {imagePath}; {title.ToolTip}");
+                StringAssert.Contains(title.Text, frames.SelectedItem.ToString());
+            }
+
+            float[] ReadDisplayedCoefficients() => Find<DataGrid>(window, "CoefficientsGrid").Items.Cast<object>()
+                .Select(row => float.Parse((string)TypeDescriptor.GetProperties(row)["Value"]!.GetValue(row)!,
+                    CultureInfo.InvariantCulture)).ToArray();
+
+            EpicycleWindow OpenWindow()
+            {
+                var before = VisibleEpicycleWindows();
+                // A modal regression must fail rather than block the STA inside the click handler.
+                var watchdog = new DispatcherTimer(DispatcherPriority.Background, window.Dispatcher)
+                {
+                    Interval = TimeSpan.FromSeconds(2)
+                };
+                bool clickBlocked = false;
+                watchdog.Tick += (_, _) =>
+                {
+                    clickBlocked = true;
+                    watchdog.Stop();
+                    foreach (var child in VisibleEpicycleWindows().Except(before).ToArray())
+                    {
+                        child.Close();
+                    }
+                };
+                watchdog.Start();
+                try
+                {
+                    Click(open);
+                }
+                finally
+                {
+                    watchdog.Stop();
+                }
+                Assert.IsFalse(clickBlocked, "The click must return without waiting for a window to close.");
+                var created = VisibleEpicycleWindows().Except(before).ToArray();
+                try
+                {
+                    Assert.AreEqual(1, created.Length, "Each click must show one new epicycle window.");
+                    var opened = created[0];
+                    Assert.AreSame(window, opened.Owner);
+                    Assert.IsTrue(window.OwnedWindows.Cast<Window>().Contains(opened));
+                    Assert.IsTrue(opened.IsVisible);
+                    return opened;
+                }
+                finally
+                {
+                    foreach (var unowned in created.Where(child => child.Owner != window))
+                    {
+                        unowned.Close();
+                    }
+                }
+            }
+
+            EpicycleWindow[] VisibleEpicycleWindows() => PresentationSource.CurrentSources.Cast<PresentationSource>()
+                .Where(source => source.Dispatcher == window.Dispatcher)
+                .Select(source => source.RootVisual).OfType<EpicycleWindow>()
+                .Where(child => child.IsVisible).ToArray();
         });
     }
 
