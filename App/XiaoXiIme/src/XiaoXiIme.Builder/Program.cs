@@ -4,9 +4,15 @@ using System.Text.Json;
 using XiaoXiIme.Builder;
 using XiaoXiIme.Dictionary;
 
-return await BuildAsync(AppContext.BaseDirectory);
+if (args.Length != 0 && (args.Length != 2 || args[0] != "--output" || string.IsNullOrWhiteSpace(args[1])))
+{
+    Console.Error.WriteLine("Usage: XiaoXiIme.Builder [--output <directory>]");
+    return 1;
+}
 
-static async Task<int> BuildAsync(string executableDirectory)
+return await BuildAsync(AppContext.BaseDirectory, args.Length == 0 ? null : args[1]);
+
+static async Task<int> BuildAsync(string executableDirectory, string? outputDirectory)
 {
     var operation = "LocateRepository";
     var path = executableDirectory;
@@ -34,11 +40,16 @@ static async Task<int> BuildAsync(string executableDirectory)
             await sdk.ValidateLocalAsync();
         }
 
-        var output = Path.Combine(root.FullName, "artifacts", "distribution");
-        var staging = output + ".building";
         operation = "PrepareOutput";
+        path = outputDirectory ?? Path.Combine(root.FullName, "artifacts", "distribution");
+        var output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var staging = output + ".building";
+        if (outputDirectory is not null && (Directory.Exists(output) || File.Exists(output) || Directory.Exists(staging) || File.Exists(staging)))
+        {
+            throw new IOException($"Output or staging path already exists: {output}");
+        }
         path = staging;
-        if (Directory.Exists(staging))
+        if (outputDirectory is null && Directory.Exists(staging))
         {
             Directory.Delete(staging, recursive: true);
         }
@@ -48,12 +59,13 @@ static async Task<int> BuildAsync(string executableDirectory)
         path = Path.Combine(staging, "dotnet");
         await RestoreRuntimeAsync(sdk, Path.GetDirectoryName(staging)!, path);
 
+        var buildArtifacts = Path.Combine(root.FullName, "artifacts", $"builder-{Guid.NewGuid():N}");
         operation = "Publish";
         foreach (var (project, rid, destination, frameworkDependent) in PublishTargets())
         {
             path = Path.Combine(root.FullName, project);
             var destinationPath = Path.Combine(staging, destination);
-            if (await PublishAsync(sdk, path, rid, destinationPath, frameworkDependent) is var exitCode && exitCode != 0)
+            if (await PublishAsync(sdk, path, rid, destinationPath, frameworkDependent, buildArtifacts) is var exitCode && exitCode != 0)
             {
                 Console.Error.WriteLine($"[Builder][{operation}] Project={path}; RuntimeIdentifier={rid}; Output={destinationPath}; ExitCode={exitCode}");
                 return exitCode;
@@ -80,7 +92,7 @@ static async Task<int> BuildAsync(string executableDirectory)
 
         operation = "CommitOutput";
         path = output;
-        if (Directory.Exists(output))
+        if (outputDirectory is null && Directory.Exists(output))
         {
             Directory.Delete(output, recursive: true);
         }
@@ -111,15 +123,13 @@ static IEnumerable<(string Project, string Rid, string Destination, bool Framewo
     }
 }
 
-static async Task<int> PublishAsync(DotNetSdk sdk, string project, string rid, string destination, bool frameworkDependent)
+static async Task<int> PublishAsync(DotNetSdk sdk, string project, string rid, string destination, bool frameworkDependent, string buildArtifacts)
 {
     var info = sdk.CreateStartInfo();
-    if (sdk.IsLocal)
-    {
-        // Keep NativeAOT intermediates separate from ordinary system SDK builds.
-        info.Environment["ArtifactsPath"] = Path.Combine(info.WorkingDirectory, "artifacts", "local-sdk");
-    }
-    foreach (var arg in new[] { "publish", project, "-c", "Release", "-r", rid, "-o", destination, "--self-contained", frameworkDependent ? "false" : "true" })
+    var artifactsPath = Path.Combine(buildArtifacts, rid);
+    foreach (var arg in new[] { "publish", project, "-c", "Release", "-r", rid, "-o", destination,
+        "--self-contained", frameworkDependent ? "false" : "true", "--artifacts-path", artifactsPath,
+        $"-p:RestorePackagesPath={Path.Combine(buildArtifacts, "packages")}" })
     {
         info.ArgumentList.Add(arg);
     }
@@ -127,7 +137,7 @@ static async Task<int> PublishAsync(DotNetSdk sdk, string project, string rid, s
     {
         info.ArgumentList.Add("-p:UseAppHost=false");
     }
-    Console.WriteLine($"[Builder][Publish] Project={project}; RuntimeIdentifier={rid}; Output={destination}");
+    Console.WriteLine($"[Builder][Publish] Project={project}; RuntimeIdentifier={rid}; Output={destination}; ArtifactsPath={artifactsPath}");
     using var process = Process.Start(info) ?? throw new InvalidOperationException($"Failed to start dotnet publish for {project}.");
     await process.WaitForExitAsync();
     return process.ExitCode;
