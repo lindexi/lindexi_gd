@@ -54,3 +54,9 @@ Windows 沙盒：
 ## 探测边界
 
 COM/MF 元数据探测在线程池运行；同步 MF 调用不能由 CancellationToken 强制中断，取消在轨道间及 EBML 读取检查。EBML 只读、随机跳过 Cluster，最多 4 MiB、100000 元素头、256 轨，校验父子长度；未知长度 Cluster 无法安全跳过时拒绝，不扫描载荷。容器元数据和注册候选均不等于播放成功。
+
+## MP4 处理器发现受阻的回退验证
+
+仅开发构建启用 `MF_REGISTRY_TEST`，运行 `--registry-fallback-test controller <本地 MP4>`。控制进程依次启动三个独立子进程：正常基线、通过 `IMFPluginControl.SetDisabled` 在进程内阻止系统 MP4 处理器参与枚举、未阻止的对照。沙盒拒绝写入 HKLM；实际通过的测试没有修改注册表、没有撤销处理器 COM 注册，也没有注入 HRESULT。
+
+x86 和 x64 均验证：正常对照可打开；阻止枚举后同一 MP4 即使带 MIME 提示也返回 `0xC00D36C4`，MFPlay 字节流和本地路径均失败，直接 MP4 处理器自动接管，未启动 Media Engine。WPF 已完成 GPU 帧复制，WASAPI 回环检测到非静音信号，暂停和定位通过。此结果仅验证处理器无法被自动发现、但仍可直接使用的情况，未复现用户的 `0x800700EA`，也不证明能绕开系统 MP4 处理器自身的故障。

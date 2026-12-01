@@ -41,6 +41,13 @@ public partial class App : Application
             return;
         }
 
+#if MF_REGISTRY_TEST
+        if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault() == "--registry-fallback-test")
+        {
+            base.OnExit(e);
+            return;
+        }
+#endif
         PlaybackDiagnostics.StorageFailed -= OnStorageFailed;
         PlaybackDiagnostics.Stop();
         if (Environment.GetCommandLineArgs().Any
@@ -53,6 +60,13 @@ public partial class App : Application
     /// <inheritdoc />
     protected override async void OnStartup(StartupEventArgs e)
     {
+#if MF_REGISTRY_TEST
+        if (e.Args is ["--registry-fallback-test", var mode, var mediaPath])
+        {
+            Shutdown(await RegistryFallbackTest.RunAsync(mode, Path.GetFullPath(mediaPath, AppContext.BaseDirectory)));
+            return;
+        }
+#endif
         if (e.Args is ["--diagnostic-worker", var report, var test, var file])
         {
             Shutdown(await PlaybackDiagnosticMatrix.RunWorkerAsync(report, test, file));
