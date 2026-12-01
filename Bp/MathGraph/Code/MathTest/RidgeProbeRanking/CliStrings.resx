@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Usage" xml:space="preserve"><value>Usage: RidgeProbeRanking --self-test | --analyze &lt;action.json&gt; &lt;output-dir&gt; | --analyze
+Explicit relative paths are resolved against the current working directory; absolute paths are also accepted.
+Without paths, reads action.json and writes results/ranking.json relative to AppContext.BaseDirectory.</value></data>
+  <data name="SelfTestPassed" xml:space="preserve"><value>Self-tests passed.</value></data>
+  <data name="Error" xml:space="preserve"><value>RidgeProbeRanking: {0}</value></data>
+  <data name="InputEqualsOutput" xml:space="preserve"><value>Input and output must be different files.</value></data>
+  <data name="Output" xml:space="preserve"><value>Wrote {0}</value></data>
+</root>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Usage" xml:space="preserve"><value>用法：
+  FourierNet train [--assets 训练目录] [--validation 独立验证目录] [--model 文件] [--epochs 轮数] [--seed 整数] [--max-side 32..1024]
+  FourierNet predict --image 图片 [--model 文件] [--output JSON文件]
+默认使用 FourierContour 下的 Assets 和 artifacts/contour-model.bin，训练 160 轮，种子为 42。
+输入等比缩小，默认长边不超过 256 像素，可用 --max-side 调整。
+不指定 --validation 时从训练目录自动留出验证图；指定时用训练目录内所有去重样本训练，并用独立目录中未与训练重复的样本验证。
+训练使用几何共享卷积和归一化几何边界损失，保存验证损失最低的已训练权重。
+推理只支持当前格式的权重，按模型配置读取图片，默认在控制台显示系数和公式。</value></data>
+  <data name="NormalizedBoundaryLoss" xml:space="preserve"><value>归一化几何边界损失</value></data>
+  <data name="LossReport" xml:space="preserve"><value>损失类型：{0}。InitialTrainingLoss / InitialLoss 是初始化时的训练 / 验证损失；TrainingLoss / ValidationLoss 属于按最低验证损失保存的权重，不一定是末轮。</value></data>
+  <data name="UnknownCommand" xml:space="preserve"><value>未知命令：{0}</value></data>
+  <data name="UnknownOption" xml:space="preserve"><value>未知选项：{0}</value></data>
+  <data name="MissingValue" xml:space="preserve"><value>选项缺少值：{0}</value></data>
+  <data name="DuplicateOption" xml:space="preserve"><value>选项重复：{0}</value></data>
+  <data name="InvalidInteger" xml:space="preserve"><value>选项 {0} 需要一个整数。</value></data>
+  <data name="InvalidMaxSide" xml:space="preserve"><value>选项 --max-side 须为 32 到 1024 之间的整数。</value></data>
+  <data name="PositiveEpochs" xml:space="preserve"><value>训练轮数必须大于零。</value></data>
+  <data name="ImageRequired" xml:space="preserve"><value>推理需要 --image 指定输入图片。</value></data>
+  <data name="OutputOverwritesInput" xml:space="preserve"><value>推理输出路径不能覆盖输入图片或模型。</value></data>
+  <data name="OutputFileRequired" xml:space="preserve"><value>请为推理输出指定文件路径。</value></data>
+  <data name="Canceled" xml:space="preserve"><value>训练已取消。</value></data>
+  <data name="ModelSaved" xml:space="preserve"><value>模型已保存：{0}</value></data>
+  <data name="Coefficients" xml:space="preserve"><value>系数 [x0,y0,a1,b1,c1,d1,...]：{0}</value></data>
+  <data name="PredictionSaved" xml:space="preserve"><value>系数和公式已导出：{0}</value></data>
+</root>

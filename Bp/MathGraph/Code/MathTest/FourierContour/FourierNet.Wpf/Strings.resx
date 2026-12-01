@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="GettingStarted" xml:space="preserve"><value>已预选 Assets。直接开始训练，或先选择其他图片目录；也可以载入已有权重进行预测。</value></data>
+  <data name="DefaultAssets" xml:space="preserve"><value>Assets（内置示例）</value></data>
+  <data name="InvalidRate" xml:space="preserve"><value>请输入有限的正数；训练暂时沿用上一个有效学习率。</value></data>
+  <data name="InvalidSettings" xml:space="preserve"><value>轮数和批大小必须为正整数，随机种子须为整数，学习率须为有限的正数。</value></data>
+  <data name="DirectoryMissing" xml:space="preserve"><value>找不到训练图片目录：{0}</value></data>
+  <data name="RunTitle" xml:space="preserve"><value>第 {0} 次 · {1:HH:mm:ss}</value></data>
+  <data name="LiveProgress" xml:space="preserve"><value>{0}：训练进行中，已记录第 {1} / {2} 轮。</value></data>
+  <data name="Canceling" xml:space="preserve"><value>正在取消训练，未提交的训练帧将被撤回。</value></data>
+  <data name="WaitingForFrame" xml:space="preserve"><value>轮廓预览 · 尚无训练帧</value></data>
+  <data name="NoCheckpoint" xml:space="preserve"><value>尚未生成训练帧或最佳权重。</value></data>
+  <data name="BestPending" xml:space="preserve"><value>本次尚未保存最佳权重。</value></data>
+  <data name="LatestComparison" xml:space="preserve"><value>{0}&#10;已记录的末帧 · 第 {1} 轮：训练 {2:G5} / 验证 {3:G5}</value></data>
+  <data name="CheckpointComparison" xml:space="preserve"><value>已保存的最佳权重：训练 {0:G5} / 验证 {1:G5}&#10;最后一帧 · 第 {2} 轮：训练 {3:G5} / 验证 {4:G5}</value></data>
+  <data name="InitialFrame" xml:space="preserve"><value>第 0 / {0} 轮 · 初始化</value></data>
+  <data name="EpochFrame" xml:space="preserve"><value>第 {0} / {1} 轮</value></data>
+  <data name="RunSettings" xml:space="preserve"><value>种子 {0} · 已完成 {1} 轮 · 最近批大小 {2} · 段起始学习率 {3:G}&#10;几何共享卷积 · 输入长边上限 {4} 像素（保留宽高比）</value></data>
+  <data name="InvalidMaxInputSide" xml:space="preserve"><value>输入长边上限必须是 32 到 1024 之间的整数。</value></data>
+  <data name="InvalidContinuationSettings" xml:space="preserve"><value>追加轮数和批大小须为正整数，累计轮数不得溢出，学习率须为有限的正数。</value></data>
+  <data name="Continuing" xml:space="preserve"><value>{0}：从第 {1} 轮继续，追加 {2} 轮。</value></data>
+  <data name="ContinuationResult" xml:space="preserve"><value>{0}：已累计完成 {1} 轮；本次运行的最佳验证损失（{2}）为 {3:G4}。</value></data>
+  <data name="GalleryError" xml:space="preserve"><value>无法列出图库：{0}</value></data>
+  <data name="SnapshotUnavailable" xml:space="preserve"><value>此帧没有可用于其他图片的权重快照。</value></data>
+  <data name="RunSettingsHint" xml:space="preserve"><value>显示最近一段已提交的设置；继续训练固定使用此种子、数据和输入长边上限。&#10;训练目录：{0}&#10;验证目录：{1}&#10;预览图片：{2}</value></data>
+  <data name="AutomaticPreviewImage" xml:space="preserve"><value>自动选取</value></data>
+  <data name="ReplayPreview" xml:space="preserve"><value>训练回放 · {0} · {1}</value></data>
+  <data name="BestPreview" xml:space="preserve"><value>最佳权重预测 · {0}</value></data>
+  <data name="PredictionPreview" xml:space="preserve"><value>当前权重 · 图片预测</value></data>
+  <data name="BestModelPath" xml:space="preserve"><value>正在预览已保存的最佳权重：{0}</value></data>
+  <data name="ImageRequired" xml:space="preserve"><value>已选定模型文件，请选择要预测的图片。</value></data>
+  <data name="ModelRequired" xml:space="preserve"><value>已显示原图。可开始训练，或载入已有权重。</value></data>
+  <data name="SelectImage" xml:space="preserve"><value>选择要预测的图片</value></data>
+  <data name="ImageFilter" xml:space="preserve"><value>图像文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|所有文件|*.*</value></data>
+  <data name="SelectModel" xml:space="preserve"><value>选择已保存的 FourierNet 模型</value></data>
+  <data name="ModelFilter" xml:space="preserve"><value>FourierNet 权重|*.bin|所有文件|*.*</value></data>
+  <data name="ReadingImage" xml:space="preserve"><value>正在读取原图…</value></data>
+  <data name="LoadingModel" xml:space="preserve"><value>正在加载模型…</value></data>
+  <data name="Predicting" xml:space="preserve"><value>正在预测轮廓…</value></data>
+  <data name="Completed" xml:space="preserve"><value>预测完成。轮廓超出图像的部分会被裁剪。</value></data>
+  <data name="ImageError" xml:space="preserve"><value>无法读取图片：{0}</value></data>
+  <data name="ModelError" xml:space="preserve"><value>无法加载模型：{0}</value></data>
+  <data name="PredictionError" xml:space="preserve"><value>预测失败：{0}</value></data>
+  <data name="ReferenceUnavailable" xml:space="preserve"><value>无法显示标签参考线：{0}</value></data>
+  <data name="SelectTrainingFolder" xml:space="preserve"><value>选择训练图片目录</value></data>
+  <data name="SelectValidationFolder" xml:space="preserve"><value>选择来自其他来源的独立验证图片目录</value></data>
+  <data name="AutomaticValidation" xml:space="preserve"><value>从训练目录自动留出</value></data>
+  <data name="NormalizedBoundaryLoss" xml:space="preserve"><value>归一化几何边界损失</value></data>
+  <data name="TrainingLossLabel" xml:space="preserve"><value>训练：{0}</value></data>
+  <data name="ValidationLossLabel" xml:space="preserve"><value>验证：{0}</value></data>
+  <data name="Training" xml:space="preserve"><value>正在训练模型并验证预测结果…</value></data>
+  <data name="TrainingResult" xml:space="preserve"><value>已保存最佳权重（训练 {0} 张，验证 {1} 张）。{2}：训练 {3:G4}，验证 {4:G4}。</value></data>
+  <data name="TrainingCanceled" xml:space="preserve"><value>训练已取消；已撤回本段帧，保留先前完成的轮次和权重。</value></data>
+  <data name="TrainingError" xml:space="preserve"><value>训练失败；已撤回本段帧并保留先前状态：{0}</value></data>
+</root>

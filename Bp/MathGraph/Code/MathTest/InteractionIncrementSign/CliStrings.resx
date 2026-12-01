@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Usage" xml:space="preserve"><value>Usage: InteractionIncrementSign --self-test | --analyze [&lt;input.json&gt; &lt;outDir&gt;]</value></data>
+  <data name="SelfTestPassed" xml:space="preserve"><value>InteractionIncrementSign self-test passed.</value></data>
+  <data name="ReportWritten" xml:space="preserve"><value>Interaction report written: {0}</value></data>
+  <data name="InputSha256" xml:space="preserve"><value>Input SHA256: {0}</value></data>
+  <data name="Error" xml:space="preserve"><value>InteractionIncrementSign: {0}</value></data>
+  <data name="InputIsOutput" xml:space="preserve"><value>The output must not overwrite the input archive.</value></data>
+  <data name="InvalidArchive" xml:space="preserve"><value>Invalid interaction archive at {0}: {1}</value></data>
+  <data name="ExpectedObject" xml:space="preserve"><value>Expected an object.</value></data>
+  <data name="DuplicateProperty" xml:space="preserve"><value>Duplicate property.</value></data>
+  <data name="MissingProperty" xml:space="preserve"><value>Missing required property.</value></data>
+  <data name="ExpectedArray" xml:space="preserve"><value>Expected an array.</value></data>
+  <data name="ExpectedInteger" xml:space="preserve"><value>Expected an integer.</value></data>
+  <data name="ExpectedNumber" xml:space="preserve"><value>Expected a finite number.</value></data>
+  <data name="ExpectedMse" xml:space="preserve"><value>Expected a nonnegative finite loss.</value></data>
+  <data name="ExpectedNull" xml:space="preserve"><value>Expected null.</value></data>
+  <data name="InvalidSet" xml:space="preserve"><value>Missing, duplicate or unexpected members.</value></data>
+  <data name="InvalidValue" xml:space="preserve"><value>Expected {0}, found {1}.</value></data>
+  <data name="NonfiniteIncrement" xml:space="preserve"><value>The recomputed increment is not finite.</value></data>
+  <data name="FallbackMismatch" xml:space="preserve"><value>The handoff differs from the fixed expansion for this seed.</value></data>
+  <data name="SelfTestFailed" xml:space="preserve"><value>Self-test failed: {0}</value></data>
+</root>

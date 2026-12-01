@@ -1,0 +1,10 @@
+/bin/
+/obj/
+/results/*
+!/results/ranking.json
+/action.json
+/*.dll
+/*.exe
+/*.pdb
+/InteractionProbeRanking.deps.json
+/InteractionProbeRanking.runtimeconfig.json
