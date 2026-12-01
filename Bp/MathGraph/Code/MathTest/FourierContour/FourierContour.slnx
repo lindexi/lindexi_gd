@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="FourierEpicycles.Wpf/FourierEpicycles.Wpf.csproj" />
   <Project Path="FourierProjections.Wpf/FourierProjections.Wpf.csproj" />
+  <Project Path="FourierProjections3D.Wpf/FourierProjections3D.Wpf.csproj" />
   <Project Path="FourierLab/FourierLab.csproj" />
   <Project Path="FourierNet/FourierNet.csproj" />
   <Project Path="FourierNet.Tests/FourierNet.Tests.csproj" />
