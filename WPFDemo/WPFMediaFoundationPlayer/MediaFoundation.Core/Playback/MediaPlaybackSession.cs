@@ -394,7 +394,10 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     public void Open(Uri source) => Open(source, false);
 
     /// <summary>诊断入口：用未转义的本地路径调用 MFPlay，而不经应用的文件字节流。</summary>
-    public void OpenLocalPathForDiagnostics(Uri source)
+    public void OpenLocalPathForDiagnostics(Uri source) => OpenLocalPath(source);
+
+    /// <summary>用未转义的本地路径调用 MFPlay，而不经应用的文件字节流。</summary>
+    public void OpenLocalPath(Uri source)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!source.IsAbsoluteUri || !source.IsFile)

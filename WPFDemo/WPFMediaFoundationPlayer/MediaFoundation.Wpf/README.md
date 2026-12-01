@@ -8,7 +8,7 @@
 
 Methods: `Open(Uri)`, `Play()`, `Pause()`, `Stop()`, `Seek(TimeSpan)`, `Close()`, `Dispose()`. Open accepts absolute URIs. Play during Opening is deferred until MediaOpened; Pause/Stop cancel that request. Repeated Open replaces and disposes the previous session. Close releases the session but leaves the host reusable; Dispose permanently releases both, session first.
 
-Settings: `Volume` (0..1), `IsMuted`, `PlaybackRate` (positive finite, media-dependent), `IsLooping`. Presets and Close/reopen preserve settings. Read-only observations: `Position`, `Duration`, `State` (Core.PlaybackState), `Source`, `VideoWidth`, `VideoHeight`, `HasVideo`, `HasAudio`, `CanPlay`, `CanPause`, `CanSeek`, `LastError`.
+Settings: `Volume` (0..1), `IsMuted`, `PlaybackRate` (positive finite, media-dependent), `IsLooping`. Presets and Close/reopen preserve settings. Local open failures (except missing files, access denied, or cancellation) trigger a bounded retry from MFPlay byte stream to MFPlay local path to Media Engine local path. The last path uses D3DImage internally without changing the requested RenderingMode. Playback intent is preserved; Source Reader remains diagnostics-only. Read-only observations: `Position`, `Duration`, `State` (Core.PlaybackState), `Source`, `VideoWidth`, `VideoHeight`, `HasVideo`, `HasAudio`, `CanPlay`, `CanPause`, `CanSeek`, `LastError`.
 
 Events: `PropertyChanged`, `MediaOpened`, `PlaybackEnded`, `Failed` (`Core.PlaybackFailedEventArgs.Error`). All run on the UI Dispatcher. Position is sampled every 200 ms. Refresh errors stop polling and surface through LastError/Failed; synchronous entry-point call errors propagate. CanSeek is conservative (ready plus known duration); actual source capabilities may still reject seek or playback rate.
 

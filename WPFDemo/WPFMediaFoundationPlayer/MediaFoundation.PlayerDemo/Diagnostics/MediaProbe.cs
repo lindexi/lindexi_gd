@@ -31,7 +31,9 @@ internal static class MediaProbe
             mf = true;
             try
             {
-                complete = ReadNative(source, report, token, input);
+                complete = input == "source-reader-local-path"
+                    ? ReadFirstVideoFrame(null, report, false, token, source.LocalPath)
+                    : ReadNative(source, report, token, input);
             }
             catch (COMException error)
             {
@@ -167,7 +169,7 @@ internal static class MediaProbe
             stage = "IUnknown.QueryInterface(IMFMediaSource)";
             resolved->QueryInterface(&iid, &pointer).ThrowOnFailure();
             media = (IMFMediaSource*)pointer;
-            if (decode != null) return ReadFirstVideoFrame(media, report, decode == "decode-hardware-allowed");
+            if (decode != null) return ReadFirstVideoFrame(media, report, decode == "decode-hardware-allowed", token);
             stage = "IMFMediaSource.CreatePresentationDescriptor";
             media->CreatePresentationDescriptor(&presentation);
             uint count;
@@ -262,7 +264,8 @@ internal static class MediaProbe
         }
     }
 
-    private static unsafe bool ReadFirstVideoFrame(IMFMediaSource* media, StringBuilder report, bool allowHardware)
+    private static unsafe bool ReadFirstVideoFrame
+        (IMFMediaSource* media, StringBuilder report, bool allowHardware, CancellationToken token, string? localPath = null)
     {
         IMFAttributes* options = null;
         IMFSourceReader* reader = null;
@@ -270,22 +273,37 @@ internal static class MediaProbe
         string stage = "MFCreateAttributes";
         try
         {
-            PInvoke.MFCreateAttributes(&options, 2).ThrowOnFailure();
+            PInvoke.MFCreateAttributes(&options, 3).ThrowOnFailure();
             stage = "IMFAttributes.SetUINT32";
             options->SetUINT32(PInvoke.MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, allowHardware ? 1u : 0u);
             options->SetUINT32(PInvoke.MF_SOURCE_READER_DISABLE_DXVA, allowHardware ? 0u : 1u);
-            stage = "MFCreateSourceReaderFromMediaSource";
-            PInvoke.MFCreateSourceReaderFromMediaSource(media, options, &reader).ThrowOnFailure();
+            if (localPath == null)
+            {
+                stage = "MFCreateSourceReaderFromMediaSource";
+                PInvoke.MFCreateSourceReaderFromMediaSource(media, options, &reader).ThrowOnFailure();
+            }
+            else
+            {
+                options->SetUINT32(PInvoke.MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1u);
+                stage = "MFCreateSourceReaderFromURL(local-path)";
+                fixed (char* path = localPath)
+                    PInvoke.MFCreateSourceReaderFromURL(path, options, &reader).ThrowOnFailure();
+                report.AppendLine($"stage={stage} outcome=opened audio=not-tested");
+                stage = "IMFSourceReader.SetStreamSelection";
+                reader->SetStreamSelection(unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_ALL_STREAMS), false);
+                reader->SetStreamSelection(unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_FIRST_VIDEO_STREAM), true);
+            }
             stage = "MFCreateMediaType";
             PInvoke.MFCreateMediaType(&output).ThrowOnFailure();
             output->SetGUID(PInvoke.MF_MT_MAJOR_TYPE, PInvoke.MFMediaType_Video);
-            output->SetGUID(PInvoke.MF_MT_SUBTYPE, PInvoke.MFVideoFormat_NV12);
+            output->SetGUID(PInvoke.MF_MT_SUBTYPE, localPath == null ? PInvoke.MFVideoFormat_NV12 : PInvoke.MFVideoFormat_RGB32);
             uint video = unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_FIRST_VIDEO_STREAM);
-            stage = "IMFSourceReader.SetCurrentMediaType(NV12)";
+            stage = localPath == null ? "IMFSourceReader.SetCurrentMediaType(NV12)" : "IMFSourceReader.SetCurrentMediaType(RGB32)";
             reader->SetCurrentMediaType(video, null, output);
             stage = "IMFSourceReader.ReadSample";
             for (int i = 0; i < 64; i++)
             {
+                token.ThrowIfCancellationRequested();
                 IMFSample* sample = null;
                 uint flags = 0;
                 long timestamp = 0;
