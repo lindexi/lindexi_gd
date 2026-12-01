@@ -77,8 +77,9 @@ public partial class App : Application
         }
 
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        bool testing = e.Args.Contains("--self-test") || e.Args.Contains("--source-path-test") || e.Args.Contains
-            ("--scaling-test");
+        bool directMp4Test = e.Args.Contains("--direct-mp4-test");
+        bool testing = directMp4Test || e.Args.Contains("--self-test") || e.Args.Contains("--source-path-test") ||
+            e.Args.Contains("--scaling-test");
         bool scalingTest = e.Args.Contains("--scaling-test");
         bool d3dImage = !e.Args.Contains("--hwnd");
         if (!d3dImage && e.Args.Contains("--d3dimage"))
@@ -273,6 +274,14 @@ public partial class App : Application
                 Environment.SetEnvironmentVariable("MF_DIAGNOSE_FRAME", "1");
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 await SourcePathTest.RunAsync(Path.GetFullPath(path!, AppContext.BaseDirectory), timeout.Token);
+                code = 0;
+                return;
+            }
+
+            if (directMp4Test)
+            {
+                await SelfTest.RunOpenFallbackAsync(Write, timeout.Token);
+                await SelfTest.RunDirectMp4Async(new Uri(Path.GetFullPath(path!, AppContext.BaseDirectory)), Write, timeout.Token);
                 code = 0;
                 return;
             }
