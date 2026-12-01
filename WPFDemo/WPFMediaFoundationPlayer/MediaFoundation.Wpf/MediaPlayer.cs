@@ -71,7 +71,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
     private bool _retryPending;
     private Exception? _firstOpenFailure;
 
-    private enum OpenPath { ByteStream, LocalPath, MediaEngine }
+    private enum OpenPath { ByteStream, LocalPath, DirectMp4, MediaEngine }
     private VideoRenderingMode _renderingMode = VideoRenderingMode.D3DImage;
     private VideoScalingMode _scalingMode = VideoScalingMode.MixerOutput;
 
@@ -383,6 +383,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
             _openDeadline = source.IsFile ? Environment.TickCount64 + 10_000 : 0;
             if (created is MediaEngineSession mediaEngine) mediaEngine.OpenLocalPath(source);
             else if (_openPath == OpenPath.LocalPath) ((MediaPlaybackSession)created).OpenLocalPath(source);
+            else if (_openPath == OpenPath.DirectMp4) ((MediaPlaybackSession)created).OpenDirectMp4(source);
             else created.Open(source);
             if (ReferenceEquals(created, _session) && !_retryPending && created.State != PlaybackState.Failed) _timer.Start();
             Snapshot();
@@ -523,7 +524,13 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
         _dispatcher.InvokeAsync(() =>
         {
             if (_disposed || version != _openVersion || !ReferenceEquals(failed, _session)) return;
-            _openPath = _openPath == OpenPath.ByteStream ? OpenPath.LocalPath : OpenPath.MediaEngine;
+            _openPath = _openPath switch
+            {
+                OpenPath.ByteStream => OpenPath.LocalPath,
+                OpenPath.LocalPath when Source is { IsFile: true } source &&
+                    System.IO.Path.GetExtension(source.LocalPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase) => OpenPath.DirectMp4,
+                _ => OpenPath.MediaEngine
+            };
             ReleaseSession(PlaybackState.Opening, retrying: true);
             if (!_disposed && version == _openVersion && _session == null)
                 StartSession(_host?.Handle ?? 0);

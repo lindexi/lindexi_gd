@@ -10,6 +10,7 @@ MFStartup
 MFShutdown
 MF_VERSION
 MFCreateSourceResolver
+MFGetPluginControl
 MFCreateFile
 MF_BYTESTREAM_CONTENT_TYPE
 SHCreateMemStream
