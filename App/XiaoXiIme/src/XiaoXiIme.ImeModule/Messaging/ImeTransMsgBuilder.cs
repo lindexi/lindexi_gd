@@ -4,6 +4,11 @@ namespace XiaoXiIme.ImeModule;
 
 public static class ImeTransMsgBuilder
 {
+    private const uint PreeditFlags = ImeConstants.GcsCompStr | ImeConstants.GcsCompAttr | ImeConstants.GcsCompClause
+        | ImeConstants.GcsCompReadStr | ImeConstants.GcsCompReadAttr | ImeConstants.GcsCompReadClause
+        | ImeConstants.GcsCursorPos | ImeConstants.GcsDeltaStart;
+    private const uint ResultFlags = ImeConstants.GcsResultStr | ImeConstants.GcsResultClause;
+
     public static TransMsg[] BuildMessages(ImeToAsciiResult result) => BuildMessages(result, wasComposing: false);
 
     internal static TransMsg[] BuildMessages
@@ -18,12 +23,15 @@ public static class ImeTransMsgBuilder
 
         if (result.CommitText is { Length: > 0 } commit && result.Snapshot.IsComposing)
         {
-            return [new TransMsg
+            var update = new TransMsg
             {
                 Message = ImeConstants.WmImeComposition,
                 WParam = commit[0],
-                LParam = (nint)(ImeConstants.GcsResultStr | ImeConstants.GcsCompStr | ImeConstants.GcsCompReadStr | ImeConstants.GcsCursorPos),
-            }];
+                LParam = (nint)(ResultFlags | PreeditFlags),
+            };
+            return wasComposing
+                ? [update]
+                : [new TransMsg { Message = ImeConstants.WmImeStartComposition }, update];
         }
 
         if (!string.IsNullOrEmpty(result.CommitText))
@@ -34,7 +42,7 @@ public static class ImeTransMsgBuilder
                 {
                     Message = ImeConstants.WmImeComposition,
                     WParam = result.CommitText[0],
-                    LParam = (nint)ImeConstants.GcsResultStr,
+                    LParam = (nint)ResultFlags,
                 },
                 new TransMsg
                 {
@@ -54,12 +62,7 @@ public static class ImeTransMsgBuilder
                 new TransMsg
                 {
                     Message = ImeConstants.WmImeComposition,
-                    LParam = (nint)(ImeConstants.GcsCompStr
-                                    | ImeConstants.GcsCompReadStr
-                                    | ImeConstants.GcsCursorPos
-                                    | (includeLegacyFlags
-                                        ? ImeConstants.GcsCandidateInfo | ImeConstants.GcsGuideLine | ImeConstants.GcsPrivate
-                                        : 0u)),
+                    LParam = (nint)PreeditFlags,
                 },
             ];
             return wasComposing ? messages[1..] : messages;

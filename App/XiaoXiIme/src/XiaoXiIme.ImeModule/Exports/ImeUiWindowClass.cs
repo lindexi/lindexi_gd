@@ -7,6 +7,7 @@ namespace XiaoXiIme.ImeModule;
 internal static unsafe class ImeUiWindowClass
 {
     internal const uint ApplyInputMessage = 0x8001;
+    private const uint WmImeChar = 0x0286;
 
     internal static nint CreateDispatchWindow() => EnsureRegistered()
         ? CreateWindowEx(0, ImeExportsContract.ImeUiClassName, null, 0, 0, 0, 0, 0, new nint(-3), 0, s_module, 0)
@@ -31,6 +32,12 @@ internal static unsafe class ImeUiWindowClass
                 return 0;
             }
 
+            // The IME UI does not insert text. Default processing would queue another WM_CHAR.
+            if (message == WmImeChar)
+            {
+                return 0;
+            }
+
             // IMM may deliver activation through the UI window instead of the activation export.
             if (message == 0x0281)
             {
@@ -50,9 +57,12 @@ internal static unsafe class ImeUiWindowClass
         }
     }
 
+    internal static nint WindowProcedure =>
+        (nint)(delegate* unmanaged[Stdcall]<nint, uint, nuint, nint, nint>)&UIWindowProcedure;
+
     internal static bool EnsureRegistered()
     {
-        var windowProcedure = (nint)(delegate* unmanaged[Stdcall]<nint, uint, nuint, nint, nint>)&UIWindowProcedure;
+        var windowProcedure = WindowProcedure;
         if (!GetModuleHandleEx
             (
                 GetModuleHandleExFlagFromAddress | GetModuleHandleExFlagUnchangedRefCount,

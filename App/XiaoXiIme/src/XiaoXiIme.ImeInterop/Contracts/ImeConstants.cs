@@ -30,10 +30,13 @@ public static class ImeConstants
     public const uint SelectCapsSentence = 0x00000002;
 
     public const uint GcsCompReadStr = 0x00000001;
+    public const uint GcsCompReadAttr = 0x00000002;
+    public const uint GcsCompReadClause = 0x00000004;
     public const uint GcsCompStr = 0x00000008;
     public const uint GcsCompAttr = 0x00000010;
     public const uint GcsCompClause = 0x00000020;
     public const uint GcsCursorPos = 0x00000080;
+    public const uint GcsDeltaStart = 0x00000100;
     public const uint GcsResultReadStr = 0x00000200;
     public const uint GcsResultStr = 0x00000800;
     public const uint GcsResultClause = 0x00001000;
