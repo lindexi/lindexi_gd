@@ -10,6 +10,73 @@ namespace XiaoXiIme.ImeModule.Tests;
 [Collection("Lifecycle environment")]
 public class ImeHostBridgeTests
 {
+    [Fact]
+    public async Task QueueInputTargetUpdate_WhenHostHasNotRepliedThenCallerReturnsAsync()
+    {
+        var client = new DelayedInputTargetClient();
+        using var bridge = new ImeHostBridge(client);
+        try
+        {
+            await Task.Run(() => bridge.QueueInputTargetUpdate(CreateInputTargetUpdate(1, true)))
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            await client.FirstRequest.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.False(client.FirstResponse.Task.IsCompleted);
+        }
+        finally
+        {
+            client.FirstResponse.TrySetResult(new ImeInputTargetUpdateResponse(true));
+        }
+    }
+
+    [Fact]
+    public async Task QueueInputTargetUpdate_WhenFocusChangesThenSendsInOrderAsync()
+    {
+        var client = new DelayedInputTargetClient();
+        using var bridge = new ImeHostBridge(client);
+        try
+        {
+            var activation = CreateInputTargetUpdate(1, true);
+            var deactivation = CreateInputTargetUpdate(2, false);
+            bridge.QueueInputTargetUpdate(activation);
+            bridge.QueueInputTargetUpdate(deactivation);
+
+            var first = await client.FirstRequest.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            client.FirstResponse.TrySetResult(new ImeInputTargetUpdateResponse(true));
+            var second = await client.SecondRequest.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(new[] { activation, deactivation }, new[] { first, second });
+        }
+        finally
+        {
+            client.FirstResponse.TrySetResult(new ImeInputTargetUpdateResponse(true));
+        }
+    }
+
+    [Fact]
+    public async Task QueueInputTargetUpdate_WhenRefreshesAccumulateThenSendsLatestAsync()
+    {
+        var client = new DelayedInputTargetClient();
+        using var bridge = new ImeHostBridge(client);
+        var latest = CreateInputTargetUpdate(3, true);
+        try
+        {
+            bridge.QueueInputTargetUpdate(CreateInputTargetUpdate(1, true));
+            await client.FirstRequest.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            bridge.QueueInputTargetUpdate(CreateInputTargetUpdate(2, true));
+            bridge.QueueInputTargetUpdate(latest);
+        }
+        finally
+        {
+            client.FirstResponse.TrySetResult(new ImeInputTargetUpdateResponse(true));
+        }
+
+        Assert.Equal(latest, await client.SecondRequest.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    private static ImeInputTargetUpdate CreateInputTargetUpdate(long sequence, bool active) =>
+        new("test-owner", sequence, ImeSessionId.Default, "context", active, null);
+
     [Fact(Timeout = 2_000)]
     public Task ProcessKey_WhenHostIsUnavailableThenLeavesInputUnhandledAndKeepsDiagnostic()
     {
@@ -587,7 +654,7 @@ public class ImeHostBridgeTests
                 Assert.Equal
                 (
                     1,
-                    ImeExports.NotifyImeManaged(himc.Handle, ImeConstants.NiCompositionStr, 0, ImeConstants.CpsCancel)
+                    ImeExports.NotifyImeManaged(himc.Handle, ImeConstants.NiCompositionStr, ImeConstants.CpsCancel, 0)
                 );
                 var lastResult = ImeModuleRuntime.GetLastProcessResultForTesting();
                 Assert.Null(lastResult.CommitText);
@@ -616,7 +683,7 @@ public class ImeHostBridgeTests
                 Assert.Equal
                 (
                     1,
-                    ImeExports.NotifyImeManaged(himc.Handle, ImeConstants.NiCompositionStr, 0, ImeConstants.CpsComplete)
+                    ImeExports.NotifyImeManaged(himc.Handle, ImeConstants.NiCompositionStr, ImeConstants.CpsComplete, 0)
                 );
                 var lastResult = ImeModuleRuntime.GetLastProcessResultForTesting();
                 Assert.Equal("XiaoXiIme", lastResult.CommitText);
@@ -670,7 +737,7 @@ public class ImeHostBridgeTests
                 Assert.Equal
                 (
                     1,
-                    ImeExports.NotifyImeManaged(himc.Handle, ImeConstants.NiCompositionStr, 0, ImeConstants.CpsRevert)
+                    ImeExports.NotifyImeManaged(himc.Handle, ImeConstants.NiCompositionStr, ImeConstants.CpsRevert, 0)
                 );
                 var lastResult = ImeModuleRuntime.GetLastProcessResultForTesting();
                 Assert.Equal(input, lastResult.CommitText);
@@ -1304,7 +1371,26 @@ public class ImeHostBridgeTests
         public void Dispose() => Service.Dispose();
     }
 
-    private sealed class UnavailableBridgeClient : ImeHostBridge.IImeHostBridgeClient
+    private sealed class DelayedInputTargetClient : UnavailableBridgeClient, ImeHostBridge.IImeHostBridgeClient
+    {
+        private int _requests;
+        internal TaskCompletionSource<ImeInputTargetUpdate> FirstRequest { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<ImeInputTargetUpdate> SecondRequest { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<ImeInputTargetUpdateResponse> FirstResponse { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task<ImeInputTargetUpdateResponse> ImeHostBridge.IImeHostBridgeClient.UpdateInputTargetAsync(ImeInputTargetUpdate request)
+        {
+            if (Interlocked.Increment(ref _requests) == 1)
+            {
+                FirstRequest.SetResult(request);
+                return FirstResponse.Task;
+            }
+            SecondRequest.SetResult(request);
+            return Task.FromResult(new ImeInputTargetUpdateResponse(true));
+        }
+    }
+
+    private class UnavailableBridgeClient : ImeHostBridge.IImeHostBridgeClient
     {
         public Task<ImeProcessResult> ProcessKeyAsync(ImeKey key, ImeSessionId sessionId)
         {

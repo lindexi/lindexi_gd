@@ -19,7 +19,8 @@ public sealed unsafe class ImeCompositionContextWriter
 
     public bool TryWrite(HImc inputContext, ImeToAsciiResult result) => TryWrite(inputContext, result, false);
 
-    internal bool TryWriteAndGenerate(HImc inputContext, ImeToAsciiResult result, bool wasComposing)
+    internal bool TryWriteAndGenerate(HImc inputContext, ImeToAsciiResult result, bool wasComposing,
+        ImeSessionId session, long generation, long sequence)
     {
         if (!TryWrite(inputContext, result, true))
         {
@@ -60,6 +61,21 @@ public sealed unsafe class ImeCompositionContextWriter
             {
                 messages.AsSpan().CopyTo(new Span<TransMsg>(target + count, messages.Length));
                 context->MessageBufferCount = (uint)(count + messages.Length);
+                var resultMessages = 0;
+                for (var index = 0; index < count + messages.Length; index++)
+                {
+                    if (target[index].Message == ImeConstants.WmImeComposition &&
+                        (target[index].LParam & (nint)ImeConstants.GcsResultStr) != 0)
+                    {
+                        resultMessages++;
+                    }
+                }
+                if (resultMessages != 0 || result.CommitText is { Length: > 0 })
+                {
+                    var (length, fingerprint) = ReadCommitFingerprint(context->HCompStr);
+                    ImeCommitDiagnostics.Record("buffered", session, generation, sequence, inputContext.Value,
+                        length, fingerprint, resultMessages, count);
+                }
             }
             finally
             {
@@ -72,8 +88,41 @@ public sealed unsafe class ImeCompositionContextWriter
         }
 
         var generated = _contextAccessor.GenerateMessage(inputContext);
+        if (result.CommitText is { Length: > 0 })
+        {
+            ImeCommitDiagnostics.Record(generated ? "generated" : "generate-failed", session, generation, sequence,
+                inputContext.Value);
+        }
         ImeLifecycleDiagnostics.Record("AsyncInput", inputContext.Value, messages.Length, generated ? "generated" : "generate-failed");
         return generated;
+    }
+
+    private (int Length, string Fingerprint) ReadCommitFingerprint(nint handle)
+    {
+        var composition = (CompositionString*)_contextAccessor.LockCompositionString(handle);
+        if (composition == null)
+        {
+            return (0, "unavailable");
+        }
+        try
+        {
+            var offset = composition->ResultStrOffset;
+            var length = composition->ResultStrLength;
+            if (length == 0)
+            {
+                return (0, "none");
+            }
+            if (offset < sizeof(CompositionString) || offset > composition->Size ||
+                length > (composition->Size - offset) / sizeof(char))
+            {
+                return (0, "invalid");
+            }
+            return ((int)length, ImeCommitDiagnostics.Fingerprint(new ReadOnlySpan<char>((byte*)composition + offset, (int)length)));
+        }
+        finally
+        {
+            _contextAccessor.UnlockCompositionString(handle);
+        }
     }
 
     private bool TryWrite(HImc inputContext, ImeToAsciiResult result, bool deferMessages)

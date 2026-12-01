@@ -235,12 +235,23 @@ internal static class AsyncImmInput
             {
                 Volatile.Write(ref session.Received, sequence);
             }
+            if (result.Result.CommitText is { Length: > 0 } commit)
+            {
+                ImeCommitDiagnostics.Record("received", result.SessionId, result.Generation, sequence,
+                    session.Context.Value, commit.Length, ImeCommitDiagnostics.Fingerprint(commit));
+            }
             session.Results.Enqueue((result, failed));
         }
         if (!PostMessage(session.DispatchWindow, ImeUiWindowClass.ApplyInputMessage, 0, 0))
         {
+            var error = Marshal.GetLastPInvokeError();
+            if (result.Result.CommitText is { Length: > 0 })
+            {
+                ImeCommitDiagnostics.Record("post-failed", result.SessionId, result.Generation,
+                    result.ProcessedThroughSequence, session.Context.Value, error: error);
+            }
             Invalidate(result.SessionId);
-            ImeLifecycleDiagnostics.RecordFailure("AsyncImmInput.PostResult", errorCode: Marshal.GetLastPInvokeError());
+            ImeLifecycleDiagnostics.RecordFailure("AsyncImmInput.PostResult", errorCode: error);
         }
         return true;
     }
@@ -276,7 +287,7 @@ internal static class AsyncImmInput
                     $"apply sequence={result.ProcessedThroughSequence} commit={result.Result.CommitText?.Length ?? 0} failed={item.Failed}");
                 try
                 {
-                    ImeExports.ApplyAsyncInputResult(session.Context, id, result.Result);
+                    ImeExports.ApplyAsyncInputResult(session.Context, id, result);
                 }
                 catch (Exception error)
                 {
