@@ -146,6 +146,36 @@ internal static class SelfTest
             (System.IO.Path.Combine(AppContext.BaseDirectory, "diagnostics-result.log"), content);
     }
 
+    internal static async Task RunOpenFallbackAsync(Action<string> log, CancellationToken token)
+    {
+        string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"mf-fallback-{Guid.NewGuid():N}.mp4");
+        await System.IO.File.WriteAllTextAsync(file, "Invalid MP4 for fallback regression", token);
+        using var text = new System.IO.StringWriter();
+        using var trace = new TextWriterTraceListener(System.IO.TextWriter.Synchronized(text));
+        using var player = new Player();
+        var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        player.Failed += (_, _) => failed.TrySetResult();
+        Trace.Listeners.Add(trace);
+        try
+        {
+            player.Open(new Uri(file));
+            await failed.Task.WaitAsync(TimeSpan.FromSeconds(35), token);
+            string output = text.ToString();
+            string[] paths = ["ByteStream", "LocalPath", "MediaEngine"];
+            var outcomes = output.Split('\n')
+                .Where(line => line.Contains("openPath=", StringComparison.Ordinal) &&
+                               line.Contains("outcome=failed", StringComparison.Ordinal))
+                .Select(line => line[line.IndexOf("openPath=", StringComparison.Ordinal)..].Split(' ')[0]).ToArray();
+            if (!outcomes.SequenceEqual(paths.Select(path => "openPath=" + path)))
+                throw new InvalidOperationException("Unexpected local fallback sequence: " + string.Join(", ", outcomes));
+            log("PASS local open fallback tries all three paths once and reports terminal failure");
+        }
+        finally
+        {
+            Trace.Listeners.Remove(trace);
+        }
+    }
+
     internal static async Task RunRenderingMenuAsync
         (MediaPlayerControl control, RenderingModeMenu menu, Uri source, Action<string> log, CancellationToken ct)
     {

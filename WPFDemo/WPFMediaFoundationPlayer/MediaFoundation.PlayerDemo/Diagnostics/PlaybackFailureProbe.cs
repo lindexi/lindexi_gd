@@ -4,6 +4,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using MediaFoundation.Controls;
 using MediaFoundation.Core;
+using Windows.Win32;
+using Windows.Win32.Graphics.Direct3D;
+using Windows.Win32.Graphics.Direct3D11;
 
 namespace MediaFoundation.PlayerDemo;
 
@@ -36,6 +39,50 @@ internal static class PlaybackFailureProbe
         }
 
         void Log(string message) => Trace.WriteLine($"{prefix} {message}", "Demo.Diagnostics");
+    }
+
+    internal static async Task<bool> ProbeMediaEngineLocalPathAsync(Uri source, Action<string> log)
+    {
+        string stage = "D3D11CreateDevice";
+        try
+        {
+            using var device = CreateMediaEngineDevice();
+            stage = "MediaEngineSession.Initialize";
+            using var session = new MediaEngineSession(device.Pointer) { IsMuted = true };
+            var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            session.MediaOpened += (_, _) => opened.TrySetResult();
+            session.Failed += (_, e) => opened.TrySetException(e.Error);
+            stage = "MediaEngine.SetSource/Play/LoadedData";
+            session.OpenLocalPathForDiagnostics(source);
+            await opened.Task.WaitAsync(TimeSpan.FromSeconds(6));
+            log($"stage={stage} outcome=opened hasVideo={session.HasVideo} hasAudio={session.HasAudio} presentation=not-tested audioOutput=not-tested");
+            return true;
+        }
+        catch (Exception error) when (error is ExternalException or InvalidOperationException or TimeoutException)
+        {
+            LogFailure(log, stage, error);
+            return false;
+        }
+    }
+
+    private static unsafe MediaEngineDevice CreateMediaEngineDevice()
+    {
+        ID3D11Device* device = null;
+        PInvoke.D3D11CreateDevice
+        (
+            null, D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE, default,
+            D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT |
+            D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+            null, 0, PInvoke.D3D11_SDK_VERSION, &device, null, null
+        ).ThrowOnFailure();
+        return new MediaEngineDevice(device);
+    }
+
+    private sealed unsafe class MediaEngineDevice(ID3D11Device* device) : IDisposable
+    {
+        internal nint Pointer => (nint)device;
+
+        public void Dispose() => device->Release();
     }
 
     internal static async Task<bool> ProbeAlternateModeAsync
