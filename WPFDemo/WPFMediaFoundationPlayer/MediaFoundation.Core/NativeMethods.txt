@@ -27,6 +27,9 @@ SetEvent
 MFCreateFile
 IMFMediaEngineEx
 IMFByteStream
+IMFByteStreamHandler
+IMFAsyncCallback
+IMFMediaSource
 MF_BYTESTREAM_CONTENT_TYPE
 MF_E_TOPO_CODEC_NOT_FOUND
 MF_MEDIA_ENGINE_ERR

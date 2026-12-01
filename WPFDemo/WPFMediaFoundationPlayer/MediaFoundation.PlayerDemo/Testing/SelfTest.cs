@@ -146,6 +146,50 @@ internal static class SelfTest
             (System.IO.Path.Combine(AppContext.BaseDirectory, "diagnostics-result.log"), content);
     }
 
+    internal static async Task RunDirectMp4Async(Uri input, Action<string> log, CancellationToken token)
+    {
+        using var session = MediaPlaybackSession.CreateD3DImageSession();
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Exception? failure = null;
+        session.MediaOpened += (_, _) => opened.TrySetResult();
+        session.Failed += (_, e) => { failure = e.Error; opened.TrySetException(e.Error); };
+        session.OpenDirectMp4(input);
+        await opened.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+        if (!session.HasAudio || !session.HasVideo) throw new InvalidOperationException("Expected both MP4 tracks.");
+        session.RequestVideoTarget(640, 360);
+        LoopbackProbe? audio = null;
+        try { audio = new LoopbackProbe(); }
+        catch (System.Runtime.InteropServices.COMException error) { log($"SKIP direct MP4 audio loopback HRESULT=0x{error.HResult:X8}"); }
+        using var capture = audio;
+        session.Play();
+        bool frame = false;
+        await WaitAsync(() =>
+        {
+            capture?.Poll();
+            frame |= session.CopyLatestFrame(static (_, _, _, _) => { });
+            return frame && session.Position > TimeSpan.FromSeconds(0.5);
+        });
+        if (capture != null && capture.Rms <= 0.0001) throw new InvalidOperationException("No MP4 audio in loopback.");
+        session.Pause();
+        await WaitAsync(() => session.State == PlaybackState.Paused);
+        session.Seek(TimeSpan.FromSeconds(3));
+        await WaitAsync(() => Math.Abs(session.Position.TotalSeconds - 3) < 0.5);
+        log("PASS DirectMp4 native frame, audio track, pause and seek; audio loopback=" + (capture != null));
+
+        async Task WaitAsync(Func<bool> condition)
+        {
+            var deadline = Stopwatch.StartNew();
+            while (true)
+            {
+                if (failure != null) throw new InvalidOperationException("Direct MP4 playback failed.", failure);
+                session.Refresh();
+                if (condition()) return;
+                if (deadline.Elapsed > TimeSpan.FromSeconds(8)) throw new TimeoutException("Direct MP4 playback check timed out.");
+                await Task.Delay(25, token);
+            }
+        }
+    }
+
     internal static async Task RunOpenFallbackAsync(Action<string> log, CancellationToken token)
     {
         string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"mf-fallback-{Guid.NewGuid():N}.mp4");
@@ -161,14 +205,14 @@ internal static class SelfTest
             player.Open(new Uri(file));
             await failed.Task.WaitAsync(TimeSpan.FromSeconds(35), token);
             string output = text.ToString();
-            string[] paths = ["ByteStream", "LocalPath", "MediaEngine"];
+            string[] paths = ["ByteStream", "LocalPath", "DirectMp4", "MediaEngine"];
             var outcomes = output.Split('\n')
                 .Where(line => line.Contains("openPath=", StringComparison.Ordinal) &&
                                line.Contains("outcome=failed", StringComparison.Ordinal))
                 .Select(line => line[line.IndexOf("openPath=", StringComparison.Ordinal)..].Split(' ')[0]).ToArray();
             if (!outcomes.SequenceEqual(paths.Select(path => "openPath=" + path)))
                 throw new InvalidOperationException("Unexpected local fallback sequence: " + string.Join(", ", outcomes));
-            log("PASS local open fallback tries all three paths once and reports terminal failure");
+            log("PASS local MP4 fallback tries all four paths once and reports terminal failure");
         }
         finally
         {

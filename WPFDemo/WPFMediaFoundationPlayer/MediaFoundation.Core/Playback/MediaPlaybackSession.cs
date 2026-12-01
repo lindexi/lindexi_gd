@@ -20,6 +20,8 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     private readonly SynchronizationContext _context;
     private readonly HWND _window;
     private IMFPMediaPlayer* _player;
+    private IMFMediaSource* _directSource;
+    private bool _directMfStarted;
     private NativeCallback? _callback;
 
     /// <summary>实验 surface 释放前在会话线程通知宿主；宿主必须同步解绑 D3DImage。</summary>
@@ -405,7 +407,17 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         Open(source, true);
     }
 
-    private void Open(Uri source, bool useLocalPath)
+    /// <summary>直接用系统 MP4 处理器创建媒体源，跳过通用源解析器。</summary>
+    public void OpenDirectMp4(Uri source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.IsAbsoluteUri || !source.IsFile ||
+            !Path.GetExtension(source.LocalPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
+        Open(source, false, directMp4: true);
+    }
+
+    private void Open(Uri source, bool useLocalPath, bool directMp4 = false)
     {
         Verify();
         ArgumentNullException.ThrowIfNull(source);
@@ -431,6 +443,21 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
             _player->SetVolume((float)_volume);
             stage = "IMFPMediaPlayer.SetMute";
             _player->SetMute(_muted);
+            if (directMp4)
+            {
+                stage = "MFStartup(direct MP4)";
+                PInvoke.MFStartup(PInvoke.MF_VERSION, 0).ThrowOnFailure();
+                _directMfStarted = true;
+                var request = _callback;
+                SetState(PlaybackState.Opening);
+                if (!ReferenceEquals(request, _callback)) return;
+                _ = Mp4OpenContinuation.RunAsync(source.LocalPath, result => AcceptDirectSource(result, request), error =>
+                {
+                    if (request != null && ReferenceEquals(request, _callback))
+                        ReportFailure(error, "direct MP4 byte-stream handler / MFPlay source submission");
+                });
+                return;
+            }
             if (source.IsFile && !useLocalPath)
             {
                 IMFByteStream* stream = null;
@@ -473,6 +500,20 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         }
 
         SetState(PlaybackState.Opening);
+    }
+
+    private void AcceptDirectSource(nint result, NativeCallback? callback)
+    {
+        var source = (IMFMediaSource*)result;
+        if (callback == null || !ReferenceEquals(callback, _callback))
+        {
+            source->Shutdown();
+            source->Release();
+            return;
+        }
+        _directSource = source;
+        Trace.WriteLine("Direct MP4 stage=IMFPMediaPlayer.CreateMediaItemFromObject source=IMFMediaSource", "MediaFoundation.Core");
+        _player->CreateMediaItemFromObject((IUnknown*)source, false, 0, null);
     }
 
     /// <summary>请求播放；必须已收到 MediaOpened。末尾播放会先异步定位到零。</summary>
@@ -831,6 +872,17 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         finally
         {
             old->Release();
+            if (_directSource != null)
+            {
+                _directSource->Shutdown();
+                _directSource->Release();
+                _directSource = null;
+            }
+            if (_directMfStarted)
+            {
+                PInvoke.MFShutdown();
+                _directMfStarted = false;
+            }
             if (_prototypeSink != null)
             {
                 var hr = _prototypeSink->Shutdown();

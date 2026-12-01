@@ -41,6 +41,13 @@ public partial class App : Application
             return;
         }
 
+#if MF_REGISTRY_TEST
+        if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault() == "--registry-fallback-test")
+        {
+            base.OnExit(e);
+            return;
+        }
+#endif
         PlaybackDiagnostics.StorageFailed -= OnStorageFailed;
         PlaybackDiagnostics.Stop();
         if (Environment.GetCommandLineArgs().Any
@@ -53,6 +60,13 @@ public partial class App : Application
     /// <inheritdoc />
     protected override async void OnStartup(StartupEventArgs e)
     {
+#if MF_REGISTRY_TEST
+        if (e.Args is ["--registry-fallback-test", var mode, var mediaPath])
+        {
+            Shutdown(await RegistryFallbackTest.RunAsync(mode, Path.GetFullPath(mediaPath, AppContext.BaseDirectory)));
+            return;
+        }
+#endif
         if (e.Args is ["--diagnostic-worker", var report, var test, var file])
         {
             Shutdown(await PlaybackDiagnosticMatrix.RunWorkerAsync(report, test, file));
@@ -77,8 +91,9 @@ public partial class App : Application
         }
 
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        bool testing = e.Args.Contains("--self-test") || e.Args.Contains("--source-path-test") || e.Args.Contains
-            ("--scaling-test");
+        bool directMp4Test = e.Args.Contains("--direct-mp4-test");
+        bool testing = directMp4Test || e.Args.Contains("--self-test") || e.Args.Contains("--source-path-test") ||
+            e.Args.Contains("--scaling-test");
         bool scalingTest = e.Args.Contains("--scaling-test");
         bool d3dImage = !e.Args.Contains("--hwnd");
         if (!d3dImage && e.Args.Contains("--d3dimage"))
@@ -273,6 +288,14 @@ public partial class App : Application
                 Environment.SetEnvironmentVariable("MF_DIAGNOSE_FRAME", "1");
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 await SourcePathTest.RunAsync(Path.GetFullPath(path!, AppContext.BaseDirectory), timeout.Token);
+                code = 0;
+                return;
+            }
+
+            if (directMp4Test)
+            {
+                await SelfTest.RunOpenFallbackAsync(Write, timeout.Token);
+                await SelfTest.RunDirectMp4Async(new Uri(Path.GetFullPath(path!, AppContext.BaseDirectory)), Write, timeout.Token);
                 code = 0;
                 return;
             }
