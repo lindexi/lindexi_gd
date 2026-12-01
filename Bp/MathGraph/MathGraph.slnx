@@ -41,6 +41,13 @@
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/PostExpansionLearning/Tests/MathGraph.PostExpansionLearning.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/PostExpansionLearning/Wpf/MathGraph.PostExpansionLearning.Wpf.csproj" />
   </Folder>
+  <Folder Name="/Code/MathTest/ReversibleFractal.Research/ReversibleGrowth/">
+    <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/ReversibleGrowth/Core/MathGraph.ReversibleGrowth.csproj" />
+    <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/ReversibleGrowth/Tests/MathGraph.ReversibleGrowth.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Code/MathTest/ReversibleFractal.Research/ActionDuelReplay/">
+    <Project Path="../Bp/MathGraph/Code/MathTest/ActionDuelReplay.Wpf/ActionDuelReplay.Wpf.csproj" />
+  </Folder>
   <Folder Name="/Code/MathTest/ReversibleFractal.Research/StructureSelection/">
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/StructureSelection/Core/MathGraph.StructureSelection.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/StructureSelection/Tests/MathGraph.StructureSelection.Tests.csproj" />

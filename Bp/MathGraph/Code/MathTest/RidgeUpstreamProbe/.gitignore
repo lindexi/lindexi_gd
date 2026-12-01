@@ -1,0 +1,10 @@
+/bin/
+/obj/
+/*.dll
+/createdump.exe
+/RidgeUpstreamProbe.exe
+/RidgeUpstreamProbe.pdb
+/RidgeUpstreamProbe.deps.json
+/RidgeUpstreamProbe.runtimeconfig.json
+/results/*
+!/results/probe.json

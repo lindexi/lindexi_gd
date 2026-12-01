@@ -1,0 +1,287 @@
+<Window x:Class="FourierContour.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Title}" Width="1180" Height="760" MinWidth="820" MinHeight="590"
+        Background="#EEF3F9" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13" Foreground="#17273E"
+        WindowStartupLocation="CenterScreen" Language="zh-CN">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="WorkbenchLabels.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+            <Style x:Key="Card" TargetType="Border">
+                <Setter Property="Background" Value="White" />
+                <Setter Property="BorderBrush" Value="#D9E3EF" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="14" />
+            </Style>
+            <Style x:Key="SectionTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="Muted" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="#50627A" />
+                <Setter Property="FontSize" Value="12" />
+            </Style>
+            <Style x:Key="Metric" TargetType="Border">
+                <Setter Property="Background" Value="#EAF0FA" />
+                <Setter Property="Padding" Value="8,5" />
+                <Setter Property="CornerRadius" Value="8" />
+            </Style>
+            <Style x:Key="MetricValue" TargetType="TextBlock">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontFamily" Value="Consolas" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style TargetType="Button">
+                <Setter Property="Background" Value="#EDF3FC" />
+                <Setter Property="Foreground" Value="#214876" />
+                <Setter Property="BorderBrush" Value="#C8D8EC" />
+                <Setter Property="Padding" Value="9,5" />
+                <Setter Property="MinHeight" Value="30" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value="0.82" /></Trigger>
+                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value="0.66" /></Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#0C72B3" /></Trigger>
+                                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.48" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="TextBox">
+                <Setter Property="Background" Value="#F8FAFD" />
+                <Setter Property="BorderBrush" Value="#C8D8EC" />
+                <Setter Property="Padding" Value="6,4" />
+            </Style>
+            <Style TargetType="ComboBox">
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="Padding" Value="6,3" />
+                <Setter Property="MaxDropDownHeight" Value="280" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Background="#182D4B" CornerRadius="12" Padding="18,11" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{StaticResource Title}" FontSize="25" FontWeight="SemiBold" Foreground="White" />
+                <TextBlock Text="{StaticResource Subtitle}" Foreground="#BFD6F5" Margin="0,2,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="0.64*" MinWidth="208" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,12,0">
+                <StackPanel>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{StaticResource Setup}" Style="{StaticResource SectionTitle}" />
+                            <StackPanel x:Name="FixedSettings" Margin="0,10,0,0">
+                                <TextBlock Text="{StaticResource DataFolder}" Style="{StaticResource Muted}" />
+                                <TextBlock x:Name="DirectoryText" TextTrimming="CharacterEllipsis" Margin="0,2,0,6"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                <UniformGrid Columns="2" Margin="0,0,0,9">
+                                    <Button Content="{StaticResource Browse}" Click="SelectFolder_Click" Margin="0,0,3,0" />
+                                    <Button Content="{StaticResource UseAssets}" Click="UseAssets_Click" Margin="3,0,0,0" />
+                                </UniformGrid>
+                                <TextBlock Text="{StaticResource ValidationFolder}" Style="{StaticResource Muted}" />
+                                <TextBlock x:Name="ValidationDirectoryText" TextTrimming="CharacterEllipsis" Margin="0,2,0,6"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                <UniformGrid Columns="2" Margin="0,0,0,9">
+                                    <Button Content="{StaticResource BrowseValidation}" Click="SelectValidationFolder_Click" Margin="0,0,3,0" />
+                                    <Button x:Name="ClearValidationButton" Content="{StaticResource ClearValidation}" Click="ClearValidation_Click" Margin="3,0,0,0" />
+                                </UniformGrid>
+                                <UniformGrid Columns="3">
+                                    <StackPanel Margin="0,0,4,0">
+                                        <TextBlock x:Name="EpochsLabel" Text="{StaticResource Epochs}" Style="{StaticResource Muted}" />
+                                        <TextBox x:Name="EpochsInput" AutomationProperties.LabeledBy="{Binding ElementName=EpochsLabel}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="2,0">
+                                        <TextBlock x:Name="SeedLabel" Text="{StaticResource Seed}" Style="{StaticResource Muted}" />
+                                        <TextBox x:Name="SeedInput" AutomationProperties.LabeledBy="{Binding ElementName=SeedLabel}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="4,0,0,0">
+                                        <TextBlock x:Name="BatchLabel" Text="{StaticResource Batch}" Style="{StaticResource Muted}" />
+                                        <TextBox x:Name="BatchInput" AutomationProperties.LabeledBy="{Binding ElementName=BatchLabel}" />
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock x:Name="MaxInputSideLabel" Text="{StaticResource MaxInputSide}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+                                <TextBox x:Name="MaxInputSideInput" AutomationProperties.LabeledBy="{Binding ElementName=MaxInputSideLabel}" />
+                                <TextBlock Text="{StaticResource MaxInputSideHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="RateLabel" Text="{StaticResource LearningRate}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+                            <TextBox x:Name="RateInput" TextChanged="RateInput_TextChanged" AutomationProperties.LabeledBy="{Binding ElementName=RateLabel}" />
+                            <TextBlock x:Name="RateHint" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,9" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <Button x:Name="TrainButton" Content="{StaticResource Start}" Background="#1E54A2" Foreground="White"
+                                        BorderBrush="#1E54A2" Click="Train_Click" />
+                                <Button x:Name="CancelTrainingButton" Grid.Column="1" Margin="6,0,0,0" Content="{StaticResource Cancel}"
+                                        Click="CancelTraining_Click" IsEnabled="False" />
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock x:Name="AdditionalEpochsLabel" Text="{StaticResource AdditionalEpochs}" Style="{StaticResource Muted}" />
+                                    <TextBox x:Name="AdditionalEpochsInput" Text="1" AutomationProperties.LabeledBy="{Binding ElementName=AdditionalEpochsLabel}" />
+                                </StackPanel>
+                                <Button x:Name="ContinueTrainingButton" Grid.Column="1" VerticalAlignment="Bottom" Content="{StaticResource ContinueTraining}"
+                                        Click="ContinueTraining_Click" IsEnabled="False" />
+                            </Grid>
+                            <TextBlock x:Name="ContinueTrainingHint" Text="{StaticResource ContinueTrainingHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <ProgressBar x:Name="TrainingProgress" Height="5" Margin="0,10,0,0" Foreground="#2B72CC" Background="#E6EDF6"
+                                         AutomationProperties.Name="{StaticResource Setup}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel x:Name="FileControls">
+                            <TextBlock Text="{StaticResource SavedPrediction}" Style="{StaticResource SectionTitle}" />
+                            <UniformGrid Columns="2" Margin="0,8,0,5">
+                                <Button Content="{StaticResource OpenImage}" Click="SelectImage_Click" Margin="0,0,3,0" />
+                                <Button Content="{StaticResource OpenModel}" Click="SelectModel_Click" Margin="3,0,0,0" />
+                            </UniformGrid>
+                            <TextBlock x:Name="ImagePathText" Text="{StaticResource NoImage}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                            <TextBlock x:Name="ModelPathText" Text="{StaticResource NoModel}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,2,0,6" />
+                            <Button x:Name="PredictButton" Content="{StaticResource Predict}" IsEnabled="False" Click="Predict_Click" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,12,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid x:Name="ReplayControls" Margin="0,0,0,10">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="{StaticResource Replay}" Style="{StaticResource SectionTitle}" Grid.ColumnSpan="3" Margin="0,0,0,6" />
+                        <TextBlock x:Name="RunLabel" Grid.Row="1" Text="{StaticResource Run}" VerticalAlignment="Center" Margin="0,0,7,4" />
+                        <ComboBox x:Name="RunSelector" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,4"
+                                  DisplayMemberPath="Title" SelectionChanged="RunSelector_SelectionChanged"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=RunLabel}" />
+                        <TextBlock x:Name="FrameLabel" Grid.Row="2" Text="{StaticResource Frame}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <ComboBox x:Name="FrameSelector" Grid.Row="2" Grid.Column="1" DisplayMemberPath="Title" SelectionChanged="FrameSelector_SelectionChanged"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=FrameLabel}" />
+                        <Button x:Name="LatestButton" Grid.Row="2" Grid.Column="2" Content="{StaticResource Latest}" IsEnabled="False"
+                                Click="LatestFrame_Click" Margin="6,0,0,0" />
+                        <TextBlock x:Name="RunSettingsText" Grid.Row="3" Grid.ColumnSpan="3" Visibility="Collapsed"
+                                   Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                        <TextBlock x:Name="GalleryLabel" Grid.Row="4" Text="{StaticResource Gallery}" VerticalAlignment="Center" Margin="0,6,7,0" />
+                        <ComboBox x:Name="GallerySelector" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" DisplayMemberPath="Name"
+                                  SelectionChanged="GallerySelector_SelectionChanged" AutomationProperties.LabeledBy="{Binding ElementName=GalleryLabel}"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
+                            <ComboBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ComboBox.ItemsPanel>
+                        </ComboBox>
+                        <StackPanel Grid.Row="4" Grid.Column="2" Orientation="Horizontal" Margin="6,6,0,0">
+                            <Button x:Name="PreviousImageButton" Content="{StaticResource PreviousImage}" Click="PreviousImage_Click" IsEnabled="False" />
+                            <Button x:Name="NextImageButton" Content="{StaticResource NextImage}" Click="NextImage_Click" IsEnabled="False" Margin="4,0,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <DockPanel Grid.Row="1" Margin="0,0,0,6">
+                        <CheckBox x:Name="ShowContour" DockPanel.Dock="Right" Content="{StaticResource Overlay}" IsChecked="True" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <TextBlock x:Name="PreviewTitle" Text="{StaticResource Preview}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </DockPanel>
+                    <Border Grid.Row="2" Background="#15253B" CornerRadius="8" Padding="6" ClipToBounds="True">
+                        <Grid>
+                            <TextBlock x:Name="EmptyPreview" Text="{StaticResource EmptyPreview}" Foreground="#C9D8EB" TextWrapping="Wrap"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Viewbox Stretch="Uniform">
+                                <Grid x:Name="ImageSurface" Width="0" Height="0" ClipToBounds="True">
+                                    <Image x:Name="OriginalImage" Stretch="Fill" />
+                                    <Canvas IsHitTestVisible="False">
+                                        <Path x:Name="PredictedContour" Stroke="#FFFF3D79" StrokeLineJoin="Round" Stretch="None"
+                                              Visibility="{Binding IsChecked, ElementName=ShowContour, Converter={StaticResource BooleanToVisibility}}" />
+                                        <Path x:Name="ReferenceContour" Stroke="#FF32D6E8" StrokeLineJoin="Round" Stretch="None"
+                                              StrokeDashArray="3 2"
+                                              Visibility="{Binding IsChecked, ElementName=ShowReferenceContour, Converter={StaticResource BooleanToVisibility}}" />
+                                    </Canvas>
+                                </Grid>
+                            </Viewbox>
+                        </Grid>
+                    </Border>
+                    <UniformGrid Grid.Row="3" Columns="3" Margin="0,8,0,0">
+                        <Border Style="{StaticResource Metric}" Margin="0,0,4,0">
+                            <StackPanel><TextBlock x:Name="TrainingLossLabel" Text="{StaticResource TrainingLoss}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TrainingLossText" Style="{StaticResource MetricValue}" /></StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Metric}" Margin="2,0">
+                            <StackPanel><TextBlock x:Name="ValidationLossLabel" Text="{StaticResource ValidationLoss}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="ValidationLossText" Style="{StaticResource MetricValue}" /></StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Metric}" Margin="4,0,0,0">
+                            <StackPanel><TextBlock Text="{StaticResource FrameRate}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="FrameRateText" Style="{StaticResource MetricValue}" /></StackPanel>
+                        </Border>
+                    </UniformGrid>
+                    <StackPanel Grid.Row="4" Margin="0,9,0,0">
+                        <DockPanel>
+                            <Button x:Name="BestButton" DockPanel.Dock="Right" Content="{StaticResource Best}" IsEnabled="False" Click="BestModel_Click" Margin="5,0,0,0" />
+                            <TextBlock x:Name="CheckpointTitle" Text="{StaticResource Checkpoint}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        </DockPanel>
+                        <TextBlock x:Name="CheckpointSummary" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                   ToolTip="{StaticResource CheckpointHint}" />
+                        <CheckBox x:Name="ShowReferenceContour" Content="{StaticResource ReferenceOverlay}" Margin="0,5,0,0"
+                                  ToolTip="{StaticResource ReferenceOverlayHint}" AutomationProperties.HelpText="{StaticResource ReferenceOverlayHint}"
+                                  Checked="ReferenceContour_Changed" Unchecked="ReferenceContour_Changed" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" /><RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,6">
+                        <TextBlock Text="{StaticResource Coefficients}" Style="{StaticResource SectionTitle}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <Button x:Name="OpenEpicyclesButton" Content="{StaticResource OpenEpicycles}" IsEnabled="False" Click="OpenEpicycles_Click" />
+                    </WrapPanel>
+                    <DataGrid x:Name="CoefficientsGrid" Grid.Row="1" IsReadOnly="True" AutoGenerateColumns="False"
+                              CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="None"
+                              Background="#F8FAFD" AlternatingRowBackground="#EDF3FC" BorderBrush="#D9E3EF" FontFamily="Consolas"
+                              RowHeight="24" HorizontalScrollBarVisibility="Auto">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{StaticResource Parameter}" Binding="{Binding Name}" Width="*" />
+                            <DataGridTextColumn Header="{StaticResource Value}" Binding="{Binding Value}" Width="2*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="2" Text="{StaticResource Formula}" Style="{StaticResource SectionTitle}" Margin="0,10,0,2" />
+                    <TextBlock Grid.Row="3" Text="{StaticResource FormulaHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                    <TextBox x:Name="FormulaText" Grid.Row="4" IsReadOnly="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" FontFamily="Consolas" VerticalContentAlignment="Top" />
+                </Grid>
+            </Border>
+        </Grid>
+        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,10,0,0" Padding="12,7">
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40" Foreground="#214876"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+    </Grid>
+</Window>

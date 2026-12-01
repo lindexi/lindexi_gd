@@ -1,0 +1,7 @@
+/bin/
+/obj/
+/action.json
+/RidgeProbeRanking.exe
+/RidgeProbeRanking.pdb
+/results/*
+!/results/ranking.json

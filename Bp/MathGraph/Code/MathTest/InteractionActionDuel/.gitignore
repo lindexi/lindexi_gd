@@ -1,0 +1,7 @@
+bin/
+obj/
+/results/*.exe
+/results/*.pdb
+/results/results/
+/InteractionActionDuel.exe
+/InteractionActionDuel.pdb

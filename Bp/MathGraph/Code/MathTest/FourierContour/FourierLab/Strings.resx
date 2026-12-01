@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Eyebrow" xml:space="preserve"><value>傅里叶轮廓 / 交互工作台</value></data>
+  <data name="Decomposition" xml:space="preserve"><value>01 / 谐波分解</value></data>
+  <data name="DecompositionHint" xml:space="preserve"><value>观察当前阶与各阶叠加</value></data>
+  <data name="Trajectory" xml:space="preserve"><value>02 / 轮廓轨迹</value></data>
+  <data name="TrajectoryHint" xml:space="preserve"><value>等比例  ·  X 向右 / Y 向下  ·  黄色为当前点</value></data>
+  <data name="Play" xml:space="preserve"><value>播放</value></data>
+  <data name="Pause" xml:space="preserve"><value>暂停</value></data>
+  <data name="Step" xml:space="preserve"><value>单步</value></data>
+  <data name="Reset" xml:space="preserve"><value>重置</value></data>
+  <data name="Example" xml:space="preserve"><value>内置示例</value></data>
+  <data name="Load" xml:space="preserve"><value>导入 prediction.json</value></data>
+  <data name="Apply" xml:space="preserve"><value>应用数值</value></data>
+  <data name="Order" xml:space="preserve"><value>谐波阶</value></data>
+  <data name="Enabled" xml:space="preserve"><value>启用该阶</value></data>
+  <data name="OffsetX" xml:space="preserve"><value>偏移 x₀</value></data>
+  <data name="OffsetY" xml:space="preserve"><value>偏移 y₀</value></data>
+  <data name="CoefficientA" xml:space="preserve"><value>a · X cos</value></data>
+  <data name="CoefficientB" xml:space="preserve"><value>b · X sin</value></data>
+  <data name="CoefficientC" xml:space="preserve"><value>c · Y cos</value></data>
+  <data name="CoefficientD" xml:space="preserve"><value>d · Y sin</value></data>
+  <data name="EditorHint" xml:space="preserve"><value>按 Enter 或点击「应用数值」提交；应用后从起点重新绘制。</value></data>
+  <data name="InvalidNumber" xml:space="preserve"><value>请输入有限数值，小数点使用「.」。</value></data>
+  <data name="Applied" xml:space="preserve"><value>已应用数值</value></data>
+  <data name="FileFilter" xml:space="preserve"><value>CLI 预测 JSON (*.json)|*.json</value></data>
+  <data name="FileTooLarge" xml:space="preserve"><value>预测文件不能超过 64 KiB。</value></data>
+  <data name="InvalidFormat" xml:space="preserve"><value>需要 CLI 预测格式：98 个有限数值的 coefficients 数组和字符串 formula。</value></data>
+  <data name="ReadError" xml:space="preserve"><value>无法读取预测文件，请检查路径和访问权限。</value></data>
+  <data name="Loading" xml:space="preserve"><value>正在读取预测文件…</value></data>
+  <data name="Imported" xml:space="preserve"><value>已导入，所有阶已启用</value></data>
+  <data name="ExampleSource" xml:space="preserve"><value>来源：内置多阶示例（第 1、2、4、7 阶）</value></data>
+  <data name="FileSource" xml:space="preserve"><value>来源：{0}</value></data>
+  <data name="StepValue" xml:space="preserve"><value>步 {0} / {1}  ·  t = {2:F3} rad</value></data>
+  <data name="PositionValue" xml:space="preserve"><value>X = {0:G6}  ·  Y = {1:G6}</value></data>
+  <data name="Ready" xml:space="preserve"><value>起点</value></data>
+  <data name="Playing" xml:space="preserve"><value>播放中</value></data>
+  <data name="Paused" xml:space="preserve"><value>已暂停</value></data>
+  <data name="Completed" xml:space="preserve"><value>已闭合 · 重置后重播</value></data>
+</root>
