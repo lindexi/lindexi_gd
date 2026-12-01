@@ -159,7 +159,21 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
     }
 
     /// <inheritdoc/>
-    public void Open(Uri source)
+    public void Open(Uri source) => Open(source, false, false);
+
+    /// <summary>诊断入口：用本地路径调用 SetSource 后立即播放。</summary>
+    public void OpenLocalPathForDiagnostics(Uri source) => OpenLocalPath(source, startPlayback: true);
+
+    /// <summary>从本地路径打开，不经应用字节流；默认等待调用者开始播放。</summary>
+    public void OpenLocalPath(Uri source, bool startPlayback = false)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.IsAbsoluteUri || !source.IsFile)
+            throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
+        Open(source, true, startPlayback);
+    }
+
+    private void Open(Uri source, bool useLocalPath, bool startPlayback)
     {
         Verify();
         ArgumentNullException.ThrowIfNull(source);
@@ -221,7 +235,7 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
             Check(_engine->SetVolume(_volume));
             Check(_engine->SetMuted(_muted));
             Check(_engine->SetPlaybackRate(_rate));
-            if (source.IsFile)
+            if (source.IsFile && !useLocalPath)
             {
                 IMFByteStream* stream = null;
                 IMFMediaEngineEx* extended = null;
@@ -310,17 +324,19 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
             }
             else
             {
-                nint text = Marshal.StringToBSTR(source.AbsoluteUri);
+                nint text = Marshal.StringToBSTR(useLocalPath ? source.LocalPath : source.AbsoluteUri);
                 try
                 {
-                    Check(_engine->SetSource(new BSTR((char*)text)), "IMFMediaEngine.SetSource");
+                    Check(_engine->SetSource(new BSTR((char*)text)), useLocalPath
+                        ? "IMFMediaEngine.SetSource(local-path)" : "IMFMediaEngine.SetSource");
                 }
                 finally
                 {
                     Marshal.FreeBSTR(text);
                 }
 
-                Check(_engine->Load());
+                if (startPlayback) Check(_engine->Play(), "IMFMediaEngine.Play(local-path)");
+                else Check(_engine->Load());
             }
         }
         catch

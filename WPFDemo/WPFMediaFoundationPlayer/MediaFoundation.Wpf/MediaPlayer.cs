@@ -62,7 +62,16 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
     }
     private VideoHost? _host;
     private MFPlayD3DImagePresenter? _presenter;
+    private D3DImagePresenter? _enginePresenter;
     private IPlaybackSession? _session;
+    private OpenPath _openPath;
+    private bool _opened;
+    private long _openDeadline;
+    private long _openVersion;
+    private bool _retryPending;
+    private Exception? _firstOpenFailure;
+
+    private enum OpenPath { ByteStream, LocalPath, MediaEngine }
     private VideoRenderingMode _renderingMode = VideoRenderingMode.D3DImage;
     private VideoScalingMode _scalingMode = VideoScalingMode.MixerOutput;
 
@@ -234,6 +243,8 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
         _modeLocked = true;
         ReleaseSession();
         Source = source;
+        _openPath = OpenPath.ByteStream;
+        _firstOpenFailure = null;
         LastError = null;
         State = PlaybackState.Opening;
         Publish();
@@ -340,7 +351,16 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
         try
         {
             IPlaybackSession created;
-            if (_renderingMode == VideoRenderingMode.D3DImage)
+            if (_openPath == OpenPath.MediaEngine)
+            {
+                _enginePresenter = new D3DImagePresenter(ReportError);
+                if (_host != null) _host.Visibility = Visibility.Hidden;
+                var engine = new MediaEngineSession(_enginePresenter.Device);
+                _session = created = engine;
+                _view.Children.Insert(0, _enginePresenter.View);
+                _enginePresenter.Start(engine);
+            }
+            else if (_renderingMode == VideoRenderingMode.D3DImage)
             {
                 created = MediaPlaybackSession.CreateD3DImageSession(_scalingMode);
                 _session = created;
@@ -351,7 +371,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
 
             _session = created;
             System.Diagnostics.Trace.WriteLine
-                ($"backend=MFPlay mode={_renderingMode} session-created", "MediaFoundation.Controls");
+                ($"backend={(_openPath == OpenPath.MediaEngine ? "MediaEngine" : "MFPlay")} mode={_renderingMode} openPath={_openPath} session-created", "MediaFoundation.Controls");
             created.StateChanged += OnStateChanged;
             created.MediaOpened += OnOpened;
             created.PlaybackEnded += OnEnded;
@@ -360,9 +380,17 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
             created.IsMuted = _muted;
             created.PlaybackRate = _rate;
             created.IsLooping = _looping;
-            created.Open(source);
-            if (created.State != PlaybackState.Failed) _timer.Start();
+            _openDeadline = source.IsFile ? Environment.TickCount64 + 10_000 : 0;
+            if (created is MediaEngineSession mediaEngine) mediaEngine.OpenLocalPath(source);
+            else if (_openPath == OpenPath.LocalPath) ((MediaPlaybackSession)created).OpenLocalPath(source);
+            else created.Open(source);
+            if (ReferenceEquals(created, _session) && !_retryPending && created.State != PlaybackState.Failed) _timer.Start();
             Snapshot();
+        }
+        catch (Exception error) when (source.IsFile &&
+            (error is ExternalException || (_openPath != OpenPath.ByteStream && error is InvalidOperationException or NotSupportedException)))
+        {
+            HandleOpenFailure(error);
         }
         catch
         {
@@ -377,15 +405,22 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
 
     private void ReleaseSession() => ReleaseSession(PlaybackState.Closed);
 
-    private void ReleaseSession(PlaybackState finalState)
+    private void ReleaseSession(PlaybackState finalState, bool retrying = false)
     {
-        _subtitle = null;
-        _subtitleDelay = TimeSpan.Zero;
-        _subtitles.Update();
-        Notify(nameof(Subtitle));
-        Notify(nameof(SubtitleDelay));
+        _retryPending = false;
+        if (!retrying)
+        {
+            _openVersion++;
+            _subtitle = null;
+            _subtitleDelay = TimeSpan.Zero;
+            _subtitles.Update();
+            Notify(nameof(Subtitle));
+            Notify(nameof(SubtitleDelay));
+            _playPending = false;
+        }
         _timer.Stop();
-        _playPending = false;
+        _opened = false;
+        _openDeadline = 0;
         if (_presenter != null)
         {
             _view.Children.Remove(_presenter.View);
@@ -403,6 +438,14 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
             old.Dispose();
         }
 
+        if (_enginePresenter != null)
+        {
+            _view.Children.Remove(_enginePresenter.View);
+            _enginePresenter.Dispose();
+            _enginePresenter = null;
+            if (_host != null) _host.Visibility = Visibility.Visible;
+        }
+
         Position = Duration = TimeSpan.Zero;
         VideoWidth = VideoHeight = 0;
         HasVideo = HasAudio = false;
@@ -417,9 +460,14 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
 
     private void OnOpened(object? sender, EventArgs e)
     {
-        if (!ReferenceEquals(sender, _session)) return;
-        Snapshot();
+        if (!ReferenceEquals(sender, _session) || _retryPending) return;
         var opened = _session;
+        _opened = true;
+        _openDeadline = 0;
+        _firstOpenFailure = null;
+        System.Diagnostics.Trace.WriteLine($"openPath={_openPath} outcome=opened", "MediaFoundation.Controls");
+        Snapshot();
+        if (!ReferenceEquals(opened, _session)) return;
         MediaOpened?.Invoke(this, e);
         if (!ReferenceEquals(opened, _session)) return;
         var shouldPlay = _playPending;
@@ -451,7 +499,35 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
     private void OnFailed(object? sender, PlaybackFailedEventArgs e)
     {
         if (!ReferenceEquals(sender, _session)) return;
-        ReportError(e.Error);
+        if (_opened || Source is not { IsFile: true }) ReportError(e.Error);
+        else HandleOpenFailure(e.Error);
+    }
+
+    private void HandleOpenFailure(Exception error)
+    {
+        if (_retryPending) return;
+        System.Diagnostics.Trace.WriteLine($"openPath={_openPath} outcome=failed HRESULT=0x{error.HResult:X8} {error}", "MediaFoundation.Controls");
+        if (Source is not { IsFile: true } || _openPath == OpenPath.MediaEngine ||
+            error.HResult is unchecked((int)0x80070002) or unchecked((int)0x80070003) or unchecked((int)0x80070005) or unchecked((int)0x800704C7))
+        {
+            ReportError(_firstOpenFailure ?? error);
+            return;
+        }
+
+        _firstOpenFailure ??= error;
+        var failed = _session;
+        long version = _openVersion;
+        _retryPending = true;
+        _timer.Stop();
+        // Unwind the native callback before releasing its session and starting a new one.
+        _dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed || version != _openVersion || !ReferenceEquals(failed, _session)) return;
+            _openPath = _openPath == OpenPath.ByteStream ? OpenPath.LocalPath : OpenPath.MediaEngine;
+            ReleaseSession(PlaybackState.Opening, retrying: true);
+            if (!_disposed && version == _openVersion && _session == null)
+                StartSession(_host?.Handle ?? 0);
+        });
     }
 
     internal void ReportError(Exception error)
@@ -485,6 +561,11 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
     {
         try
         {
+            if (!_opened && _openDeadline > 0 && Environment.TickCount64 >= _openDeadline)
+            {
+                HandleOpenFailure(new TimeoutException());
+                return;
+            }
             _session?.Refresh();
             Snapshot();
             if (_presenter?.CheckFirstFrame(State, HasVideo, Position) is { } evidence)
@@ -515,6 +596,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
     private void Snapshot()
     {
         if (_session is not { } current) return;
+        if (_retryPending || (!_opened && current.State == PlaybackState.Failed && Source is { IsFile: true })) return;
         State = current.State;
         Position = current.Position;
         Duration = current.Duration;

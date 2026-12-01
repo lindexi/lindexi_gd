@@ -288,6 +288,7 @@ public partial class App : Application
                 return;
             }
 
+            await SelfTest.RunOpenFallbackAsync(Write, timeout.Token);
             await VisualTest.RunEmptyAsync(window!, control!, Write, timeout.Token);
             await SelfTest.RunRenderingMenuAsync
             (

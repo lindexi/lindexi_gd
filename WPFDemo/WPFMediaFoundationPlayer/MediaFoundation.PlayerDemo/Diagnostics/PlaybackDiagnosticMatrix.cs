@@ -112,6 +112,11 @@ internal static class PlaybackDiagnosticMatrix
                 Write(report, $"case={label} test={test}");
                 await RunCaseAsync(host, report, test, file, token);
             }
+            foreach (string test in new[] { "source-reader-local-path", "media-engine-local-path" })
+            {
+                Write(report, $"case={label} test={test}");
+                await RunCaseAsync(host, report, test, file, token, label);
+            }
             foreach (string test in new[] { "decode-software", "decode-hardware-allowed" })
             {
                 Write(report, $"case={label} test={test} input={resolvedInput ?? "none"}");
@@ -150,7 +155,8 @@ internal static class PlaybackDiagnosticMatrix
         return destination;
     }
 
-    private static async Task<bool> RunCaseAsync(string exe, string report, string test, string file, CancellationToken token)
+    private static async Task<bool> RunCaseAsync
+        (string exe, string report, string test, string file, CancellationToken token, string? sessionCase = null)
     {
         token.ThrowIfCancellationRequested();
         string label = test.StartsWith("copy-to:", StringComparison.Ordinal) ? "copy-and-hash" : test;
@@ -173,18 +179,26 @@ internal static class PlaybackDiagnosticMatrix
                 using var termination = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                 try { await process.WaitForExitAsync(termination.Token); }
                 catch (OperationCanceledException) { Write(report, $"test={label} workerTermination=unconfirmed"); }
-                Write(report, $"test={label} outcome={(token.IsCancellationRequested ? "canceled" : "timeout")} elapsedMs={elapsed.ElapsedMilliseconds}");
+                WriteResult($"outcome={(token.IsCancellationRequested ? "canceled" : "timeout")} elapsedMs={elapsed.ElapsedMilliseconds}");
                 token.ThrowIfCancellationRequested();
                 return false;
             }
             string outcome = process.ExitCode switch { 0 => "pass", 1 => "failed", 2 => "skipped", _ => "worker-crash" };
-            Write(report, $"test={label} outcome={outcome} workerExit=0x{process.ExitCode:X8} elapsedMs={elapsed.ElapsedMilliseconds}");
+            WriteResult($"outcome={outcome} workerExit=0x{process.ExitCode:X8} elapsedMs={elapsed.ElapsedMilliseconds}");
             return process.ExitCode == 0;
         }
         catch (Exception error) when (IsDiagnosticError(error))
         {
-            Write(report, $"test={label} outcome=worker-error type={error.GetType().Name} HRESULT=0x{error.HResult:X8} elapsedMs={elapsed.ElapsedMilliseconds}");
+            WriteResult($"outcome=worker-error type={error.GetType().Name} HRESULT=0x{error.HResult:X8} elapsedMs={elapsed.ElapsedMilliseconds}");
             return false;
+        }
+
+        void WriteResult(string result)
+        {
+            string summary = $"test={label} {result}";
+            Write(report, summary);
+            if (sessionCase != null)
+                Trace.WriteLine($"DiagnosticMatrix case={sessionCase} {summary} report={report}", "Demo.Diagnostics");
         }
     }
 
@@ -228,14 +242,23 @@ internal static class PlaybackDiagnosticMatrix
                     test == "mfplay-d3dimage-presentation-byte" ? MediaFoundation.Core.VideoScalingMode.PresentationSurface : MediaFoundation.Core.VideoScalingMode.MixerOutput);
                 return opened ? 0 : 1;
             }
-            else if (s_inputs.Contains(test, StringComparer.Ordinal) || test.StartsWith("decode-", StringComparison.Ordinal))
+            else if (test == "media-engine-local-path")
+            {
+                var source = new Uri(file);
+                bool opened = await PlaybackFailureProbe.ProbeMediaEngineLocalPathAsync(source, message => Write
+                    (report, message.Replace(source.AbsoluteUri, "[file]", StringComparison.OrdinalIgnoreCase)
+                        .Replace(file, "[file]", StringComparison.OrdinalIgnoreCase)));
+                return opened ? 0 : 1;
+            }
+            else if (test == "source-reader-local-path" || s_inputs.Contains(test, StringComparer.Ordinal) ||
+                     test.StartsWith("decode-", StringComparison.Ordinal))
             {
                 var source = new Uri(file);
                 string result = await MediaProbe.RunAsync(source, CancellationToken.None, test);
                 Write(report, result.Replace(source.AbsoluteUri, "[file]", StringComparison.OrdinalIgnoreCase)
                     .Replace(file, "[file]", StringComparison.OrdinalIgnoreCase));
                 if (result.Contains("outcome=skipped", StringComparison.Ordinal)) return 2;
-                bool success = test.StartsWith("decode-", StringComparison.Ordinal)
+                bool success = test == "source-reader-local-path" || test.StartsWith("decode-", StringComparison.Ordinal)
                     ? result.Contains("decodedFrame=true", StringComparison.Ordinal)
                     : result.Contains("MF streams=", StringComparison.Ordinal);
                 using var process = Process.GetCurrentProcess();
