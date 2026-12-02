@@ -1,5 +1,6 @@
 using DotNetCampus.Cli;
 using XiaoXiIme.Cli;
+using XiaoXiIme.Foundation;
 using XiaoXiIme.ImeIpc;
 
 if (args.Length == 0)
@@ -33,6 +34,14 @@ static int Install(InstallOptions options) => InstallationLog.Run("install", log
 
 static int InstallCore(InstallOptions options, InstallationLog log)
 {
+    if (!OperatingSystem.IsWindows())
+    {
+        const string message = "IME installation requires Windows.";
+        Console.Error.WriteLine(message);
+        log.Write(message);
+        return 6;
+    }
+
     log.Write("[Install][LocateFiles] Checking distribution files");
     var distribution = Distribution.Open(options.Payload);
     if (distribution.MissingInstallFile() is { } missing)
@@ -61,6 +70,7 @@ static int InstallCore(InstallOptions options, InstallationLog log)
         return 6;
     }
 
+    ImeHostActivationSettings.RegisterLauncher(distribution.Launcher);
     log.Write("[Install][StartUi] Launching the formal UI and waiting for the IPC readiness response");
     log.EnsureWritten();
     var hostStart = ImeHostProcessManager.StartDetached
@@ -79,6 +89,14 @@ static int Uninstall(UninstallOptions options) => InstallationLog.Run("uninstall
 
 static int UninstallCore(UninstallOptions options, InstallationLog log)
 {
+    if (!OperatingSystem.IsWindows())
+    {
+        const string message = "IME uninstallation requires Windows.";
+        Console.Error.WriteLine(message);
+        log.Write(message);
+        return 6;
+    }
+
     log.Write("[Uninstall][StopUi] Waiting for any existing UI instance to exit");
     log.EnsureWritten();
     if (!ProductUiShutdown.Stop(Console.Error, log.Write))
@@ -92,6 +110,7 @@ static int UninstallCore(UninstallOptions options, InstallationLog log)
     log.Write(result.Message);
     if (result.Succeeded)
     {
+        ImeHostActivationSettings.UnregisterLauncher();
         var userDataResult = UserDictionaryUninstall.Complete(options.PurgeUserData);
         log.Write(userDataResult);
         Console.Out.WriteLine(userDataResult);

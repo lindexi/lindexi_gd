@@ -7,7 +7,11 @@ public sealed class ImeHostBridge : IDisposable
 {
     private readonly IImeHostBridgeClient _client;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ImeSessionId, long> _generations = new();
-    private string? _lastError;
+    private readonly Lock _inputTargetLock = new();
+    private readonly LinkedList<ImeInputTargetUpdate> _inputTargets = new();
+    private Task? _inputTargetSender;
+    private bool _disposed;
+    private volatile string? _lastError;
 
     public ImeHostBridge(XiaoXiImeIpcOptions? options = null)
         : this(new IpcImeHostBridgeClient(options))
@@ -62,16 +66,59 @@ public sealed class ImeHostBridge : IDisposable
                || message.Contains("connect", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal void UpdateInputTarget(ImeInputTargetUpdate request)
+    internal void QueueInputTargetUpdate(ImeInputTargetUpdate request)
     {
-        try
+        lock (_inputTargetLock)
         {
-            _client.UpdateInputTargetAsync(request).ConfigureAwait(false).GetAwaiter().GetResult();
-            _lastError = null;
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_inputTargets.Last is { } last && last.Value.OwnerId == request.OwnerId &&
+                last.Value.ContextKey == request.ContextKey && last.Value.SessionId == request.SessionId &&
+                last.Value.Active == request.Active)
+            {
+                last.Value = request;
+            }
+            else
+            {
+                _inputTargets.AddLast(request);
+            }
+            // IMM invokes focus callbacks on the application's UI thread; never start IPC inline.
+            _inputTargetSender ??= Task.Run(SendInputTargetUpdatesAsync);
         }
-        catch (ImeHostUnavailableException exception)
+    }
+
+    private async Task SendInputTargetUpdatesAsync()
+    {
+        while (true)
         {
-            _lastError = exception.Message;
+            ImeInputTargetUpdate request;
+            lock (_inputTargetLock)
+            {
+                if (_inputTargets.First is not { } pending)
+                {
+                    _inputTargetSender = null;
+                    break;
+                }
+                request = pending.Value;
+                _inputTargets.RemoveFirst();
+            }
+
+            try
+            {
+                await _client.UpdateInputTargetAsync(request).ConfigureAwait(false);
+                _lastError = null;
+            }
+            catch (ImeHostUnavailableException exception)
+            {
+                _lastError = exception.Message;
+            }
+            catch (Exception exception)
+            {
+                ImeLifecycleDiagnostics.RecordBoundaryFailure(nameof(SendInputTargetUpdatesAsync), exception);
+            }
         }
     }
 
@@ -149,6 +196,13 @@ public sealed class ImeHostBridge : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         try
         {
+            Task? pendingUpdates;
+            lock (_inputTargetLock)
+            {
+                pendingUpdates = _inputTargetSender;
+            }
+            // A queued activation must not recreate the target after this reset.
+            pendingUpdates?.GetAwaiter().GetResult();
             var response = _client.ResetSessionAsync(request).ConfigureAwait(false).GetAwaiter().GetResult();
             _lastError = null;
             return response;
@@ -232,6 +286,15 @@ public sealed class ImeHostBridge : IDisposable
 
     public void Dispose()
     {
+        lock (_inputTargetLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            _inputTargets.Clear();
+        }
         _client.Dispose();
     }
 

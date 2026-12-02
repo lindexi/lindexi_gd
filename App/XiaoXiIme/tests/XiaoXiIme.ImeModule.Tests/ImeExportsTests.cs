@@ -965,7 +965,7 @@ public class ImeExportsTests
         try
         {
             var result = ImeExports.NotifyImeManaged
-                (himc.Handle, ImeConstants.NiCompositionStr, 0, ImeConstants.CpsCancel);
+                (himc.Handle, ImeConstants.NiCompositionStr, ImeConstants.CpsCancel, 0);
 
             Assert.Equal(1, result);
             Assert.Equal(ImeKeyKind.Escape, received?.Kind);
@@ -998,7 +998,7 @@ public class ImeExportsTests
         try
         {
             var result = ImeExports.NotifyImeManaged
-                (himc.Handle, ImeConstants.NiCompositionStr, 0, ImeConstants.CpsComplete);
+                (himc.Handle, ImeConstants.NiCompositionStr, ImeConstants.CpsComplete, 0);
 
             Assert.Equal(1, result);
             Assert.Equal(ImeKeyKind.Space, received?.Kind);
@@ -1030,7 +1030,7 @@ public class ImeExportsTests
         try
         {
             var result = ImeExports.NotifyImeManaged
-                (himc.Handle, ImeConstants.NiCompositionStr, 0, ImeConstants.CpsRevert);
+                (himc.Handle, ImeConstants.NiCompositionStr, ImeConstants.CpsRevert, 0);
 
             Assert.Equal(1, result);
             Assert.Equal(ImeKeyKind.Enter, received?.Kind);
@@ -1068,6 +1068,25 @@ public class ImeExportsTests
             Assert.Equal(0, received?.CandidateIndex);
             Assert.Equal("XiaoXiIme", himc.ReadResultText());
             Assert.Equal(0u, himc.CompositionString->CompStrLength);
+        }
+        finally
+        {
+            ImeExports.SetCompositionContextWriterForTesting(null);
+            ImeModuleRuntime.SetProcessKeyHandlerForTesting(null);
+            ImeModuleRuntime.SetBridgeForTesting(null);
+        }
+    }
+
+    [Fact]
+    public void NotifyImeManaged_WhenCandidateListIsUnsupportedThenRejectsSelection()
+    {
+        ImeModuleRuntime.SetProcessKeyHandlerForTesting(_ => new ImeProcessResult(ImeSessionSnapshot.Empty, "A", true));
+        using var himc = new InMemoryImmContext();
+        ImeExports.SetCompositionContextWriterForTesting(himc.CreateWriter());
+
+        try
+        {
+            Assert.Equal(0, ImeExports.NotifyImeManaged(himc.Handle, ImeConstants.NiSelectCandidateStr, 1, 0));
         }
         finally
         {
@@ -1223,7 +1242,7 @@ public class ImeExportsTests
         Assert.Equal(2, messages.Length);
         Assert.Equal(ImeConstants.WmImeComposition, messages[0].Message);
         Assert.Equal((nuint)'小', messages[0].WParam);
-        Assert.Equal((nint)ImeConstants.GcsResultStr, messages[0].LParam);
+        Assert.Equal((nint)(ImeConstants.GcsResultStr | ImeConstants.GcsResultClause), messages[0].LParam);
         Assert.Equal(ImeConstants.WmImeEndComposition, messages[1].Message);
     }
 
@@ -1246,12 +1265,7 @@ public class ImeExportsTests
         Assert.Equal(ImeConstants.WmImeComposition, messages[1].Message);
         Assert.Equal
         (
-            (nint)(ImeConstants.GcsCompStr
-                   | ImeConstants.GcsCompReadStr
-                   | ImeConstants.GcsCursorPos
-                   | ImeConstants.GcsCandidateInfo
-                   | ImeConstants.GcsGuideLine
-                   | ImeConstants.GcsPrivate),
+            (nint)0x01BF,
             messages[1].LParam
         );
     }
@@ -1314,8 +1328,31 @@ public class ImeExportsTests
         var result = new ImeToAsciiResult(true, "\u5927", snapshot);
         var message = Assert.Single(ImeTransMsgBuilder.BuildMessages(result, wasComposing: true, includeLegacyFlags: false));
 
-        Assert.Equal((ImeConstants.WmImeComposition, (nint)(ImeConstants.GcsResultStr | ImeConstants.GcsCompStr | ImeConstants.GcsCompReadStr | ImeConstants.GcsCursorPos)),
+        Assert.Equal((ImeConstants.WmImeComposition, (nint)0x19BF),
             (message.Message, message.LParam));
+    }
+
+    [Fact]
+    public void BuildMessages_AsyncPreedit_AnnouncesAllWrittenCompositionMetadata()
+    {
+        var snapshot = new ImeSessionSnapshot(new CompositionText("ab", "ab", 2), [], ImeCandidateWindowState.Empty, IsComposing: true);
+        var result = new ImeToAsciiResult(true, null, snapshot);
+
+        var message = Assert.Single(ImeTransMsgBuilder.BuildMessages(result, wasComposing: true, includeLegacyFlags: false));
+
+        Assert.Equal((nint)0x01BF, message.LParam);
+    }
+
+    [Fact]
+    public void BuildMessages_PartialCommitFromIdle_StartsBeforePublishingPreedit()
+    {
+        var snapshot = new ImeSessionSnapshot(new CompositionText("a", "a", 1), [], ImeCandidateWindowState.Empty, IsComposing: true);
+        var result = new ImeToAsciiResult(true, "A", snapshot);
+
+        var messages = ImeTransMsgBuilder.BuildMessages(result);
+
+        Assert.Equal(new[] { ImeConstants.WmImeStartComposition, ImeConstants.WmImeComposition },
+            messages.Select(message => message.Message));
     }
 
     [Fact]
@@ -1502,6 +1539,21 @@ public class ImeExportsTests
         var privateData = (ImePrivateData*)privateBuffer;
         Assert.Equal(0u, privateData->CandidateCount);
         Assert.Equal(0u, privateData->CompositionLength);
+    }
+
+    [Fact]
+    public unsafe void CompositionContextWriter_PartialCommit_ReplacesOldPreeditWithNewPreedit()
+    {
+        using var himc = new InMemoryImmContext();
+        var writer = himc.CreateWriter();
+        var previous = new ImeSessionSnapshot(new CompositionText("old", "old", 3), [], ImeCandidateWindowState.Empty, IsComposing: true);
+        var next = previous with { Composition = new CompositionText("new", "new", 3) };
+        Assert.True(writer.TryWrite(himc.HImc, new ImeToAsciiResult(true, null, previous)));
+
+        Assert.True(writer.TryWrite(himc.HImc, new ImeToAsciiResult(true, "A", next)));
+
+        var composition = himc.CompositionString;
+        Assert.Equal("new", new string((char*)((byte*)composition + composition->CompStrOffset), 0, (int)composition->CompStrLength));
     }
 
     [Fact]
