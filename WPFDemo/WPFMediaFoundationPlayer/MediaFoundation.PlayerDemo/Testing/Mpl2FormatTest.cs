@@ -5,9 +5,13 @@ namespace MediaFoundation.PlayerDemo;
 
 internal static class Mpl2FormatTest
 {
-    private const string TimingReason = "Invalid time range; expected [start][end] with nonnegative ASCII integer deciseconds and end greater than start.";
+    private const string TimingReason =
+        "Invalid time range; expected [start][end] with nonnegative ASCII integer deciseconds and end greater than start.";
+
     private const string RangeReason = "The decisecond timestamp exceeds TimeSpan limits.";
-    private const string ItalicReason = "A leading slash on an MPL2 text line denotes italics and is not supported by this plain-text parser.";
+
+    private const string ItalicReason =
+        "A leading slash on an MPL2 text line denotes italics and is not supported by this plain-text parser.";
 
     internal static void Run(Action<bool, string> check)
     {
@@ -23,11 +27,19 @@ internal static class Mpl2FormatTest
         check(document.GetText(TimeSpan.FromTicks(34000000)) == "", "Mpl2ExclusiveEnd");
         check(Parse("[0][1]A").Cues[0].End == TimeSpan.FromTicks(1000000), "Mpl2OneDecisecond");
         check(Parse("[000][001]A").Cues[0].Start == TimeSpan.Zero, "Mpl2LeadingZeros");
-        check(Parse("[9223372036853][9223372036854]A").Cues[0].End == TimeSpan.FromTicks(9223372036854000000L), "Mpl2MaximumDeciseconds");
+        check
+        (
+            Parse("[9223372036853][9223372036854]A").Cues[0].End == TimeSpan.FromTicks(9223372036854000000L),
+            "Mpl2MaximumDeciseconds"
+        );
         check(Parse("[0][1]A\r[1][2]B").Cues.Count == 2, "Mpl2CarriageReturnLines");
         check(Parse("  [0][1]  A  ").Cues[0].Text == "  A  ", "Mpl2TextWhitespacePreserved");
         check(Parse("[0][1]A||B|").Cues[0].Text == "A\n\nB\n", "Mpl2EmptyTextLinesPreserved");
-        check(Parse("[0][1]A/B https://example.test &amp; <i>C</i> [note] {text}").Cues[0].Text == "A/B https://example.test &amp; <i>C</i> [note] {text}", "Mpl2LiteralText");
+        check
+        (
+            Parse("[0][1]A/B https://example.test &amp; <i>C</i> [note] {text}").Cues[0].Text ==
+            "A/B https://example.test &amp; <i>C</i> [note] {text}", "Mpl2LiteralText"
+        );
         var overlap = Parse("[10][30]Later\n[0][20]Earlier\n[10][15]Same start");
         check(overlap.Cues[0].Text == "Earlier", "Mpl2SortByStart");
         check(overlap.GetText(TimeSpan.FromSeconds(1)) == "Earlier\nLater\nSame start", "Mpl2StableOverlap");
@@ -75,6 +87,7 @@ internal static class Mpl2FormatTest
         {
             nullRejected = exception.ParamName == "text";
         }
+
         check(nullRejected, "Mpl2NullInput");
     }
 
@@ -92,12 +105,14 @@ internal static class Mpl2FormatTest
         }
         catch (FormatException exception)
         {
-            rejected = exception.Message == string.Format(CultureInfo.CurrentCulture, "MPL2 line {0}: {1}", line, reason);
+            rejected = exception.Message == string.Format
+                (CultureInfo.CurrentCulture, "MPL2 line {0}: {1}", line, reason);
         }
         finally
         {
             SR.SetCurrent(originalLanguage);
         }
+
         check(rejected, name);
     }
 }

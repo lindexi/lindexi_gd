@@ -71,7 +71,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
     private bool _retryPending;
     private Exception? _firstOpenFailure;
 
-    private enum OpenPath { ByteStream, LocalPath, DirectMp4, MediaEngine }
+    private enum OpenPath { ByteStream, LocalPath, DirectMp4, DirectMp4Hwnd, MediaEngine }
     private VideoRenderingMode _renderingMode = VideoRenderingMode.D3DImage;
     private VideoScalingMode _scalingMode = VideoScalingMode.MixerOutput;
 
@@ -242,6 +242,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
             ($"Open {SourceDiagnostics.Describe(source)} mode={_renderingMode}", "MediaFoundation.Controls");
         _modeLocked = true;
         ReleaseSession();
+        if (_renderingMode == VideoRenderingMode.D3DImage) DestroyHost();
         Source = source;
         _openPath = OpenPath.ByteStream;
         _firstOpenFailure = null;
@@ -294,6 +295,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
         Verify();
         Source = null;
         ReleaseSession();
+        if (_renderingMode == VideoRenderingMode.D3DImage) DestroyHost();
         _modeLocked = false;
         LastError = null;
         Publish();
@@ -360,7 +362,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
                 _view.Children.Insert(0, _enginePresenter.View);
                 _enginePresenter.Start(engine);
             }
-            else if (_renderingMode == VideoRenderingMode.D3DImage)
+            else if (_renderingMode == VideoRenderingMode.D3DImage && _openPath != OpenPath.DirectMp4Hwnd)
             {
                 created = MediaPlaybackSession.CreateD3DImageSession(_scalingMode);
                 _session = created;
@@ -371,7 +373,7 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
 
             _session = created;
             System.Diagnostics.Trace.WriteLine
-                ($"backend={(_openPath == OpenPath.MediaEngine ? "MediaEngine" : "MFPlay")} mode={_renderingMode} openPath={_openPath} session-created", "MediaFoundation.Controls");
+                ($"backend={(_openPath == OpenPath.MediaEngine ? "MediaEngine" : "MFPlay")} mode={(_openPath == OpenPath.DirectMp4Hwnd ? VideoRenderingMode.Hwnd : _openPath == OpenPath.MediaEngine ? VideoRenderingMode.D3DImage : _renderingMode)} openPath={_openPath} session-created", "MediaFoundation.Controls");
             created.StateChanged += OnStateChanged;
             created.MediaOpened += OnOpened;
             created.PlaybackEnded += OnEnded;
@@ -381,15 +383,21 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
             created.PlaybackRate = _rate;
             created.IsLooping = _looping;
             _openDeadline = source.IsFile ? Environment.TickCount64 + 10_000 : 0;
-            if (created is MediaEngineSession mediaEngine) mediaEngine.OpenLocalPath(source);
+            if (created is MediaEngineSession mediaEngine)
+            {
+                if (System.IO.Path.GetExtension(source.LocalPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+                    mediaEngine.OpenDirectMp4(source);
+                else mediaEngine.OpenLocalPath(source);
+            }
             else if (_openPath == OpenPath.LocalPath) ((MediaPlaybackSession)created).OpenLocalPath(source);
-            else if (_openPath == OpenPath.DirectMp4) ((MediaPlaybackSession)created).OpenDirectMp4(source);
+            else if (_openPath is OpenPath.DirectMp4 or OpenPath.DirectMp4Hwnd) ((MediaPlaybackSession)created).OpenDirectMp4(source);
             else created.Open(source);
             if (ReferenceEquals(created, _session) && !_retryPending && created.State != PlaybackState.Failed) _timer.Start();
             Snapshot();
         }
         catch (Exception error) when (source.IsFile &&
-            (error is ExternalException || (_openPath != OpenPath.ByteStream && error is InvalidOperationException or NotSupportedException)))
+            (error is ExternalException or EntryPointNotFoundException or DllNotFoundException or BadImageFormatException ||
+             (_openPath != OpenPath.ByteStream && error is InvalidOperationException or NotSupportedException)))
         {
             HandleOpenFailure(error);
         }
@@ -501,17 +509,18 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
     {
         if (!ReferenceEquals(sender, _session)) return;
         if (_opened || Source is not { IsFile: true }) ReportError(e.Error);
-        else HandleOpenFailure(e.Error);
+        else HandleOpenFailure(e.Error, e.MediaItemCreated);
     }
 
-    private void HandleOpenFailure(Exception error)
+    private void HandleOpenFailure(Exception error, bool mediaItemCreated = false)
     {
         if (_retryPending) return;
-        System.Diagnostics.Trace.WriteLine($"openPath={_openPath} outcome=failed HRESULT=0x{error.HResult:X8} {error}", "MediaFoundation.Controls");
-        if (Source is not { IsFile: true } || _openPath == OpenPath.MediaEngine ||
-            error.HResult is unchecked((int)0x80070002) or unchecked((int)0x80070003) or unchecked((int)0x80070005) or unchecked((int)0x800704C7))
+        System.Diagnostics.Trace.WriteLine($"openPath={_openPath} outcome=failed HRESULT=0x{error.HResult:X8} mediaItemCreated={mediaItemCreated} {error}", "MediaFoundation.Controls");
+        bool terminalInputError = error.HResult == unchecked((int)0x800704C7) ||
+            (!mediaItemCreated && error.HResult is unchecked((int)0x80070002) or unchecked((int)0x80070003) or unchecked((int)0x80070005));
+        if (Source is not { IsFile: true } || _openPath == OpenPath.MediaEngine || terminalInputError)
         {
-            ReportError(_firstOpenFailure ?? error);
+            ReportError(terminalInputError ? error : _firstOpenFailure ?? error);
             return;
         }
 
@@ -529,11 +538,18 @@ public sealed class MediaPlayer : INotifyPropertyChanged, IDisposable
                 OpenPath.ByteStream => OpenPath.LocalPath,
                 OpenPath.LocalPath when Source is { IsFile: true } source &&
                     System.IO.Path.GetExtension(source.LocalPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase) => OpenPath.DirectMp4,
+                OpenPath.DirectMp4 when _renderingMode == VideoRenderingMode.D3DImage &&
+                    error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException => OpenPath.DirectMp4Hwnd,
                 _ => OpenPath.MediaEngine
             };
             ReleaseSession(PlaybackState.Opening, retrying: true);
-            if (!_disposed && version == _openVersion && _session == null)
-                StartSession(_host?.Handle ?? 0);
+            if (_disposed || version != _openVersion || _session != null) return;
+            if (_openPath == OpenPath.DirectMp4Hwnd && _host == null)
+            {
+                CreateHost();
+                return;
+            }
+            StartSession(_host?.Handle ?? 0);
         });
     }
 

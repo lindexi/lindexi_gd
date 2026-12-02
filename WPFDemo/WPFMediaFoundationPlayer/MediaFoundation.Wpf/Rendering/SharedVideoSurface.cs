@@ -203,7 +203,9 @@ internal sealed unsafe class SharedVideoSurface : IDisposable
             var iid = typeof(ID3D11Texture2D).GUID;
             void* opened = null;
             Check
-                (_device->OpenSharedResource(handle, &iid, &opened), "ID3D11Device.OpenSharedResource(ID3D11Texture2D)");
+            (
+                _device->OpenSharedResource(handle, &iid, &opened), "ID3D11Device.OpenSharedResource(ID3D11Texture2D)"
+            );
             _texture = (ID3D11Texture2D*)opened;
             IDirect3DSurface9* level = null;
             Check(shared->GetSurfaceLevel(0, &level), "IDirect3DTexture9.GetSurfaceLevel(0)");
@@ -231,10 +233,20 @@ internal sealed unsafe class SharedVideoSurface : IDisposable
                                  !stage.Contains("GetDeviceRemovedReason", StringComparison.Ordinal) &&
                                  !stage.Contains("CheckDeviceState", StringComparison.Ordinal) && !stage.Contains
                                      ("Issue", StringComparison.Ordinal)))
+        {
             System.Diagnostics.Trace.WriteLine
                 ($"stage={stage} HRESULT=0x{result.Value:X8}", "MediaFoundation.Controls");
+        }
+
         if (result.Value < 0)
-            throw new COMException(Text.Current.NativeStageFailure.ToString(stage, result.Value.ToString("X8", System.Globalization.CultureInfo.InvariantCulture)), result.Value);
+        {
+            throw new COMException
+            (
+                Text.Current.NativeStageFailure.ToString
+                    (stage, result.Value.ToString("X8", System.Globalization.CultureInfo.InvariantCulture)),
+                result.Value
+            );
+        }
     }
 
     internal void Flush()
@@ -246,7 +258,11 @@ internal sealed unsafe class SharedVideoSurface : IDisposable
         while ((result = _context->GetData((ID3D11Asynchronous*)_query11, null, 0, 0)).Value == 1)
         {
             Check(_device->GetDeviceRemovedReason(), "ID3D11Device.GetDeviceRemovedReason");
-            if (deadline.Elapsed > TimeSpan.FromSeconds(2)) throw new InvalidOperationException(Text.Current.NotReady);
+            if (deadline.Elapsed > TimeSpan.FromSeconds(2))
+            {
+                throw new InvalidOperationException(Text.Current.NotReady);
+            }
+
             Thread.Yield();
         }
 
@@ -254,7 +270,11 @@ internal sealed unsafe class SharedVideoSurface : IDisposable
         Check(_query9->Issue(1), "IDirect3DQuery9.Issue(END)");
         while ((result = _query9->GetData(null, 0, 1)).Value == 1)
         {
-            if (deadline.Elapsed > TimeSpan.FromSeconds(2)) throw new InvalidOperationException(Text.Current.NotReady);
+            if (deadline.Elapsed > TimeSpan.FromSeconds(2))
+            {
+                throw new InvalidOperationException(Text.Current.NotReady);
+            }
+
             Thread.Yield();
         }
 
@@ -266,7 +286,11 @@ internal sealed unsafe class SharedVideoSurface : IDisposable
     internal void DiagnoseFrame()
     {
         if (!string.Equals
-                (Environment.GetEnvironmentVariable("MF_DIAGNOSE_FRAME"), "1", StringComparison.Ordinal)) return;
+                (Environment.GetEnvironmentVariable("MF_DIAGNOSE_FRAME"), "1", StringComparison.Ordinal))
+        {
+            return;
+        }
+
         ID3D11Texture2D* staging = null;
         try
         {
@@ -288,7 +312,10 @@ internal sealed unsafe class SharedVideoSurface : IDisposable
                 var colors = new HashSet<uint>();
                 for (int y = 0; y < Height; y += 3)
                 for (int x = 0; x < Width; x += 3)
+                {
                     colors.Add(*(uint*)((byte*)mapped.pData + y * mapped.RowPitch + x * 4) & 0x00FFFFFF);
+                }
+
                 System.Diagnostics.Trace.WriteLine
                     ($"D3DImage GPU readback {Width}x{Height} colors={colors.Count}", "MediaFoundation.Controls");
             }
@@ -305,7 +332,10 @@ internal sealed unsafe class SharedVideoSurface : IDisposable
 
     private static void Release(void* value)
     {
-        if (value != null) ((IUnknown*)value)->Release();
+        if (value != null)
+        {
+            ((IUnknown*)value)->Release();
+        }
     }
 
     private void ReleaseSurface()

@@ -10,6 +10,14 @@ public sealed class PlaybackFailedEventArgs : EventArgs
         Error = error;
     }
 
+    internal PlaybackFailedEventArgs(Exception error, bool mediaItemCreated) : this(error)
+    {
+        MediaItemCreated = mediaItemCreated;
+    }
+
+    /// <summary>失败前 MFPlay 已成功创建媒体项，但不代表音视频输出已接通。</summary>
+    public bool MediaItemCreated { get; }
+
     /// <summary>原始错误，原生失败保留 HRESULT。</summary>
     public Exception Error { get; }
 }

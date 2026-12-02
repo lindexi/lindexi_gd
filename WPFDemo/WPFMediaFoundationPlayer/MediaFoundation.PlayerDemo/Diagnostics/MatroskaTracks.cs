@@ -16,37 +16,65 @@ internal static class MatroskaTracks
     {
         var reader = new Reader(file, token);
         var header = reader.ReadElement(file.Length);
-        if (header.Id != 0x1A45DFA3 || header.Unknown) throw new InvalidDataException();
+        if (header.Id != 0x1A45DFA3 || header.Unknown)
+        {
+            throw new InvalidDataException();
+        }
+
         file.Position = header.End;
         var segment = reader.ReadElement(file.Length);
-        if (segment.Id != 0x18538067) throw new InvalidDataException();
+        if (segment.Id != 0x18538067)
+        {
+            throw new InvalidDataException();
+        }
+
         while (file.Position < segment.End)
         {
             var element = reader.ReadElement(segment.End);
             if (element.Id == 0x1654AE6B)
             {
-                if (element.Unknown || element.End - file.Position > 4 * 1024 * 1024) throw new InvalidDataException();
+                if (element.Unknown || element.End - file.Position > 4 * 1024 * 1024)
+                {
+                    throw new InvalidDataException();
+                }
+
                 var report = new StringBuilder("EBML Tracks (container metadata; not a playback result)\n");
                 int tracks = 0;
                 while (file.Position < element.End)
                 {
                     var entry = reader.ReadElement(element.End);
-                    if (entry.Unknown) throw new InvalidDataException();
+                    if (entry.Unknown)
+                    {
+                        throw new InvalidDataException();
+                    }
+
                     if (entry.Id == 0xAE)
                     {
-                        if (++tracks > 256) throw new InvalidDataException();
+                        if (++tracks > 256)
+                        {
+                            throw new InvalidDataException();
+                        }
+
                         report.AppendLine(reader.ReadTrack(entry.End));
                     }
 
                     file.Position = entry.End;
                 }
 
-                if (tracks == 0) throw new InvalidDataException();
+                if (tracks == 0)
+                {
+                    throw new InvalidDataException();
+                }
+
                 return report.ToString();
             }
 
             // Random-access skip: no Cluster payload is read, even for multi-GB files.
-            if (element.Unknown) throw new InvalidDataException();
+            if (element.Unknown)
+            {
+                throw new InvalidDataException();
+            }
+
             file.Position = element.End;
         }
 
@@ -63,9 +91,17 @@ internal static class MatroskaTracks
         private byte ReadByte()
         {
             token.ThrowIfCancellationRequested();
-            if (++_bytesRead > 4 * 1024 * 1024) throw new InvalidDataException();
+            if (++_bytesRead > 4 * 1024 * 1024)
+            {
+                throw new InvalidDataException();
+            }
+
             int value = file.ReadByte();
-            if (value < 0) throw new EndOfStreamException();
+            if (value < 0)
+            {
+                throw new EndOfStreamException();
+            }
+
             return (byte)value;
         }
 
@@ -79,38 +115,69 @@ internal static class MatroskaTracks
                 mask >>= 1;
             }
 
-            if (length > (id ? 4 : 8)) throw new InvalidDataException();
+            if (length > (id ? 4 : 8))
+            {
+                throw new InvalidDataException();
+            }
+
             ulong value = id ? first : (ulong)(first & (mask - 1));
-            for (int i = 1; i < length; i++) value = (value << 8) | ReadByte();
+            for (int i = 1; i < length; i++)
+            {
+                value = (value << 8) | ReadByte();
+            }
+
             unknown = !id && value == ((1UL << (7 * length)) - 1);
             return value;
         }
 
         internal ElementInfo ReadElement(long parentEnd)
         {
-            if (++_headers > 100000 || file.Position >= parentEnd) throw new InvalidDataException();
+            if (++_headers > 100000 || file.Position >= parentEnd)
+            {
+                throw new InvalidDataException();
+            }
+
             ulong id = ReadVariableLengthInteger(true, out _);
             ulong size = ReadVariableLengthInteger(false, out bool unknown);
             if (file.Position > parentEnd || (!unknown && size > (ulong)(parentEnd - file.Position)))
+            {
                 throw new InvalidDataException();
+            }
+
             return new(id, unknown ? parentEnd : checked(file.Position + (long)size), unknown);
         }
 
         private byte[] ReadData(long end, int max)
         {
             long length = end - file.Position;
-            if (length < 0 || length > max) throw new InvalidDataException();
+            if (length < 0 || length > max)
+            {
+                throw new InvalidDataException();
+            }
+
             var data = new byte[(int)length];
-            for (int i = 0; i < data.Length; i++) data[i] = ReadByte();
+            for (int i = 0; i < data.Length; i++)
+            {
+                data[i] = ReadByte();
+            }
+
             return data;
         }
 
         private ulong ReadNumber(long end)
         {
             var data = ReadData(end, 8);
-            if (data.Length == 0) throw new InvalidDataException();
+            if (data.Length == 0)
+            {
+                throw new InvalidDataException();
+            }
+
             ulong value = 0;
-            foreach (byte b in data) value = (value << 8) | b;
+            foreach (byte b in data)
+            {
+                value = (value << 8) | b;
+            }
+
             return value;
         }
 
@@ -129,18 +196,28 @@ internal static class MatroskaTracks
 
         private void ReadFields(long end, Dictionary<string, string> values, int depth)
         {
-            if (depth > 1) throw new InvalidDataException();
+            if (depth > 1)
+            {
+                throw new InvalidDataException();
+            }
+
             while (file.Position < end)
             {
                 var field = ReadElement(end);
-                if (field.Unknown) throw new InvalidDataException();
+                if (field.Unknown)
+                {
+                    throw new InvalidDataException();
+                }
+
                 string? key = field.Id switch
                 {
                     0xD7 => "track", 0x83 => "type", 0xB9 => "enabled", 0x88 => "default",
                     0xB0 => "width", 0xBA => "height", 0x9F => "channels", 0x6264 => "bitDepth", _ => null
                 };
                 if (key != null)
+                {
                     values[key] = ReadNumber(field.End).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
                 else if (field.Id is 0x86 or 0x22B59C or 0x22B59D)
                 {
                     string text = new UTF8Encoding(false, true).GetString(ReadData(field.End, 1024));
@@ -177,11 +254,18 @@ internal static class MatroskaTracks
                         8 => BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64BigEndian(data)),
                         _ => throw new InvalidDataException()
                     };
-                    if (!double.IsFinite(value) || value <= 0) throw new InvalidDataException();
+                    if (!double.IsFinite(value) || value <= 0)
+                    {
+                        throw new InvalidDataException();
+                    }
+
                     values[field.Id == 0xB5 ? "sampleRate" : "outputSampleRate"] = value.ToString
                         (System.Globalization.CultureInfo.InvariantCulture);
                 }
-                else if (field.Id is 0xE0 or 0xE1) ReadFields(field.End, values, depth + 1);
+                else if (field.Id is 0xE0 or 0xE1)
+                {
+                    ReadFields(field.End, values, depth + 1);
+                }
 
                 file.Position = field.End;
             }

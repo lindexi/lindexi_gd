@@ -90,7 +90,9 @@ internal sealed class RenderingModeMenu : IDisposable
         {
             var item = new MenuItem
             {
-                Header = scaling == VideoScalingMode.MixerOutput ? Lang.Current.DemoScalingMixerText : Lang.Current.DemoScalingSurfaceText,
+                Header = scaling == VideoScalingMode.MixerOutput
+                    ? Lang.Current.DemoScalingMixerText
+                    : Lang.Current.DemoScalingSurfaceText,
                 IsCheckable = true
             };
             _menu.Opened += (_, _) =>
@@ -150,16 +152,20 @@ internal sealed class RenderingModeMenu : IDisposable
 
     private void OnFeedback(object sender, RoutedEventArgs e)
     {
-        DiagnosticAction(() =>
-        {
-            string logPath = PlaybackDiagnostics.LogPath;
-            if (!System.IO.File.Exists(logPath))
-                throw new System.IO.FileNotFoundException(Lang.Current.DemoFeedbackLogMissingText, logPath);
+        DiagnosticAction
+        (() =>
+            {
+                string logPath = PlaybackDiagnostics.LogPath;
+                if (!System.IO.File.Exists(logPath))
+                {
+                    throw new System.IO.FileNotFoundException(Lang.Current.DemoFeedbackLogMissingText, logPath);
+                }
 
-            string explorer = System.IO.Path.Combine
-                (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            using var process = Process.Start(new ProcessStartInfo(explorer, $"/select,\"{logPath}\""));
-        });
+                string explorer = System.IO.Path.Combine
+                    (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                using var process = Process.Start(new ProcessStartInfo(explorer, $"/select,\"{logPath}\""));
+            }
+        );
     }
 
     private async void OnSelectionAsync(object sender, RoutedEventArgs e)
@@ -181,7 +187,11 @@ internal sealed class RenderingModeMenu : IDisposable
                     Filter = Lang.Current.FileFilter,
                     CheckFileExists = true
                 };
-                if (dialog.ShowDialog(owner) != true) return;
+                if (dialog.ShowDialog(owner) != true)
+                {
+                    return;
+                }
+
                 source = new Uri(dialog.FileName);
             }
 
@@ -225,18 +235,29 @@ internal sealed class RenderingModeMenu : IDisposable
         var failedMode = _control.RenderingMode;
         string path = PlaybackDiagnostics.Write(e.Error, source);
         var native = e.Error;
-        while (native.InnerException != null) native = native.InnerException;
+        while (native.InnerException != null)
+        {
+            native = native.InnerException;
+        }
+
         _status.Text = Lang.Current.DemoPlaybackFailedText.ToString
         (
             $"{PlaybackDiagnostics.Sanitize(e.Error.Message)} (0x{native.HResult:X8})",
             path
         );
         _status.ToolTip = _status.Text;
-        if (_disposed || source == null) return;
+        if (_disposed || source == null)
+        {
+            return;
+        }
+
         if (_autoProbing)
         {
-            Trace.WriteLine($"AutoProbe skipped: already running failedMode={failedMode} {SourceDiagnostics.Describe(source)}",
-                "Demo.Diagnostics");
+            Trace.WriteLine
+            (
+                $"AutoProbe skipped: already running failedMode={failedMode} {SourceDiagnostics.Describe(source)}",
+                "Demo.Diagnostics"
+            );
             return;
         }
 
@@ -260,7 +281,9 @@ internal sealed class RenderingModeMenu : IDisposable
                 }
             }
             else
+            {
                 await PlaybackFailureProbe.RunAsync(source, failedMode, token);
+            }
         }
         finally
         {
@@ -271,13 +294,18 @@ internal sealed class RenderingModeMenu : IDisposable
     private async void OnVideoFirstFrameTimedOutAsync(object? sender, string evidence)
     {
         var source = _control.Player.Source ?? _control.Source;
-        if (_disposed || _autoProbing || source?.IsFile != true) return;
+        if (_disposed || _autoProbing || source?.IsFile != true)
+        {
+            return;
+        }
+
         _autoProbing = true;
         try
         {
             var token = _lifetime.Token;
             await Task.Yield();
-            string? report = await PlaybackDiagnosticMatrix.RunAsync(source, _control.RenderingMode.ToString(), null, token, evidence);
+            string? report = await PlaybackDiagnosticMatrix.RunAsync
+                (source, _control.RenderingMode.ToString(), null, token, evidence);
             if (report != null && !_disposed && _control.RenderingMode == VideoRenderingMode.D3DImage &&
                 _control.Player.State != PlaybackState.Failed && source == (_control.Player.Source ?? _control.Source))
             {
@@ -294,7 +322,11 @@ internal sealed class RenderingModeMenu : IDisposable
     private async Task ProbeAsync()
     {
         var source = _control.Player.Source ?? _control.Source;
-        if (source == null || _disposed || _probing) return;
+        if (source == null || _disposed || _probing)
+        {
+            return;
+        }
+
         _probing = true;
         PlaybackDiagnostics.RegisterSource(source);
         try
@@ -302,10 +334,17 @@ internal sealed class RenderingModeMenu : IDisposable
             string report = await MediaProbe.RunAsync(source, _lifetime.Token);
             Trace.WriteLine
                 ($"MediaProbe {SourceDiagnostics.Describe(source)}{Environment.NewLine}{report}", "Demo.Diagnostics");
-            if (_disposed || source != (_control.Player.Source ?? _control.Source)) return;
+            if (_disposed || source != (_control.Player.Source ?? _control.Source))
+            {
+                return;
+            }
+
             _status.Text = Lang.Current.DemoMediaProbeResultText.ToString(report, PlaybackDiagnostics.LogPath);
             if (_control.Player.State == PlaybackState.Failed)
+            {
                 _status.Text = Lang.Current.DemoProbePlaybackStillFailedText + Environment.NewLine + _status.Text;
+            }
+
             _status.ToolTip = _status.Text;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -316,11 +355,13 @@ internal sealed class RenderingModeMenu : IDisposable
         {
             PlaybackDiagnostics.Write(error, source);
             if (!_disposed)
+            {
                 _status.Text = Lang.Current.DemoDiagnosticActionFailedText.ToString
                 (
                     PlaybackDiagnostics.Sanitize(error.Message),
                     PlaybackDiagnostics.LogPath
                 );
+            }
         }
         finally
         {
@@ -331,7 +372,10 @@ internal sealed class RenderingModeMenu : IDisposable
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MediaFoundation.Controls.MediaPlayer.Source) or null or "")
+        {
             PlaybackDiagnostics.RegisterSource(_control.Player.Source ?? _control.Source);
+        }
+
         if (!IsSwitching && _recovery != null && _control.Player.Source != null)
         {
             _recovery = null;
@@ -354,7 +398,11 @@ internal sealed class RenderingModeMenu : IDisposable
 
     internal async Task<bool> SwitchAsync(VideoRenderingMode mode, VideoScalingMode? scaling = null)
     {
-        if (_disposed || IsSwitching || _control.Player.State == PlaybackState.Opening) return false;
+        if (_disposed || IsSwitching || _control.Player.State == PlaybackState.Opening)
+        {
+            return false;
+        }
+
         var player = _control.Player;
         if (mode == _control.RenderingMode && (!scaling.HasValue || scaling.Value == _control.ScalingMode) &&
             player.State != PlaybackState.Failed && _recovery == null)
@@ -388,7 +436,11 @@ internal sealed class RenderingModeMenu : IDisposable
             _control.SetCurrentValue(MediaPlayerControl.SourceProperty, null);
             player.Close(); // Also handles media opened directly through Player rather than Source.
             _control.RenderingMode = mode;
-            if (scaling.HasValue) _control.ScalingMode = scaling.Value;
+            if (scaling.HasValue)
+            {
+                _control.ScalingMode = scaling.Value;
+            }
+
             Trace.WriteLine($"Switch scaling={_control.ScalingMode} backend=MFPlay", "Demo.RenderingMode");
             if (saved.Source != null)
             {
@@ -397,7 +449,11 @@ internal sealed class RenderingModeMenu : IDisposable
                 deadline.Token.ThrowIfCancellationRequested();
                 Trace.WriteLine
                     ($"Switch restore mode={mode} state={saved.State} position={saved.Position}", "Demo.RenderingMode");
-                if (saved.Position > TimeSpan.Zero && player.CanSeek) player.Seek(saved.Position);
+                if (saved.Position > TimeSpan.Zero && player.CanSeek)
+                {
+                    player.Seek(saved.Position);
+                }
+
                 if (saved.State is PlaybackState.Playing or PlaybackState.Paused)
                 {
                     // HWND queues Play behind its in-flight seek; do not infer completion from Position.
@@ -430,7 +486,11 @@ internal sealed class RenderingModeMenu : IDisposable
                 );
                 string logPath = PlaybackDiagnostics.Write(error, saved.Source);
                 var native = error;
-                while (native.InnerException != null) native = native.InnerException;
+                while (native.InnerException != null)
+                {
+                    native = native.InnerException;
+                }
+
                 _status.Text = Lang.Current.DemoSwitchFailedText.ToString
                 (
                     $"{PlaybackDiagnostics.Sanitize(error.Message)} (0x{native.HResult:X8})", logPath
@@ -461,7 +521,11 @@ internal sealed class RenderingModeMenu : IDisposable
         while (_control.Player.State != state)
         {
             token.ThrowIfCancellationRequested();
-            if (_control.Player.LastError is { } error) throw new InvalidOperationException(error.Message, error);
+            if (_control.Player.LastError is { } error)
+            {
+                throw new InvalidOperationException(error.Message, error);
+            }
+
             await Task.Delay(20, token);
         }
     }
@@ -469,15 +533,27 @@ internal sealed class RenderingModeMenu : IDisposable
     /// <summary>释放菜单订阅并取消诊断和模式切换。</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
         _menu.IsOpen = false;
-        if (ReferenceEquals(_control.ToolbarContent, _toolbar)) _control.ToolbarContent = null;
+        if (ReferenceEquals(_control.ToolbarContent, _toolbar))
+        {
+            _control.ToolbarContent = null;
+        }
+
         _more.Click -= OnMore;
         _feedback.Click -= OnFeedback;
-        foreach (var item in _items.Values) item.Click -= OnSelectionAsync;
+        foreach (var item in _items.Values)
+        {
+            item.Click -= OnSelectionAsync;
+        }
+
         _control.Player.PropertyChanged -= OnPlayerChanged;
         _control.Player.Failed -= OnPlaybackFailedAsync;
         _control.Player.VideoFirstFrameTimedOut -= OnVideoFirstFrameTimedOutAsync;

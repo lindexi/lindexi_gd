@@ -56,8 +56,15 @@ internal static class MediaProbe
         }
         finally
         {
-            if (mf) PInvoke.MFShutdown();
-            if (com) PInvoke.CoUninitialize();
+            if (mf)
+            {
+                PInvoke.MFShutdown();
+            }
+
+            if (com)
+            {
+                PInvoke.CoUninitialize();
+            }
         }
 
         if (!complete && !useFileUrl && source.IsFile && Path.GetExtension(source.LocalPath).Equals
@@ -103,26 +110,40 @@ internal static class MediaProbe
                         report.AppendLine("outcome=skipped reason=memory-stream-size-limit");
                         return false;
                     }
+
                     byte[] data = new byte[checked((int)file.Length)];
                     file.ReadExactly(data);
                     fixed (byte* buffer = data)
                     {
                         var stream = PInvoke.SHCreateMemStream(buffer, (uint)data.Length);
-                        if (stream == null) throw new OutOfMemoryException();
-                        try { PInvoke.MFCreateMFByteStreamOnStream(stream, &bytes).ThrowOnFailure(); }
-                        finally { stream->Release(); }
+                        if (stream == null)
+                        {
+                            throw new OutOfMemoryException();
+                        }
+
+                        try
+                        {
+                            PInvoke.MFCreateMFByteStreamOnStream(stream, &bytes).ThrowOnFailure();
+                        }
+                        finally
+                        {
+                            stream->Release();
+                        }
                     }
                 }
                 else
                 {
                     stage = "MFCreateFile";
                     fixed (char* path = source.LocalPath)
+                    {
                         PInvoke.MFCreateFile
-                    (
-                        MF_FILE_ACCESSMODE.MF_ACCESSMODE_READ, MF_FILE_OPENMODE.MF_OPENMODE_FAIL_IF_NOT_EXIST,
-                        MF_FILE_FLAGS.MF_FILEFLAGS_NONE, new Windows.Win32.Foundation.PCWSTR(path), &bytes
-                    ).ThrowOnFailure();
+                        (
+                            MF_FILE_ACCESSMODE.MF_ACCESSMODE_READ, MF_FILE_OPENMODE.MF_OPENMODE_FAIL_IF_NOT_EXIST,
+                            MF_FILE_FLAGS.MF_FILEFLAGS_NONE, new Windows.Win32.Foundation.PCWSTR(path), &bytes
+                        ).ThrowOnFailure();
+                    }
                 }
+
                 bytes->GetCapabilities(out uint capabilities);
                 bytes->GetLength(out ulong length);
                 bytes->GetCurrentPosition(out ulong position);
@@ -133,7 +154,8 @@ internal static class MediaProbe
                     stage = "IMFByteStream.QueryInterface(IMFAttributes)/SetString(MF_BYTESTREAM_CONTENT_TYPE)";
                     Guid attributesId = typeof(IMFAttributes).GUID;
                     IMFAttributes* attributes = null;
-                    ((Windows.Win32.System.Com.IUnknown*)bytes)->QueryInterface(&attributesId, (void**)&attributes).ThrowOnFailure();
+                    ((Windows.Win32.System.Com.IUnknown*)bytes)->QueryInterface
+                        (&attributesId, (void**)&attributes).ThrowOnFailure();
                     try
                     {
                         attributes->SetString(PInvoke.MF_BYTESTREAM_CONTENT_TYPE, "video/mp4");
@@ -143,25 +165,32 @@ internal static class MediaProbe
                         attributes->Release();
                     }
                 }
+
                 string hint = "media" + Path.GetExtension(source.LocalPath);
                 report.AppendLine
                 (
-                    $"MF resolver=CreateObjectFromByteStream contentTypeHint={(useMp4Mime ? "video/mp4" : "unset")} urlExtension=" + Path.GetExtension
+                    $"MF resolver=CreateObjectFromByteStream contentTypeHint={(useMp4Mime ? "video/mp4" : "unset")} urlExtension=" +
+                    Path.GetExtension
                         (source.LocalPath)
                 );
                 stage = "IMFSourceResolver.CreateObjectFromByteStream";
                 System.Diagnostics.Trace.WriteLine($"MF metadata begin stage={stage}", "Demo.Diagnostics");
                 fixed (char* url = hint)
+                {
                     resolver->CreateObjectFromByteStream(bytes, url, 1, null, &kind, &resolved);
+                }
             }
             else
             {
                 stage = "IMFSourceResolver.CreateObjectFromURL";
                 report.AppendLine($"MF resolver=CreateObjectFromURL sourceType={(source.IsFile ? "file" : "network")}");
                 string address = input == "local-path" ? source.LocalPath : source.AbsoluteUri;
-                System.Diagnostics.Trace.WriteLine($"MF metadata begin stage={stage} input={input}", "Demo.Diagnostics");
+                System.Diagnostics.Trace.WriteLine
+                    ($"MF metadata begin stage={stage} input={input}", "Demo.Diagnostics");
                 fixed (char* url = address)
+                {
                     resolver->CreateObjectFromURL(url, 1, null, &kind, &resolved);
+                }
             }
 
             Guid iid = typeof(IMFMediaSource).GUID;
@@ -169,13 +198,21 @@ internal static class MediaProbe
             stage = "IUnknown.QueryInterface(IMFMediaSource)";
             resolved->QueryInterface(&iid, &pointer).ThrowOnFailure();
             media = (IMFMediaSource*)pointer;
-            if (decode != null) return ReadFirstVideoFrame(media, report, decode == "decode-hardware-allowed", token);
+            if (decode != null)
+            {
+                return ReadFirstVideoFrame(media, report, decode == "decode-hardware-allowed", token);
+            }
+
             stage = "IMFMediaSource.CreatePresentationDescriptor";
             media->CreatePresentationDescriptor(&presentation);
             uint count;
             stage = "IMFPresentationDescriptor.GetStreamDescriptorCount";
             presentation->GetStreamDescriptorCount(&count);
-            if (count > 256) throw new InvalidDataException();
+            if (count > 256)
+            {
+                throw new InvalidDataException();
+            }
+
             report.AppendLine($"MF streams={count}");
             bool complete = count > 0;
             for (uint i = 0; i < count; i++)
@@ -197,7 +234,11 @@ internal static class MediaProbe
                     type->GetGUID(PInvoke.MF_MT_SUBTYPE, out subtype);
                     ulong size = 0;
                     uint channels = 0, rate = 0;
-                    if (major == PInvoke.MFMediaType_Video) type->GetUINT64(PInvoke.MF_MT_FRAME_SIZE, out size);
+                    if (major == PInvoke.MFMediaType_Video)
+                    {
+                        type->GetUINT64(PInvoke.MF_MT_FRAME_SIZE, out size);
+                    }
+
                     if (major == PInvoke.MFMediaType_Audio)
                     {
                         type->GetUINT32(PInvoke.MF_MT_AUDIO_NUM_CHANNELS, out channels);
@@ -210,7 +251,10 @@ internal static class MediaProbe
                     try
                     {
                         stream->GetAllocatedString(PInvoke.MF_SD_LANGUAGE, out language, out length);
-                        if (language.Value != null) lang = new string(language.Value);
+                        if (language.Value != null)
+                        {
+                            lang = new string(language.Value);
+                        }
                     }
                     catch (COMException error) when (error.HResult == unchecked((int)0xC00D36E6))
                     {
@@ -226,7 +270,9 @@ internal static class MediaProbe
                         $"MF track={i} selected={selected} major={major} subtype={subtype} codec={CodecName(subtype)} language={lang} width={size >> 32} height={size & uint.MaxValue} channels={channels} sampleRate={rate}"
                     );
                     if (major == PInvoke.MFMediaType_Video || major == PInvoke.MFMediaType_Audio)
+                    {
                         EnumerateDecoders(major, subtype, report);
+                    }
                 }
                 catch (COMException error)
                 {
@@ -235,9 +281,20 @@ internal static class MediaProbe
                 }
                 finally
                 {
-                    if (type != null) type->Release();
-                    if (handler != null) handler->Release();
-                    if (stream != null) stream->Release();
+                    if (type != null)
+                    {
+                        type->Release();
+                    }
+
+                    if (handler != null)
+                    {
+                        handler->Release();
+                    }
+
+                    if (stream != null)
+                    {
+                        stream->Release();
+                    }
                 }
             }
 
@@ -250,22 +307,40 @@ internal static class MediaProbe
         }
         finally
         {
-            if (presentation != null) presentation->Release();
+            if (presentation != null)
+            {
+                presentation->Release();
+            }
+
             if (media != null)
             {
                 media->Shutdown();
                 media->Release();
             }
 
-            if (resolved != null) resolved->Release();
-            if (resolver != null) resolver->Release();
+            if (resolved != null)
+            {
+                resolved->Release();
+            }
+
+            if (resolver != null)
+            {
+                resolver->Release();
+            }
+
             // The resolved media source owns stream shutdown; a second Close can fail and mask the probe result.
-            if (bytes != null) bytes->Release();
+            if (bytes != null)
+            {
+                bytes->Release();
+            }
         }
     }
 
     private static unsafe bool ReadFirstVideoFrame
-        (IMFMediaSource* media, StringBuilder report, bool allowHardware, CancellationToken token, string? localPath = null)
+    (
+        IMFMediaSource* media, StringBuilder report, bool allowHardware, CancellationToken token,
+        string? localPath = null
+    )
     {
         IMFAttributes* options = null;
         IMFSourceReader* reader = null;
@@ -287,18 +362,27 @@ internal static class MediaProbe
                 options->SetUINT32(PInvoke.MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1u);
                 stage = "MFCreateSourceReaderFromURL(local-path)";
                 fixed (char* path = localPath)
+                {
                     PInvoke.MFCreateSourceReaderFromURL(path, options, &reader).ThrowOnFailure();
+                }
+
                 report.AppendLine($"stage={stage} outcome=opened audio=not-tested");
                 stage = "IMFSourceReader.SetStreamSelection";
-                reader->SetStreamSelection(unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_ALL_STREAMS), false);
-                reader->SetStreamSelection(unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_FIRST_VIDEO_STREAM), true);
+                reader->SetStreamSelection
+                    (unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_ALL_STREAMS), false);
+                reader->SetStreamSelection
+                    (unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_FIRST_VIDEO_STREAM), true);
             }
+
             stage = "MFCreateMediaType";
             PInvoke.MFCreateMediaType(&output).ThrowOnFailure();
             output->SetGUID(PInvoke.MF_MT_MAJOR_TYPE, PInvoke.MFMediaType_Video);
-            output->SetGUID(PInvoke.MF_MT_SUBTYPE, localPath == null ? PInvoke.MFVideoFormat_NV12 : PInvoke.MFVideoFormat_RGB32);
+            output->SetGUID
+                (PInvoke.MF_MT_SUBTYPE, localPath == null ? PInvoke.MFVideoFormat_NV12 : PInvoke.MFVideoFormat_RGB32);
             uint video = unchecked((uint)MF_SOURCE_READER_CONSTANTS.MF_SOURCE_READER_FIRST_VIDEO_STREAM);
-            stage = localPath == null ? "IMFSourceReader.SetCurrentMediaType(NV12)" : "IMFSourceReader.SetCurrentMediaType(RGB32)";
+            stage = localPath == null
+                ? "IMFSourceReader.SetCurrentMediaType(NV12)"
+                : "IMFSourceReader.SetCurrentMediaType(RGB32)";
             reader->SetCurrentMediaType(video, null, output);
             stage = "IMFSourceReader.ReadSample";
             for (int i = 0; i < 64; i++)
@@ -311,11 +395,19 @@ internal static class MediaProbe
                 if (sample != null)
                 {
                     sample->Release();
-                    report.AppendLine($"decodedFrame=true timestamp100ns={timestamp} flags=0x{flags:X} hardwareAllowed={allowHardware} actualDecoder=unknown");
+                    report.AppendLine
+                    (
+                        $"decodedFrame=true timestamp100ns={timestamp} flags=0x{flags:X} hardwareAllowed={allowHardware} actualDecoder=unknown"
+                    );
                     return true;
                 }
-                if ((flags & (uint)MF_SOURCE_READER_FLAG.MF_SOURCE_READERF_ENDOFSTREAM) != 0) break;
+
+                if ((flags & (uint)MF_SOURCE_READER_FLAG.MF_SOURCE_READERF_ENDOFSTREAM) != 0)
+                {
+                    break;
+                }
             }
+
             report.AppendLine("decodedFrame=false reason=no-sample");
             return false;
         }
@@ -326,9 +418,20 @@ internal static class MediaProbe
         }
         finally
         {
-            if (output != null) output->Release();
-            if (reader != null) reader->Release();
-            if (options != null) options->Release();
+            if (output != null)
+            {
+                output->Release();
+            }
+
+            if (reader != null)
+            {
+                reader->Release();
+            }
+
+            if (options != null)
+            {
+                options->Release();
+            }
         }
     }
 
@@ -443,8 +546,13 @@ internal static class MediaProbe
         finally
         {
             for (uint i = 0; i < count; i++)
+            {
                 if (activations[i] != null)
+                {
                     activations[i]->Release();
+                }
+            }
+
             PInvoke.CoTaskMemFree(activations);
         }
     }

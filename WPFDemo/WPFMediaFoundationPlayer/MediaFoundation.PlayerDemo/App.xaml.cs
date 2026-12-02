@@ -8,10 +8,27 @@ namespace MediaFoundation.PlayerDemo;
 /// <summary>提供播放器演示和诊断自测的应用程序入口。</summary>
 public partial class App : Application
 {
+    private bool _fatalShutdownRequested;
+
+    private void OnDispatcherUnhandledException
+        (object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+    {
+        e.Handled = true;
+        if (_fatalShutdownRequested)
+        {
+            return;
+        }
+
+        _fatalShutdownRequested = true;
+        PlaybackDiagnostics.WriteFatal(e.Exception, "Dispatcher");
+        Shutdown(1);
+    }
+
     private sealed class SanitizedTestListener(TextWriter writer) : TextWriterTraceListener(writer)
     {
         /// <inheritdoc />
         public override void Write(string? message) => base.Write(PlaybackDiagnostics.Sanitize(message ?? ""));
+
         /// <inheritdoc />
         public override void WriteLine(string? message) => base.WriteLine(PlaybackDiagnostics.Sanitize(message ?? ""));
     }
@@ -50,10 +67,18 @@ public partial class App : Application
 #endif
         PlaybackDiagnostics.StorageFailed -= OnStorageFailed;
         PlaybackDiagnostics.Stop();
+#if MF_EVR_FAILURE_TEST
+        if (Environment.GetCommandLineArgs().Contains("--dispatcher-failure-test"))
+            File.Copy(Path.ChangeExtension(PlaybackDiagnostics.LogPath, ".crash.log"),
+                Path.Combine(AppContext.BaseDirectory, "dispatcher-failure-test.log"), true);
+#endif
         if (Environment.GetCommandLineArgs().Any
                 (arg => arg is "--self-test" or "--scaling-test" or "--source-path-test"))
+        {
             File.Copy
                 (PlaybackDiagnostics.LogPath, Path.Combine(AppContext.BaseDirectory, "playback-session.log"), true);
+        }
+
         base.OnExit(e);
     }
 
@@ -67,25 +92,84 @@ public partial class App : Application
             return;
         }
 #endif
-        if (e.Args is ["--diagnostic-worker", var report, var test, var file])
+        if (e.Args is ["--diagnostic-worker", var workerReport, var test, var file])
         {
-            Shutdown(await PlaybackDiagnosticMatrix.RunWorkerAsync(report, test, file));
+            Shutdown(await PlaybackDiagnosticMatrix.RunWorkerAsync(workerReport, test, file));
             return;
         }
 
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
         PlaybackDiagnostics.StorageFailed += OnStorageFailed;
-        PlaybackDiagnostics.Start();
-        DispatcherUnhandledException += (_, args) => PlaybackDiagnostics.Write(args.Exception, null);
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
-            if (args.ExceptionObject is Exception error) PlaybackDiagnostics.Write(error, null);
+            if (args.ExceptionObject is Exception error)
+            {
+                PlaybackDiagnostics.WriteFatal(error, "AppDomain");
+            }
         };
+        PlaybackDiagnostics.Start();
         base.OnStartup(e);
+#if MF_EVR_FAILURE_TEST
+        if (e.Args is ["--dispatcher-failure-test"])
+        {
+            Dispatcher.BeginInvoke(new Action(() => throw new FormatException("Dispatcher failure regression")));
+            return;
+        }
+#endif
+#if MF_EVR_FAILURE_TEST && MF_REGISTRY_TEST
+        if (e.Args is ["--direct-mp4-software-test", var softwareSample])
+        {
+            using var report =
+ new StreamWriter(Path.Combine(AppContext.BaseDirectory, "direct-mp4-software.log")) { AutoFlush = true };
+            using var probeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            int exitCode = 1;
+            global::Windows.Win32.PInvoke.MFStartup(global::Windows.Win32.PInvoke.MF_VERSION, 0).ThrowOnFailure();
+            try
+            {
+                RegistryFallbackTest.DisableMp4Discovery();
+                var input = new Uri(Path.GetFullPath(softwareSample, AppContext.BaseDirectory));
+                report.WriteLine($"process={System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture} MP4 discovery blocked");
+                var resolverReport = await MediaProbe.RunAsync(input, probeTimeout.Token, "byte-stream-mime");
+                report.WriteLine(resolverReport);
+                if (!resolverReport.Contains("stage=IMFSourceResolver.CreateObjectFromByteStream", StringComparison.Ordinal) ||
+                    resolverReport.Contains("MF streams=", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Expected generic media-source resolution to fail");
+                await MediaFoundation.Core.DirectMp4DecodeProbe.RunAsync(input, report.WriteLine, probeTimeout.Token);
+                exitCode = 0;
+            }
+            catch (Exception error) when (error is InvalidOperationException or IOException or OperationCanceledException or
+                                          System.Runtime.InteropServices.ExternalException)
+            {
+                report.WriteLine(error);
+            }
+            finally { global::Windows.Win32.PInvoke.MFShutdown(); }
+            report.WriteLine($"exit={exitCode}");
+            Shutdown(exitCode);
+            return;
+        }
+        if (e.Args is ["--direct-engine-fallback-test", var engineSample])
+        {
+            Shutdown(await SelfTest.RunDirectMp4HwndFallbackAsync(new Uri(Path.GetFullPath(engineSample, AppContext.BaseDirectory)), failHwnd: true));
+            return;
+        }
+        if (e.Args is ["--evr-failure-test", var sample])
+        {
+            Shutdown(await SelfTest.RunDirectMp4HwndFallbackAsync(new Uri(Path.GetFullPath(sample, AppContext.BaseDirectory))));
+            return;
+        }
+#endif
         if (e.Args is ["--diagnostic-matrix-test", var media])
         {
             string? result = await PlaybackDiagnosticMatrix.RunAsync
-                (new Uri(Path.GetFullPath(media, AppContext.BaseDirectory)), "Test", new InvalidOperationException("Diagnostic matrix self-test"), CancellationToken.None);
-            if (result != null) File.Copy(result, Path.Combine(AppContext.BaseDirectory, "diagnostic-matrix-result.txt"), true);
+            (
+                new Uri(Path.GetFullPath(media, AppContext.BaseDirectory)), "Test",
+                new InvalidOperationException("Diagnostic matrix self-test"), CancellationToken.None
+            );
+            if (result != null)
+            {
+                File.Copy(result, Path.Combine(AppContext.BaseDirectory, "diagnostic-matrix-result.txt"), true);
+            }
+
             Shutdown(result == null ? 1 : 0);
             return;
         }
@@ -93,15 +177,24 @@ public partial class App : Application
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         bool directMp4Test = e.Args.Contains("--direct-mp4-test");
         bool testing = directMp4Test || e.Args.Contains("--self-test") || e.Args.Contains("--source-path-test") ||
-            e.Args.Contains("--scaling-test");
+                       e.Args.Contains("--scaling-test");
         bool scalingTest = e.Args.Contains("--scaling-test");
         bool d3dImage = !e.Args.Contains("--hwnd");
         if (!d3dImage && e.Args.Contains("--d3dimage"))
+        {
             Trace.WriteLine("Both --hwnd and --d3dimage specified; --hwnd takes precedence.", "Demo.Diagnostics");
+        }
+
         if (testing && (scalingTest || d3dImage || e.Args.Contains("--mfplay-d3dimage")))
+        {
             Environment.SetEnvironmentVariable("MF_DIAGNOSE_FRAME", "1");
+        }
+
         if (testing && e.Args.Contains("--software-wpf"))
+        {
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        }
+
         Trace.WriteLine
         (
             $"WPF tier={System.Windows.Media.RenderCapability.Tier >> 16} processMode={System.Windows.Media.RenderOptions.ProcessRenderMode}",
@@ -110,7 +203,10 @@ public partial class App : Application
         string? path = e.Args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         if (testing && string.IsNullOrWhiteSpace(path) && File.Exists
                 (Path.Combine(AppContext.BaseDirectory, "self-test.mp4")))
+        {
             path = Path.Combine(AppContext.BaseDirectory, "self-test.mp4");
+        }
+
         if (!string.IsNullOrWhiteSpace(path))
         {
             path = Path.GetFullPath(path, testing ? AppContext.BaseDirectory : Environment.CurrentDirectory);
@@ -122,7 +218,11 @@ public partial class App : Application
             try
             {
                 if (string.IsNullOrWhiteSpace
-                        (path)) throw new ArgumentException(Lang.Current.PrototypeMediaRequired);
+                        (path))
+                {
+                    throw new ArgumentException(Lang.Current.PrototypeMediaRequired);
+                }
+
                 await MFPlayPrototype.RunAsync
                     (Path.GetFullPath(path, AppContext.BaseDirectory), e.Args.Contains("--self-test"));
                 Shutdown();
@@ -172,6 +272,7 @@ public partial class App : Application
                 PlaybackDiagnostics.Write(error, null);
                 Shutdown(1);
             }
+
             return;
         }
 
@@ -295,7 +396,8 @@ public partial class App : Application
             if (directMp4Test)
             {
                 await SelfTest.RunOpenFallbackAsync(Write, timeout.Token);
-                await SelfTest.RunDirectMp4Async(new Uri(Path.GetFullPath(path!, AppContext.BaseDirectory)), Write, timeout.Token);
+                await SelfTest.RunDirectMp4Async
+                    (new Uri(Path.GetFullPath(path!, AppContext.BaseDirectory)), Write, timeout.Token);
                 code = 0;
                 return;
             }

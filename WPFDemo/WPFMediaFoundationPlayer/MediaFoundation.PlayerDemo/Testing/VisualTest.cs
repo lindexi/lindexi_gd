@@ -22,12 +22,19 @@ internal static class VisualTest
         void Move(double fraction)
         {
             var point = track.PointToScreen(new Point(7 + (track.ActualWidth - 14) * fraction, track.ActualHeight / 2));
-            if (!SetCursorPos((int)point.X, (int)point.Y)) throw new InvalidOperationException("SetCursorPos failed");
+            if (!SetCursorPos((int)point.X, (int)point.Y))
+            {
+                throw new InvalidOperationException("SetCursorPos failed");
+            }
         }
 
         void Check(bool condition, string name)
         {
-            if (!condition) throw new InvalidOperationException(name);
+            if (!condition)
+            {
+                throw new InvalidOperationException(name);
+            }
+
             log("PASS INPUT " + name);
         }
 
@@ -133,7 +140,11 @@ internal static class VisualTest
     {
         void Check(bool condition, string name)
         {
-            if (!condition) throw new InvalidOperationException(name);
+            if (!condition)
+            {
+                throw new InvalidOperationException(name);
+            }
+
             log("PASS VISUAL " + name);
         }
 
@@ -150,7 +161,10 @@ internal static class VisualTest
             SetForegroundWindow(hwnd);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Task.Delay(1800, ct);
-            if (GetForegroundWindow() != hwnd) throw new InvalidOperationException("Capture window is not foreground");
+            if (GetForegroundWindow() != hwnd)
+            {
+                throw new InvalidOperationException("Capture window is not foreground");
+            }
         }
 
         void Validate()
@@ -227,7 +241,10 @@ internal static class VisualTest
         control.Player.Play();
         while (control.Player.State != MediaFoundation.Core.PlaybackState.Playing ||
                control.Player.Position < TimeSpan.FromSeconds(4.5))
+        {
             await Task.Delay(30, ct);
+        }
+
         log($"VISUAL sampling actual playing position={control.Player.Position} mode={control.RenderingMode}");
         await SettleAsync();
         control.Player.Pause();
@@ -243,7 +260,10 @@ internal static class VisualTest
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var stream = File.Create
                        (System.IO.Path.Combine(AppContext.BaseDirectory, "visual-d3dimage-wpf.png")))
+            {
                 encoder.Save(stream);
+            }
+
             var pixels = new byte[width * height * 4];
             bitmap.CopyPixels(pixels, width * 4, 0);
             var colors = new HashSet<int>();
@@ -377,7 +397,10 @@ internal static class VisualTest
         var hint = (TextBlock)control.Template.FindName("EmptyHint", control);
         var video = (ContentControl)control.Template.FindName("Video", control);
         if (!hint.IsVisible || video.IsVisible || control.Source != null)
+        {
             throw new InvalidOperationException("Empty state must show WPF hint without native video host");
+        }
+
         Capture(window, "visual-empty.png", expectVideo: false);
         log("PASS VISUAL empty hint visible, native host collapsed");
 
@@ -392,7 +415,10 @@ internal static class VisualTest
             var bounds = feedback.TransformToAncestor(control).TransformBounds(new Rect(feedback.RenderSize));
             if (!feedback.IsVisible || !feedback.IsEnabled || bounds.Width <= 0 || bounds.Height <= 0 ||
                 !new Rect(control.RenderSize).Contains(bounds))
+            {
                 throw new InvalidOperationException("Feedback button must be available inside the narrow viewport");
+            }
+
             log("PASS VISUAL feedback button available inside narrow viewport");
         }
         finally
@@ -408,7 +434,11 @@ internal static class VisualTest
     )
     {
         nint hwnd = new WindowInteropHelper(window).Handle;
-        if (!GetWindowRect(hwnd, out var rect)) throw new System.ComponentModel.Win32Exception();
+        if (!GetWindowRect(hwnd, out var rect))
+        {
+            throw new System.ComponentModel.Win32Exception();
+        }
+
         int width = rect.Right - rect.Left + extraRight, height = rect.Bottom - rect.Top + extraBottom;
         nint screen = GetDC
                 (0),
@@ -419,10 +449,15 @@ internal static class VisualTest
         {
             if (printWindow)
             {
-                if (!PrintWindow(hwnd, memory, 2)) throw new System.ComponentModel.Win32Exception();
+                if (!PrintWindow(hwnd, memory, 2))
+                {
+                    throw new System.ComponentModel.Win32Exception();
+                }
             }
             else if (!BitBlt(memory, 0, 0, width, height, screen, rect.Left, rect.Top, 0x40CC0020))
+            {
                 throw new System.ComponentModel.Win32Exception();
+            }
 
             SelectObject(memory, old);
             var info = new BitmapInfo
@@ -432,7 +467,10 @@ internal static class VisualTest
             };
             byte[] pixels = new byte[width * height * 4];
             if (GetDIBits(memory, bitmap, 0, (uint)height, pixels, ref info, 0) == 0)
+            {
                 throw new System.ComponentModel.Win32Exception();
+            }
+
             if (!printWindow && expectVideo)
             {
                 var colors = new HashSet<int>();
@@ -444,7 +482,9 @@ internal static class VisualTest
                 }
 
                 if (colors.Count < 32)
+                {
                     throw new InvalidOperationException($"Blank video screenshot: {name}, colors={colors.Count}");
+                }
             }
 
             var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
