@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IncludeSelfTestMedia)' == 'true'">
+    <Content Include="../../../Video/视频.mp4" Link="self-test.mp4"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FFmpeg.Wpf/FFmpeg.Wpf.csproj" />
+  </ItemGroup>
+  <Import Project="../Native/FFmpeg.Native.targets" />
+</Project>

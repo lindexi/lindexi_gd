@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <Platforms>x86</Platforms>
+    <Platform>x86</Platform>
+    <PlatformTarget>x86</PlatformTarget>
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MediaFoundation.Core/MediaFoundation.Core.csproj" AdditionalProperties="Platform=x86" />
+    <ProjectReference Include="../MediaFoundation.Wpf/MediaFoundation.Wpf.csproj" AdditionalProperties="Platform=x86" />
+    <ProjectReference Include="../FFmpeg/FFmpeg.Wpf/FFmpeg.Wpf.csproj" AdditionalProperties="Platform=x86" />
+  </ItemGroup>
+  <Import Project="../FFmpeg/Native/FFmpeg.Native.targets" />
+</Project>

@@ -60,3 +60,15 @@ COM/MF 元数据探测在线程池运行；同步 MF 调用不能由 Cancellatio
 仅开发构建启用 `MF_REGISTRY_TEST`，运行 `--registry-fallback-test controller <本地 MP4>`。控制进程依次启动三个独立子进程：正常基线、通过 `IMFPluginControl.SetDisabled` 在进程内阻止系统 MP4 处理器参与枚举、未阻止的对照。沙盒拒绝写入 HKLM；实际通过的测试没有修改注册表、没有撤销处理器 COM 注册，也没有注入 HRESULT。
 
 x86 和 x64 均验证：正常对照可打开；阻止枚举后同一 MP4 即使带 MIME 提示也返回 `0xC00D36C4`，MFPlay 字节流和本地路径均失败，直接 MP4 处理器自动接管，未启动 Media Engine。WPF 已完成 GPU 帧复制，WASAPI 回环检测到非静音信号，暂停和定位通过。此结果仅验证处理器无法被自动发现、但仍可直接使用的情况，未复现用户的 `0x800700EA`，也不证明能绕开系统 MP4 处理器自身的故障。
+
+## 直接 MP4 + HWND 双故障验收
+
+仅开发构建同时启用 `MF_REGISTRY_TEST` 和 `MF_EVR_FAILURE_TEST`，以带音频的仓库 MP4 执行 `--evr-failure-test <本地 MP4>`。在同一进程中阻止 MP4 处理器自动枚举，并只在应用自身的 EVR P/Invoke 注入 `DllNotFoundException`。这不会从系统移除 EVR，也不会隐藏它对 MFPlay 原生渲染器的可用性。
+
+x86、x64 均验证默认字节流和本地路径失败、直接 MP4 的自定义 EVR 初始化失败后，`DirectMp4Hwnd` 自动接管而不启动 Media Engine。WASAPI 回环检测到非静音信号，播放前段与定位恢复后均捕获到非空白窗口画面，暂停后位置保持稳定。本结果证明组合回退有效，但不证明用户设备上的原生渲染器依赖完好。
+
+正式 x86 单文件（`publish/PlayerDemo.DirectHwnd.Release/win-x86`）另在 Windows 沙盒验收：无参数启动不建立播放会话；默认模式正常打开 MP4 并完成首帧复制；原生 HWND 模式正常打开并收到成功的播放事件。三种场景均正常退出。原生 HWND 播放时也观察到系统 `evr.dll` 已加载，因此不要将该回退描述为独立于系统 EVR；尚未验证系统 DLL 实际不可加载时的播放行为。
+
+## 直接 MP4 媒体源的软件解码验证
+
+仅开发构建同时启用 `MF_REGISTRY_TEST` 和 `MF_EVR_FAILURE_TEST`，以仓库样片运行 `--direct-mp4-software-test <本地 MP4>`。在进程内阻止系统 MP4 处理器自动枚举后，通用解析失败（`0xC00D36C4`），直接调用处理器仍得到 `IMFMediaSource`。把媒体源交给 `MFCreateSourceReaderFromMediaSource`，禁用 DXVA 和硬件 MFT，未创建播放器、EVR 或图形设备；x86 / x64 均输出非空的 RGB32（942080 字节）和 PCM（4096 字节）首样本。该测试不验证输出设备、音画同步、暂停或定位，也未验证用户设备的系统解码器可用性。

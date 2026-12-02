@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Hybrid Player Demo (x86)</value></data>
+  <data name="Auto" xml:space="preserve"><value>Automatic (MF first)</value></data>
+  <data name="MfOnly" xml:space="preserve"><value>Media Foundation only</value></data>
+  <data name="FfOnly" xml:space="preserve"><value>FFmpeg only</value></data>
+  <data name="Open" xml:space="preserve"><value>Open…</value></data>
+  <data name="Play" xml:space="preserve"><value>Play</value></data>
+  <data name="Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Mute" xml:space="preserve"><value>Mute</value></data>
+  <data name="Volume" xml:space="preserve"><value>Volume</value></data>
+  <data name="Filter" xml:space="preserve"><value>Media files|*.mp4;*.mkv;*.mov;*.avi;*.mp3;*.wav;*.wmv|All files|*.*</value></data>
+  <data name="Ready" xml:space="preserve"><value>Open a local media file to begin.</value></data>
+  <data name="BackendStatus" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Opening" xml:space="preserve"><value>Opening…</value></data>
+  <data name="Paused" xml:space="preserve"><value>Paused (or pause requested)</value></data>
+  <data name="MfRunning" xml:space="preserve"><value>Media opened; playback requested</value></data>
+  <data name="WaitingFrame" xml:space="preserve"><value>Waiting for first frame…</value></data>
+  <data name="FramePresented" xml:space="preserve"><value>First frame presented</value></data>
+  <data name="Ended" xml:space="preserve"><value>Playback ended</value></data>
+  <data name="HandlingError" xml:space="preserve"><value>Handling backend error…</value></data>
+  <data name="Failed" xml:space="preserve"><value>{0}: playback failed</value></data>
+  <data name="MfFrameTimeout" xml:space="preserve"><value>Media Foundation first-frame timeout: {0}</value></data>
+  <data name="Fallback" xml:space="preserve"><value>Switched from Media Foundation to FFmpeg: {0}</value></data>
+  <data name="RestoreUnavailable" xml:space="preserve"><value>{0} (position could not be restored: {1})</value></data>
+  <data name="CleanupFailed" xml:space="preserve"><value>The previous player could not be released safely. Close and reopen the demo.</value></data>
+  <data name="Timeline" xml:space="preserve"><value>{0:g} / {1:g}</value></data>
+</root>
