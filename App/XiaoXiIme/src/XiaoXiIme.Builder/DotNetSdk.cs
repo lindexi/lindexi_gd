@@ -56,7 +56,6 @@ internal sealed class DotNetSdk(string command, string workingDirectory)
             info.Environment["DOTNET_HOST_PATH"] = Command;
             info.Environment["DOTNET_ROOT"] = sdkDirectory;
             info.Environment["DOTNET_ROOT_X64"] = sdkDirectory;
-            info.Environment["NUGET_PACKAGES"] = Path.Combine(sdkDirectory, "nuget-packages");
         }
         return info;
     }

@@ -216,7 +216,6 @@ public static class ImeModuleRuntime
             return;
         }
 
-        ImeInputTargetUpdate update;
         lock (SyncRoot)
         {
             if (refreshOnly && !s_activeContexts.Contains(inputContext))
@@ -238,14 +237,13 @@ public static class ImeModuleRuntime
             {
                 AsyncImmInput.Invalidate(sessionId, suspend: true);
             }
-            update = new ImeInputTargetUpdate
+            GetBridge().QueueInputTargetUpdate(new ImeInputTargetUpdate
             (
                 ImeInputIdentity.OwnerId,
                 ImeInputIdentity.NextSequence(), sessionId, $"{unchecked((ulong)inputContext.Value):x}", active,
                 ImeCandidateAnchorReader.Read(inputContext, sessionId)
-            );
+            ));
         }
-        GetBridge().UpdateInputTarget(update);
     }
 
     internal static void RefreshInputTarget(HImc inputContext) =>

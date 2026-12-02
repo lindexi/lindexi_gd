@@ -12,6 +12,7 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 internal sealed class ProductUiController : IDisposable
 {
     private readonly XiaoXiImeIpcClient _client;
+    private readonly bool _controlsDemandStart;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly StatusBarWindow _bar;
     private readonly TrayIcon _tray;
@@ -24,9 +25,10 @@ internal sealed class ProductUiController : IDisposable
     private ImeSaveProductSettingsRequest? _uncertain;
     private ProductSettingsWindow? _uncertainWindow;
 
-    internal ProductUiController(XiaoXiImeIpcOptions options)
+    internal ProductUiController(XiaoXiImeIpcOptions options, bool controlsDemandStart)
     {
         _client = new(options);
+        _controlsDemandStart = controlsDemandStart;
         _bar = new(this);
         var menu = new NativeMenu();
         AddMenu(menu, "Visible", () => ChangeVisibilityAsync(true));
@@ -246,6 +248,11 @@ internal sealed class ProductUiController : IDisposable
 
     internal void Exit()
     {
+        if (OperatingSystem.IsWindows() && _controlsDemandStart)
+        {
+            ImeHostActivationSettings.SetSuppressed(true);
+        }
+
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.Shutdown();

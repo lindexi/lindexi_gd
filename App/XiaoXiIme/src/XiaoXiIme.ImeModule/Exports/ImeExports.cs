@@ -532,14 +532,14 @@ public static unsafe class ImeExports
             ImeKeystrokeDiagnostics.RecordNotifyIme();
             return action switch
             {
-                ImeConstants.NiSelectCandidateStr => ApplyTranslatedKey
+                ImeConstants.NiSelectCandidateStr when index == 0 => ApplyTranslatedKey
                 (
                     ImeKey.SelectCandidate(unchecked((int)value)),
                     inputContext
                 ).Handled
                     ? 1
                     : 0,
-                ImeConstants.NiCompositionStr => ApplyCompositionNotify(value, inputContext),
+                ImeConstants.NiCompositionStr => ApplyCompositionNotify(index, inputContext),
                 0x0003 => RefreshInputTarget(inputContext),
                 _ => 0,
             };
@@ -597,8 +597,9 @@ public static unsafe class ImeExports
         return result;
     }
 
-    internal static void ApplyAsyncInputResult(HImc himc, ImeSessionId sessionId, ImeProcessResult input)
+    internal static void ApplyAsyncInputResult(HImc himc, ImeSessionId sessionId, ImeProcessKeyResponse response)
     {
+        var input = response.Result;
         var wasComposing = ImeModuleRuntime.IsComposing(himc);
         var result = ImeToAsciiResult.FromProcessResult(input);
         ImeModuleRuntime.RecordAsyncResult(sessionId, input);

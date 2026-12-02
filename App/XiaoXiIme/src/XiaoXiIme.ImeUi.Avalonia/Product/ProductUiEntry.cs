@@ -21,7 +21,7 @@ internal sealed class ProductUiEntry : IDisposable
 
     internal ProductUiEntry(string[] args, string? profileIdentity = null)
     {
-        var positional = args.Where(arg => arg is not "--settings" and not "--exit" and not "--serve").ToArray();
+        var positional = args.Where(arg => arg is not "--settings" and not "--exit" and not "--serve" and not "--demand-start").ToArray();
         var server = positional.Length > 0 ? positional[0] : XiaoXiImeIpcOptions.Default.ServerName;
         var identity = Convert.ToHexString
             (SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName + "\0" + (profileIdentity ?? server))));
@@ -44,6 +44,11 @@ internal sealed class ProductUiEntry : IDisposable
         {
             try
             {
+                if (args.Contains("--demand-start"))
+                {
+                    return;
+                }
+
                 using var client = new NamedPipeClientStream
                     (".", _pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
                 client.Connect(3000);
