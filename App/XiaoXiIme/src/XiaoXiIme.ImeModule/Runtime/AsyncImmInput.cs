@@ -93,6 +93,7 @@ internal static class AsyncImmInput
 
     private static async Task SendCoreAsync()
     {
+        long? lastSend = null;
         await foreach (var input in Input.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             var request = input.Request;
@@ -108,13 +109,32 @@ internal static class AsyncImmInput
                     FailInput(request);
                     continue;
                 }
-                var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                await Client.Value.SendInputAsync(input).WaitAsync(XiaoXiImeIpcOptions.DefaultRequestTimeout).ConfigureAwait(false);
-                var remaining = XiaoXiImeIpcOptions.DefaultRequestTimeout - System.Diagnostics.Stopwatch.GetElapsedTime(started);
-                _ = CheckDeadlineAsync(session, request, remaining);
+                var sent = await ImeHostActivation.WaitForInputAsync
+                (
+                    () => Sessions.TryGetValue(request.SessionId, out var current) && ReferenceEquals(current, session) &&
+                          !session.Failed && ImeIpcCircuit.Shared.TryEnter(out var currentGeneration) &&
+                          currentGeneration == generation && HasForegroundFocus(session.TargetWindow),
+                    () => lastSend is { } sentAt && request.SequenceNumber > 1 &&
+                          System.Diagnostics.Stopwatch.GetElapsedTime(sentAt) < TimeSpan.FromSeconds(1)
+                        ? Task.FromResult(true)
+                        : ImeHostActivation.EnsureReadyAsync(Client.Value),
+                    async () =>
+                    {
+                        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                        await Client.Value.SendInputAsync(input).ConfigureAwait(false);
+                        lastSend = System.Diagnostics.Stopwatch.GetTimestamp();
+                        var remaining = XiaoXiImeIpcOptions.DefaultRequestTimeout - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                        _ = CheckDeadlineAsync(session, request, remaining);
+                    }
+                ).ConfigureAwait(false);
+                if (!sent)
+                {
+                    FailInput(request);
+                }
             }
             catch (Exception exception) when (ImeHostBridge.IsHostUnavailable(exception))
             {
+                lastSend = null;
                 ImeLifecycleDiagnostics.RecordFailure(nameof(SendCoreAsync), exception);
                 if (FailInput(request) && (exception is TimeoutException || exception.InnerException is TimeoutException))
                 {
@@ -235,21 +255,11 @@ internal static class AsyncImmInput
             {
                 Volatile.Write(ref session.Received, sequence);
             }
-            if (result.Result.CommitText is { Length: > 0 } commit)
-            {
-                ImeCommitDiagnostics.Record("received", result.SessionId, result.Generation, sequence,
-                    session.Context.Value, commit.Length, ImeCommitDiagnostics.Fingerprint(commit));
-            }
             session.Results.Enqueue((result, failed));
         }
         if (!PostMessage(session.DispatchWindow, ImeUiWindowClass.ApplyInputMessage, 0, 0))
         {
             var error = Marshal.GetLastPInvokeError();
-            if (result.Result.CommitText is { Length: > 0 })
-            {
-                ImeCommitDiagnostics.Record("post-failed", result.SessionId, result.Generation,
-                    result.ProcessedThroughSequence, session.Context.Value, error: error);
-            }
             Invalidate(result.SessionId);
             ImeLifecycleDiagnostics.RecordFailure("AsyncImmInput.PostResult", errorCode: error);
         }
@@ -310,8 +320,7 @@ internal static class AsyncImmInput
 
     private static bool IsCurrentContext(Session session, ImeSessionId id)
     {
-        var foreground = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
-        if (GetFocus() != session.TargetWindow || !InputTargetMethods.GetGUIThreadInfo(0, ref foreground) || foreground.Focus != session.TargetWindow)
+        if (GetFocus() != session.TargetWindow || !HasForegroundFocus(session.TargetWindow))
         {
             return false;
         }
@@ -329,6 +338,12 @@ internal static class AsyncImmInput
         {
             ImmReleaseContext(session.TargetWindow, context);
         }
+    }
+
+    private static bool HasForegroundFocus(nint window)
+    {
+        var foreground = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
+        return InputTargetMethods.GetGUIThreadInfo(0, ref foreground) && foreground.Focus == window;
     }
 
     private sealed class Session(HImc context, nint targetWindow, nint dispatchWindow, long circuitGeneration)

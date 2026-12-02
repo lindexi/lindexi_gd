@@ -603,14 +603,8 @@ public static unsafe class ImeExports
         var wasComposing = ImeModuleRuntime.IsComposing(himc);
         var result = ImeToAsciiResult.FromProcessResult(input);
         ImeModuleRuntime.RecordAsyncResult(sessionId, input);
-        if (result.Handled && !s_compositionContextWriter.TryWriteAndGenerate(himc, result, wasComposing,
-                sessionId, response.Generation, response.ProcessedThroughSequence))
+        if (result.Handled && !s_compositionContextWriter.TryWriteAndGenerate(himc, result, wasComposing))
         {
-            if (input.CommitText is { Length: > 0 })
-            {
-                ImeCommitDiagnostics.Record("apply-failed", sessionId, response.Generation,
-                    response.ProcessedThroughSequence, himc.Value);
-            }
             AsyncImmInput.Invalidate(sessionId);
             ImeLifecycleDiagnostics.RecordFailure("AsyncImmInput.Write");
         }

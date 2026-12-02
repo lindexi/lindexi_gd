@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using XiaoXiIme.Foundation;
 using XiaoXiIme.ImeIpc;
 using XiaoXiIme.ImeHost;
 
@@ -20,7 +21,7 @@ public sealed partial class App : Application
     /// <summary>Opens a product settings session without starting a Host; dispose it when the embedding UI exits.</summary>
     public IDisposable OpenProductSettings(XiaoXiImeIpcOptions? options = null)
     {
-        var product = new ProductUiController(options ?? XiaoXiImeIpcOptions.Default);
+        var product = new ProductUiController(options ?? XiaoXiImeIpcOptions.Default, controlsDemandStart: false);
         product.OpenSettings();
         return product;
     }
@@ -101,7 +102,7 @@ public sealed partial class App : Application
             var args = desktop.Args ?? [];
             var openSettings = args.Contains("--settings", StringComparer.Ordinal);
             var serve = args.Contains("--serve", StringComparer.Ordinal);
-            var positional = args.Where(arg => arg is not "--settings" and not "--exit" and not "--serve").ToArray();
+            var positional = args.Where(arg => arg is not "--settings" and not "--exit" and not "--serve" and not "--demand-start").ToArray();
             var options = positional.Length > 0 ? new XiaoXiImeIpcOptions(positional[0]) : XiaoXiImeIpcOptions.Default;
             var statusFilePath = positional.Length > 1 ? positional[1] : Environment.GetEnvironmentVariable("XIAOXIIME_UI_STATUS");
             var validationSettingsPath = Environment.GetEnvironmentVariable("XIAOXIIME_VALIDATION_PRODUCT_SETTINGS");
@@ -121,7 +122,14 @@ public sealed partial class App : Application
                 Program.TraceStartup("IPC listener started");
             }
             desktop.Exit += (_, _) => host?.Dispose();
-            var product = new ProductUiController(options);
+            var controlsDemandStart = serve && options.ServerName == XiaoXiImeIpcOptions.DefaultServerName;
+            if (OperatingSystem.IsWindows() && controlsDemandStart && !args.Contains("--demand-start") &&
+                ImeHostActivationSettings.IsSuppressed())
+            {
+                ImeHostActivationSettings.SetSuppressed(false);
+            }
+
+            var product = new ProductUiController(options, controlsDemandStart);
             desktop.Exit += (_, _) => product.Dispose();
             ProductEntry?.Attach
             (
@@ -135,7 +143,7 @@ public sealed partial class App : Application
                     {
                         await product.ChangeVisibilityAsync(true);
                     }
-                }, () => desktop.Shutdown()
+                }, product.Exit
             );
             if (openSettings)
             {

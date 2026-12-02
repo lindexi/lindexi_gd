@@ -1,4 +1,5 @@
 using Avalonia;
+using XiaoXiIme.Foundation;
 
 namespace XiaoXiIme.ImeUi.Avalonia;
 
@@ -11,6 +12,7 @@ internal static class Program
         try
         {
             var experience = args.Length == 0 || args[0] is "--dictionary-debug" or "--experience";
+            var demandStart = args.Contains("--demand-start");
             string? identity = null;
             if (experience)
             {
@@ -40,7 +42,8 @@ internal static class Program
                 App.StartupError = exception;
             }
 
-            if (entry is not null && (!entry.IsOwner || args.Contains("--exit")))
+            if ((entry is not null && !entry.IsOwner) || args.Contains("--exit") ||
+                (demandStart && (entry is null || (OperatingSystem.IsWindows() && ImeHostActivationSettings.IsSuppressed()))))
             {
                 return;
             }
