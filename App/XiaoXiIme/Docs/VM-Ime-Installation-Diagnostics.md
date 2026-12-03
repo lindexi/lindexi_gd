@@ -140,7 +140,7 @@ VM 返回的变体矩阵为：
 - 通过返回的布局 ID、`Layout Text` 和 `Ime File` 精确验证并删除探测布局；
 - `uninstall-old` 会识别并清理历史 `XiaoXi IME Probe [...]` 布局、preload 引用，以及不再被布局引用的 `XiaoXiIme.ime`/`XIAOXI.IME` 文件。
 
-下一版首次在同一 VM 运行时，`uninstall-old` 应先报告移除了第三轮残留的布局 ID，随后正式 `install-x64` 应从 `C:\Windows\System32\XiaoXiIme.ime` 注册成功。若 System32 文件因进程占用无法删除，日志会明确保留该残留，不应人工静默忽略。
+下一版首次在同一 VM 运行时，`uninstall-old` 应先报告移除了第三轮残留的布局 ID，随后正式 `install-x64` 应从 System32 注册 `XiaoXiIme.ime` 成功。若 System32 文件因进程占用无法删除，日志会明确保留该残留，不应人工静默忽略。
 
 ### 2026-07-26 第四轮正式安装验证结果
 
@@ -148,7 +148,7 @@ VM 返回结果确认根因修复有效：
 
 - `uninstall-old` 成功移除第三轮残留布局 `E0200804`、`E0210804`；
 - `diagnostics-pre-install` 和 `native-ime-load-probe` 均通过；
-- 正式 `install-x64` 从 `C:\Windows\System32\XiaoXiIme.ime` 注册成功，返回布局 `E0200804`；
+- 正式 `install-x64` 从 System32 注册 `XiaoXiIme.ime` 成功，返回布局 `E0200804`；
 - x86/x64 的 TSF ABI 和隔离 COM 激活均通过；
 - `cleanup` 成功移除正式布局和不再被引用的 System32 IME 文件。
 
@@ -162,7 +162,7 @@ VM 返回结果确认纯净最终用户环境中的完整流程已经通过：
 
 - `uninstall-old` 未发现上一轮残留；
 - 安装前诊断无 finding，原生加载与当时要求的 11 个传统 IME 导出验证全部通过；
-- `install-x64` 从 `C:\Windows\System32\XiaoXiIme.ime` 成功注册布局 `E0200804`；
+- `install-x64` 使用 System32 中的 `XiaoXiIme.ime` 成功注册布局 `E0200804`；
 - x86/x64 的 TSF ABI 和隔离 COM 激活全部通过；
 - 自包含 `XiaoXiIme.IntegrationTestHost.exe` 成功执行，输出 `PASS candidate-window-state` 和 `PASS ime-host-ipc`，不再依赖 VM 中的 `dotnet`；
 - `cleanup` 成功移除布局和不再被引用的 System32 IME 文件；
@@ -182,13 +182,13 @@ SendInput injected 0 of 4 keyboard events. Win32 error 87: 参数错误。
 
 后续版本已将自包含 `win-x64` 测试宿主的 `INPUT` 显式声明为 Windows x64 ABI：总大小 40 字节，输入联合体位于偏移 8；调用前还会验证实际大小和偏移。若 `SendInput` 仍失败，stderr 会额外记录进程架构、`INPUT` 大小、联合体偏移、前台窗口和焦点窗口句柄，以便区分 ABI、前台焦点和 UIPI 完整性级别限制。
 
-该轮 `cleanup` 已移除布局 `E0200804`，但删除 `C:\Windows\System32\XiaoXiIme.ime` 时收到拒绝访问。测试宿主在真实按键场景中已加载该 IME，文件可能在测试进程退出与系统卸载之间仍被映射；下一轮需同时观察 ABI 修复后真实按键提交是否通过，以及清理阶段能否删除 System32 文件。若按键场景通过但文件仍无法删除，应单独修复测试宿主退出、布局卸载与清理重试之间的生命周期，而不能静默忽略残留。
+该轮 `cleanup` 已移除布局 `E0200804`，但删除 System32 中的 `XiaoXiIme.ime` 时收到拒绝访问。测试宿主在真实按键场景中已加载该 IME，文件可能在测试进程退出与系统卸载之间仍被映射；下一轮需同时观察 ABI 修复后真实按键提交是否通过，以及清理阶段能否删除 System32 文件。若按键场景通过但文件仍无法删除，应单独修复测试宿主退出、布局卸载与清理重试之间的生命周期，而不能静默忽略残留。
 
 开发机验证结果：`XiaoXiIme.IntegrationTestHost` 和完整解决方案生成成功，`XiaoXiIme.ImeModule.Tests` 的 59 个测试全部通过。当前 Visual Studio Test Explorer 使用项目筛选时未发现 `XiaoXiIme.IntegrationTests`，这是开发机测试发现问题，不改变 VM 必须执行自包含宿主的验收要求。
 
 ### 2026-07-26 第七轮旧 System32 映像阻塞结果
 
-VM 在新 payload 启动时仍存在上一轮留下的 `C:\Windows\System32\XiaoXiIme.ime`。该文件没有布局引用，但无法立即删除；其长度与新源文件相同，SHA-256 不同，因此正式安装按安全约束拒绝覆盖。该轮没有进入 TSF 或集成测试，不能用于判断上一版 `SendInput` ABI 修复是否有效。
+VM 在新 payload 启动时System32 中仍有上一轮留下的 `XiaoXiIme.ime`。该文件没有布局引用，但无法立即删除；其长度与新源文件相同，SHA-256 不同，因此正式安装按安全约束拒绝覆盖。该轮没有进入 TSF 或集成测试，不能用于判断上一版 `SendInput` ABI 修复是否有效。
 
 本轮输出还确认旧清理逻辑存在两个控制流问题：
 
@@ -199,7 +199,7 @@ VM 在新 payload 启动时仍存在上一轮留下的 `C:\Windows\System32\Xiao
 
 下一轮需要分两次操作：
 
-1. 使用包含此修复的新 payload 运行一次 `integration-run`。预期 `uninstall-old` 报告已安排删除并要求重启，进程非零退出；确认 `PendingDeletePaths` 包含 `C:\Windows\System32\XiaoXiIme.ime`。
+1. 使用包含此修复的新 payload 运行一次 `integration-run`。预期 `uninstall-old` 报告已安排删除并要求重启，进程非零退出；确认 `PendingDeletePaths` 包含实际 System32 目录中的 `XiaoXiIme.ime`。
 2. 完整重启 Windows VM，不只是关闭 PowerShell或注销。重启后确认旧文件已消失，再使用同一 payload 重新运行 `integration-run`。第二次运行才用于验证 `PASS real-ime-keystroke-commit` 和最终清理。
 
 如果第一次运行连延迟删除也无法安排，必须回传其中的原始 Win32 错误码；不要手工取得文件所有权、修改 ACL 或强制覆盖。开发机验证为 `XiaoXiIme.Cli.Tests` 22 个测试全部通过，完整解决方案生成成功。
