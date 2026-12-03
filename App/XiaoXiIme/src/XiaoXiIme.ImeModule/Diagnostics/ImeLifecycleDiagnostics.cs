@@ -43,12 +43,17 @@ internal static unsafe class ImeLifecycleDiagnostics
         }
     }
 
+    internal static void RecordFocusEvent(string stage, string fields)
+    {
+        ImeFocusDiagnostics.Record(stage, $"{fields} focus=0x{GetFocus():X} foreground=0x{GetForegroundWindow():X}");
+    }
+
     internal static void Record(string source, nint himc, int parameter, string phase)
     {
         try
         {
             var path = Environment.GetEnvironmentVariable("XIAOXIIME_LIFECYCLE_LOG");
-            if (string.IsNullOrWhiteSpace(path) || !OperatingSystem.IsWindows())
+            if (string.IsNullOrWhiteSpace(path))
             {
                 return;
             }

@@ -188,7 +188,7 @@ public static class ImeModuleRuntime
 
     internal static void ActivateSelectedContext(HImc inputContext)
     {
-        if (!OperatingSystem.IsWindows() || inputContext.Value == 0 || !ImeInputIdentity.UsesNativeContext)
+        if (inputContext.Value == 0 || !ImeInputIdentity.UsesNativeContext)
         {
             return;
         }
@@ -211,8 +211,13 @@ public static class ImeModuleRuntime
 
     private static void UpdateActiveContext(HImc inputContext, bool active, bool refreshOnly)
     {
-        if (!OperatingSystem.IsWindows() || inputContext.Value == 0 || !ImeInputIdentity.UsesNativeContext)
+        if (!ImeInputIdentity.UsesNativeContext)
         {
+            return;
+        }
+        if (inputContext.Value == 0)
+        {
+            ImeFocusDiagnostics.Record("target-skipped", $"himc=0x0 active={active} refresh={refreshOnly} reason=no-context");
             return;
         }
 
@@ -220,6 +225,7 @@ public static class ImeModuleRuntime
         {
             if (refreshOnly && !s_activeContexts.Contains(inputContext))
             {
+                ImeFocusDiagnostics.Record("target-skipped", $"himc=0x{inputContext.Value:X} active={active} refresh=True reason=inactive-context");
                 return;
             }
             if (active)

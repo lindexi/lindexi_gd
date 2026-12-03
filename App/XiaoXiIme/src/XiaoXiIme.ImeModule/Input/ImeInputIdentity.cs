@@ -19,7 +19,7 @@ internal static class ImeInputIdentity
 
     internal static unsafe ImeSessionId Resolve(HImc himc)
     {
-        if (!OperatingSystem.IsWindows() || himc.Value == 0 || !UsesNativeContext)
+        if (himc.Value == 0 || !UsesNativeContext)
         {
             return ImeSessionId.FromHimc(himc.Value);
         }

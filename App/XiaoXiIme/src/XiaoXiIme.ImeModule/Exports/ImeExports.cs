@@ -382,6 +382,7 @@ public static unsafe class ImeExports
     {
         try
         {
+            ImeLifecycleDiagnostics.RecordFocusEvent("ime-set-active-context", $"himc=0x{inputContext:X} active={active != 0}");
             ImeKeystrokeDiagnostics.RecordImeSetActiveContext();
             ImeLifecycleDiagnostics.Record("ImeSetActiveContext", inputContext, active, "before");
             ImeModuleRuntime.SetActiveContext(new HImc(inputContext), active != 0);
@@ -466,7 +467,7 @@ public static unsafe class ImeExports
                 (normalizedVirtualKey, scanCode, keyState, GetModifiers(keyState));
             stage = 2;
             var context = new HImc(inputContext);
-            if (context.Value != 0 && OperatingSystem.IsWindows() && ImeInputIdentity.UsesNativeContext)
+            if (context.Value != 0 && ImeInputIdentity.UsesNativeContext)
             {
                 var queued = key.Kind != ImeKeyKind.Other && AsyncImmInput.Enqueue(context, key);
                 ImeKeystrokeDiagnostics.RecordImeToAsciiEx(normalizedVirtualKey, queued, false, 0, 0, stage: stage);
@@ -529,6 +530,10 @@ public static unsafe class ImeExports
     {
         try
         {
+            if (action is ImeConstants.NiCompositionStr or 0x0003)
+            {
+                ImeLifecycleDiagnostics.RecordFocusEvent("notify-ime", $"himc=0x{inputContext:X} action=0x{action:X} index=0x{index:X}");
+            }
             ImeKeystrokeDiagnostics.RecordNotifyIme();
             return action switch
             {
@@ -579,7 +584,9 @@ public static unsafe class ImeExports
             ImeConstants.CpsRevert => ImeConstants.VkReturn,
             _ => (ushort)0,
         };
-        return virtualKey == 0 ? 0 : ApplyControlKey(virtualKey, inputContext).Handled ? 1 : 0;
+        var handled = virtualKey != 0 && ApplyControlKey(virtualKey, inputContext).Handled;
+        ImeLifecycleDiagnostics.RecordFocusEvent("composition-notify-result", $"himc=0x{inputContext:X} index=0x{value:X} handled={handled}");
+        return handled ? 1 : 0;
     }
 
     private static ImeToAsciiResult ApplyControlKey
