@@ -14,7 +14,7 @@
 - `src/XiaoXiIme.ImeCore/ImeContext.cs` 的输入入口、xx、候选查询与 shape 分支；核心 README。
 - `tests/XiaoXiIme.ImeCore.Tests/ImeContextTests.cs` 的组合、前缀、选择、学习、xx、全拼/小鹤、整串替换用例；测试 README。
 - Dictionary 的 README、`PhoneticInputProjection.cs`、现有 Ranking、Contract、InMemory 和 ShapeSourceParser 测试；Dictionary 测试 README。
-- 当时明确的词库边界：使用自有词库、内存同步查询，不依赖 RIME；本轮保持既有产品边界（见下文）。
+- 当时明确的词库边界：使用自有词库、内存同步查询，不依赖外部输入法引擎；本轮保持既有产品边界（见下文）。
 - 项目 TFM 为 net10.0、Nullable enable；本项目 `Directory.Build.props` 不指定新语言版本。当时在本仓库未找到独立的 AGENTS/instructions 或 `global.json`；相邻仓库的局部规则不适用。
 
 本轮为已有无 UI 引擎扩展，优先 core/Dictionary 内存单位测试。不得切换活跃 UI 输入方案、改安装/原生 ABI、修改 Host 持久合同、替换正式词库或扩大 UI 功能。原词库规范将“完整整句、复杂模糊”排除：本轮只覆盖有限词段路径组合和显式声韵等价规则，不宣称完整整句/纠错系统；该范围增量以本轮授权为依据，不反向扩大旧规范。
