@@ -6,9 +6,12 @@
     <sys:String x:Key="CapturingWindowTitle">捕获 {0}</sys:String>
     <sys:String x:Key="MetricLabel">窗口捕获</sys:String>
     <sys:String x:Key="SubmitLabel">进程提交</sys:String>
-    <sys:String x:Key="IntervalLabel">提交间隔</sys:String>
+    <sys:String x:Key="FpsSuffix" xml:space="preserve"> FPS</sys:String>
+    <sys:String x:Key="P90Label">P90:</sys:String>
+    <sys:String x:Key="AverageLabel">均值:</sys:String>
+    <sys:String x:Key="PeakLabel">峰值:</sys:String>
+    <sys:String x:Key="ChartHint">最近 30 秒的 FPS：蓝色为进程提交，灰色为窗口捕获。</sys:String>
     <sys:String x:Key="SubmitHint">目标进程最近一秒内最活跃交换链的成功提交数。</sys:String>
-    <sys:String x:Key="IntervalHint">同一交换链相邻两次提交的平均间隔。</sys:String>
     <sys:String x:Key="CaptureHint">最近一秒内窗口捕获收到的帧数。</sys:String>
     <sys:String x:Key="ChooseTargetHint">选择要监测的应用窗口</sys:String>
     <sys:String x:Key="NoWindows">当前没有可选窗口</sys:String>
@@ -16,8 +19,6 @@
     <sys:String x:Key="Cancel">取消</sys:String>
     <sys:String x:Key="TargetClosed">目标窗口已关闭</sys:String>
     <sys:String x:Key="WindowListFailed">无法列出应用窗口</sys:String>
-    <sys:String x:Key="ProcessActive">正在读取进程帧率</sys:String>
-    <sys:String x:Key="NoPresents">暂无提交帧</sys:String>
     <sys:String x:Key="TraceFailed">进程跟踪失败</sys:String>
     <sys:String x:Key="TraceDenied">ETW 权限不足</sys:String>
     <sys:String x:Key="TraceDeniedHint">请以管理员身份运行，或使用有权启动 ETW 会话的账户。</sys:String>
@@ -27,8 +28,6 @@
     <sys:String x:Key="ChooseWindow">选择窗口</sys:String>
     <sys:String x:Key="KeepWindowOnTop">窗口置顶</sys:String>
     <sys:String x:Key="ChangeWindow">更换窗口</sys:String>
-    <sys:String x:Key="Capturing">正在捕获</sys:String>
-    <sys:String x:Key="NoFrames">暂无新帧</sys:String>
     <sys:String x:Key="CaptureStopped">捕获已停止</sys:String>
     <sys:String x:Key="CaptureUnavailable">当前设备不支持窗口捕获。</sys:String>
     <sys:String x:Key="CaptureFailed">无法捕获所选窗口，请重试或选择其他窗口。</sys:String>
