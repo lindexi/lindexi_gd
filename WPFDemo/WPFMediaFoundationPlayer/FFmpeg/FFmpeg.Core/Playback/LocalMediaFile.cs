@@ -25,6 +25,8 @@ internal static unsafe class LocalMediaFile
     private const uint FileOpenNoRecall = 0x00400000;
     private const uint ObjCaseInsensitive = 0x40;
     private const uint ObjDontReparse = 0x1000;
+    private const int StatusInvalidParameter = unchecked((int)0xC000000D);
+    private const int ErrorInvalidHandle = 6;
     private const uint VolumeNameGuid = 1;
     private const uint FsctlGetReparsePoint = 0x000900A8;
     private const uint MountPointTag = 0xA0000003;
@@ -56,7 +58,6 @@ internal static unsafe class LocalMediaFile
                     int separator = resolved.IndexOf('\\', start);
                     bool isLeaf = separator < 0;
                     string component = isLeaf ? resolved[start..] : resolved[start..separator];
-                    if (component is "" or "." or "..") throw Reject("component", "invalid-component");
                     SafeFileHandle? child = OpenChild(parent, component, isLeaf);
                     try
                     {
@@ -156,7 +157,16 @@ internal static unsafe class LocalMediaFile
 
     private static SafeFileHandle OpenChild(SafeFileHandle parent, string component, bool isLeaf)
     {
+        string stage = isLeaf ? "leaf" : "directory";
+        // FILE_OPEN_REPARSE_POINT only covers the final component. Do not accept a path here.
+        if (component is "" or "." or ".." || component.AsSpan().ContainsAny('\\', '/', ':') || component.Contains('\0'))
+            throw Reject(stage + ".open", "invalid-component");
+        if (parent.IsInvalid || parent.IsClosed) throw Reject(stage + ".open", "invalid-parent-handle");
+
         ushort length = checked((ushort)(component.Length * sizeof(char)));
+        const uint options = FileSynchronousIoNonalert | FileOpenReparsePoint | FileOpenNoRecall;
+        uint access = Synchronize | FileReadAttributes | (isLeaf ? FileReadData : 0);
+        FileShare share = isLeaf ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete;
         fixed (char* buffer = component)
         {
             var name = new UnicodeString { Length = length, MaximumLength = length, Buffer = buffer };
@@ -165,15 +175,32 @@ internal static unsafe class LocalMediaFile
                 Length = sizeof(ObjectAttributes), RootDirectory = parent.DangerousGetHandle(), ObjectName = &name,
                 Attributes = ObjCaseInsensitive | ObjDontReparse
             };
-            int status = NtCreateFile(out var child, Synchronize | FileReadAttributes | (isLeaf ? FileReadData : 0),
-                &attributes, out _, IntPtr.Zero, 0, isLeaf ? FileShare.Read : FileShare.ReadWrite | FileShare.Delete, FileOpen,
-                FileSynchronousIoNonalert | FileOpenReparsePoint | FileOpenNoRecall, IntPtr.Zero, 0);
-            GC.KeepAlive(parent);
-            if (status >= 0 && !child.IsInvalid) return child;
-            child.Dispose();
-            int error = (int)RtlNtStatusToDosError(status);
-            Trace.TraceWarning("FFmpeg input.{0}.open: ntstatus=0x{1:X8} win32={2}", isLeaf ? "leaf" : "directory", status, error);
-            throw new Win32Exception(error);
+            for (int attempt = 1; ; attempt++)
+            {
+                int status = NtCreateFile(out var child, access, &attributes, out _, IntPtr.Zero, 0, share, FileOpen,
+                    options, IntPtr.Zero, 0);
+                GC.KeepAlive(parent);
+                if (status >= 0 && !child.IsInvalid)
+                {
+                    if (attempt == 2)
+                        Trace.TraceInformation("FFmpeg input.{0}.open: api=NtCreateFile attempt={1} ntstatus=0x{2:X8} " +
+                            "objectAttributes=0x{3:X8} createOptions=0x{4:X8}", stage, attempt, status, attributes.Attributes, options);
+                    return child;
+                }
+
+                child.Dispose();
+                int error = status < 0 ? (int)RtlNtStatusToDosError(status) : ErrorInvalidHandle;
+                // Build 10240 rejects OBJ_DONT_REPARSE. Limit the retry to early Windows 10 builds.
+                bool retry = attempt == 1 && status == StatusInvalidParameter &&
+                    OperatingSystem.IsWindowsVersionAtLeast(10) && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 15063);
+                Trace.TraceWarning("FFmpeg input.{0}.open: api=NtCreateFile attempt={1} ntstatus=0x{2:X8} win32={3} " +
+                    "objectAttributes=0x{4:X8} createOptions=0x{5:X8} access=0x{6:X8} share=0x{7:X} legacyRetry={8}",
+                    stage, attempt, status, error, attributes.Attributes, options, access, (uint)share, retry);
+                if (!retry) throw new Win32Exception(error);
+
+                // Retry the same relative name with both create options intact; the caller still inspects the handle.
+                attributes.Attributes = ObjCaseInsensitive;
+            }
         }
     }
 
