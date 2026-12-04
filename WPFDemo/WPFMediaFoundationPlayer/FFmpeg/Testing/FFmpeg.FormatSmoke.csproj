@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+  <Import Project="../Native/FFmpeg.Native.targets" />
+  <Target Name="StageTestEncoder" BeforeTargets="CopyFilesToPublishDirectory" DependsOnTargets="IncludeFFmpegNative">
+    <Copy SourceFiles="$(FFmpegNativeDirectory)/ffmpeg.exe;@(_FFmpegNativeFile)" DestinationFolder="$(PublishDir)fixture-encoder" />
+  </Target>
+</Project>

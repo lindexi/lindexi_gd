@@ -16,7 +16,8 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" /><RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="EmptyHint" Text="{Binding PlayerEmptyText, Source={x:Static local:Text.Current}, Mode=OneWay}"
+                        <TextBlock x:Name="EmptyHint"
+                                   Text="{Binding PlayerEmptyText, Source={x:Static local:Text.Current}, Mode=OneWay}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Foreground="{DynamicResource PlayerForegroundBrush}" Opacity="0.6" FontSize="16"
                                    Visibility="Collapsed" />
@@ -156,7 +157,8 @@
                         <DataTrigger Binding="{Binding Player.CanPause, RelativeSource={RelativeSource Self}}"
                                      Value="True">
                             <Setter TargetName="PlayIcon" Property="Data" Value="M3,1 H9 V23 H3 Z M15,1 H21 V23 H15 Z" />
-                            <Setter TargetName="Play" Property="ToolTip" Value="{Binding PlayerPauseText, Source={x:Static local:Text.Current}, Mode=OneWay}" />
+                            <Setter TargetName="Play" Property="ToolTip"
+                                    Value="{Binding PlayerPauseText, Source={x:Static local:Text.Current}, Mode=OneWay}" />
                             <Setter TargetName="Play" Property="AutomationProperties.Name"
                                     Value="{Binding PlayerPauseText, Source={x:Static local:Text.Current}, Mode=OneWay}" />
                         </DataTrigger>
@@ -165,7 +167,8 @@
                             <Setter TargetName="MuteIcon" Property="Data"
                                     Value="M0,8 H5 L12,2 V22 L5,16 H0 Z M16,6 L20,10 24,6 26,8 22,12 26,16 24,18 20,14 16,18 14,16 18,12 14,8 Z" />
                             <Setter TargetName="Mute" Property="Foreground" Value="{DynamicResource PlayerAccentBrush}" />
-                            <Setter TargetName="Mute" Property="ToolTip" Value="{Binding PlayerUnmuteText, Source={x:Static local:Text.Current}, Mode=OneWay}" />
+                            <Setter TargetName="Mute" Property="ToolTip"
+                                    Value="{Binding PlayerUnmuteText, Source={x:Static local:Text.Current}, Mode=OneWay}" />
                             <Setter TargetName="Mute" Property="AutomationProperties.Name"
                                     Value="{Binding PlayerUnmuteText, Source={x:Static local:Text.Current}, Mode=OneWay}" />
                         </DataTrigger>

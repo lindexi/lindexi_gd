@@ -18,14 +18,21 @@ internal static class ScalingTest
             while (!condition())
             {
                 if (player.LastError != null)
+                {
                     throw new InvalidOperationException("Scaling test playback failed", player.LastError);
+                }
+
                 await Task.Delay(40, deadline.Token);
             }
         }
 
         void Check(bool condition, string message)
         {
-            if (!condition) throw new InvalidOperationException(message);
+            if (!condition)
+            {
+                throw new InvalidOperationException(message);
+            }
+
             log("PASS SCALING " + message);
         }
 
@@ -127,7 +134,10 @@ internal static class ScalingTest
         }
 
         if (failures.Count > 0)
+        {
             throw new AggregateException("Scaling cases failed; inspect per-case native and WPF stages", failures);
+        }
+
         player.Close();
         control.RenderingMode = VideoRenderingMode.Hwnd;
         player.Open(source);

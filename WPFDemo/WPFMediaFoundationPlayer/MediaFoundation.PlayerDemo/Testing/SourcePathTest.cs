@@ -40,16 +40,26 @@ internal static class SourcePathTest
                     Trace.WriteLine($"BEGIN source-path case={cases[i]} mode={mode}");
                     try
                     {
-                        if (source.LocalPath != target) throw new InvalidOperationException("URI round-trip mismatch");
+                        if (source.LocalPath != target)
+                        {
+                            throw new InvalidOperationException("URI round-trip mismatch");
+                        }
+
                         if (SourceDiagnostics.Describe(source).Split(' ')[0] != SourceDiagnostics.Describe
                                 (new Uri(source.AbsoluteUri)).Split(' ')[0])
+                        {
                             throw new InvalidOperationException("Source correlation mismatch");
+                        }
+
                         await OpenAsync(source);
                         player.Play();
                         await WaitAsync(() => player.Position > TimeSpan.FromMilliseconds(600));
                         await Task.Delay(1000, ct);
                         if (player.LastError != null)
+                        {
                             throw new InvalidOperationException("Playback failed", player.LastError);
+                        }
+
                         Trace.WriteLine
                         (
                             $"PASS source-path case={cases[i]} mode={mode} correlation=True {SourceDiagnostics.Describe(source)} position={player.Position}"
@@ -90,10 +100,16 @@ internal static class SourcePathTest
                     }
 
                     if (player.State != PlaybackState.Failed || error.HResult >= 0)
+                    {
                         throw new InvalidOperationException("Missing source did not fail");
+                    }
+
                     await Task.Delay(1000, ct);
                     if (player.State != PlaybackState.Failed)
+                    {
                         throw new InvalidOperationException("Failed state changed after frame pump shutdown");
+                    }
+
                     Trace.WriteLine
                         ($"PASS missing-source mode={mode} HRESULT=0x{error.HResult:X8} stableState={player.State}");
                 }
@@ -115,7 +131,10 @@ internal static class SourcePathTest
         }
 
         Trace.WriteLine($"SUMMARY source-path failures={failures}");
-        if (failures != 0) throw new InvalidOperationException($"Source path cases failed: {failures}");
+        if (failures != 0)
+        {
+            throw new InvalidOperationException($"Source path cases failed: {failures}");
+        }
 
         async Task OpenAsync(Uri source)
         {
@@ -142,7 +161,11 @@ internal static class SourcePathTest
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             while (!predicate())
             {
-                if (player.LastError != null) throw new InvalidOperationException("Playback failed", player.LastError);
+                if (player.LastError != null)
+                {
+                    throw new InvalidOperationException("Playback failed", player.LastError);
+                }
+
                 await Task.Delay(100, timeout.Token);
             }
         }

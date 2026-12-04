@@ -34,12 +34,15 @@ internal sealed unsafe class LoopbackProbe : IDisposable
             _client->GetMixFormat(&format);
             _channels = format->nChannels;
             _floating = format->wFormatTag == 3 || (format->wFormatTag == 0xFFFE &&
-                                                   *(Guid*)((byte*)format + 24) == new Guid
-                                                       ("00000003-0000-0010-8000-00aa00389b71"));
+                                                    *(Guid*)((byte*)format + 24) == new Guid
+                                                        ("00000003-0000-0010-8000-00aa00389b71"));
             if (!(_floating && format->wBitsPerSample == 32) &&
                 !(format->wFormatTag == 1 && format->wBitsPerSample == 16))
+            {
                 throw new NotSupportedException
                     ($"Loopback format tag={format->wFormatTag} bits={format->wBitsPerSample}");
+            }
+
             _client->Initialize(AUDCLNT_SHAREMODE.AUDCLNT_SHAREMODE_SHARED, 0x00020000, 10000000, 0, format, null);
             iid = IAudioCaptureClient.IID_Guid;
             IAudioCaptureClient* service = null;
@@ -54,9 +57,20 @@ internal sealed unsafe class LoopbackProbe : IDisposable
         }
         finally
         {
-            if (format != null) PInvoke.CoTaskMemFree(format);
-            if (device != null) device->Release();
-            if (enumerator != null) enumerator->Release();
+            if (format != null)
+            {
+                PInvoke.CoTaskMemFree(format);
+            }
+
+            if (device != null)
+            {
+                device->Release();
+            }
+
+            if (enumerator != null)
+            {
+                enumerator->Release();
+            }
         }
     }
 

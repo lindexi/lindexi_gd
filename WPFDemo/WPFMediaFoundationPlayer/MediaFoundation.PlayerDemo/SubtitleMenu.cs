@@ -65,7 +65,10 @@ internal sealed class SubtitleMenu : IDisposable
     {
         // Open, Close and backend replacement publish a cleared subtitle, including same-URI opens.
         if (e.PropertyName == nameof(MediaFoundation.Controls.MediaPlayer.Subtitle) && _control.Player.Subtitle == null)
+        {
             _mediaVersion++;
+        }
+
         if (_observedSource != _control.Player.Source)
         {
             _observedSource = _control.Player.Source;
@@ -79,63 +82,104 @@ internal sealed class SubtitleMenu : IDisposable
     {
         bool active = _control.Player.Subtitle != null;
         _readEmbedded.IsEnabled = !_readingEmbedded && _control.Player.Source is { IsFile: true };
-        _readEmbedded.Header = _readingEmbedded ? Lang.Current.SubtitleReadingEmbedded : Lang.Current.SubtitleReadEmbedded;
+        _readEmbedded.Header =
+            _readingEmbedded ? Lang.Current.SubtitleReadingEmbedded : Lang.Current.SubtitleReadEmbedded;
         _load.IsEnabled = !_loading && _control.Player.HasVideo && _control.Player.IsReady;
         _clear.IsEnabled = _earlier.IsEnabled = _later.IsEnabled = _reset.IsEnabled = active;
-        _reset.Header = Lang.Current.SubtitleDelay.ToString(_control.Player.SubtitleDelay.TotalSeconds.ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.CurrentCulture));
+        _reset.Header = Lang.Current.SubtitleDelay.ToString
+        (
+            _control.Player.SubtitleDelay.TotalSeconds.ToString
+                ("+0.0;-0.0;0.0", System.Globalization.CultureInfo.CurrentCulture)
+        );
     }
 
     private async void OnReadEmbeddedAsync(object sender, RoutedEventArgs e)
     {
-        if (_disposed || _readingEmbedded || _control.Player.Source is not { IsFile: true } source) return;
+        if (_disposed || _readingEmbedded || _control.Player.Source is not { IsFile: true } source)
+        {
+            return;
+        }
+
         _readingEmbedded = true;
         int version = _sourceVersion;
         Refresh();
         try
         {
             var tracks = await EmbeddedSubtitleReader.LoadAsync(source.LocalPath, _lifetime.Token);
-            if (_disposed || version != _sourceVersion) return;
+            if (_disposed || version != _sourceVersion)
+            {
+                return;
+            }
+
             _embedded.Items.Clear();
             _embedded.Items.Add(_readEmbedded);
             _embedded.Items.Add(new Separator());
             if (tracks.Count == 0)
+            {
                 _embedded.Items.Add(new MenuItem { Header = Lang.Current.SubtitleNoEmbedded, IsEnabled = false });
+            }
+
             foreach (var track in tracks)
             {
-                string label = Lang.Current.SubtitleTrack.ToString(track.Id, track.Name ?? track.Language ?? track.Codec);
+                string label = Lang.Current.SubtitleTrack.ToString
+                    (track.Id, track.Name ?? track.Language ?? track.Codec);
                 var item = new MenuItem
                 {
-                    Header = track.Document == null ? Lang.Current.SubtitleUnsupportedTrack.ToString(label, track.UnsupportedReason ?? string.Empty) : label,
+                    Header = track.Document == null
+                        ? Lang.Current.SubtitleUnsupportedTrack.ToString(label, track.UnsupportedReason ?? string.Empty)
+                        : label,
                     IsEnabled = track.Document != null,
                     ToolTip = track.Codec
                 };
                 item.Click += (_, _) =>
                 {
-                    if (version != _sourceVersion) return;
+                    if (version != _sourceVersion)
+                    {
+                        return;
+                    }
+
                     _control.Player.SubtitleDelay = TimeSpan.Zero;
                     _control.Player.Subtitle = track.Document;
                 };
                 _embedded.Items.Add(item);
             }
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or NotSupportedException or ArgumentException or System.Security.SecurityException)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
-            if (!_disposed && version == _sourceVersion) ShowError(error);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException
+                                          or NotSupportedException or ArgumentException
+                                          or System.Security.SecurityException)
+        {
+            if (!_disposed && version == _sourceVersion)
+            {
+                ShowError(error);
+            }
         }
         finally
         {
             _readingEmbedded = false;
-            if (!_disposed) Refresh();
+            if (!_disposed)
+            {
+                Refresh();
+            }
         }
     }
 
     private async void OnLoadAsync(object sender, RoutedEventArgs e)
     {
-        if (_loading || _disposed) return;
+        if (_loading || _disposed)
+        {
+            return;
+        }
+
         var dialog = new OpenFileDialog { Filter = Lang.Current.SubtitleFilter, Title = Lang.Current.SubtitleLoad };
         var owner = Window.GetWindow(_control);
-        if (dialog.ShowDialog(owner) != true) return;
+        if (dialog.ShowDialog(owner) != true)
+        {
+            return;
+        }
+
         _loading = true;
         int version = _mediaVersion;
         try
@@ -147,12 +191,22 @@ internal sealed class SubtitleMenu : IDisposable
                 _control.Player.Subtitle = document;
             }
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or NotSupportedException or DecoderFallbackException or ArgumentException or System.Security.SecurityException)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
-            if (!_disposed && version == _mediaVersion) ShowError(error);
         }
-        finally { _loading = false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException
+                                          or NotSupportedException or DecoderFallbackException or ArgumentException
+                                          or System.Security.SecurityException)
+        {
+            if (!_disposed && version == _mediaVersion)
+            {
+                ShowError(error);
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 
     private void OnSubtitleFailed(object? sender, PlaybackFailedEventArgs e) => ShowError(e.Error);
@@ -162,17 +216,31 @@ internal sealed class SubtitleMenu : IDisposable
         PlaybackDiagnostics.Write(error, _control.Player.Source);
         var owner = Window.GetWindow(_control);
         if (owner != null)
-            MessageBox.Show(owner, Lang.Current.SubtitleFailure.ToString(error.Message), Lang.Current.SubtitleMenu, MessageBoxButton.OK, MessageBoxImage.Warning);
+        {
+            MessageBox.Show
+            (
+                owner, Lang.Current.SubtitleFailure.ToString(error.Message), Lang.Current.SubtitleMenu,
+                MessageBoxButton.OK, MessageBoxImage.Warning
+            );
+        }
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
         _menu.IsOpen = false;
-        if (ReferenceEquals(_control.ContextMenu, _menu)) _control.ContextMenu = null;
+        if (ReferenceEquals(_control.ContextMenu, _menu))
+        {
+            _control.ContextMenu = null;
+        }
+
         _control.Player.PropertyChanged -= OnChanged;
         _control.Player.SubtitleFailed -= OnSubtitleFailed;
     }

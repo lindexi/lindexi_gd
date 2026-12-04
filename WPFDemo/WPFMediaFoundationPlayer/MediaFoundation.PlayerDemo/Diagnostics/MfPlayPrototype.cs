@@ -18,13 +18,21 @@ internal static class MFPlayPrototype
         using var log = testing
             ? new TextWriterTraceListener(Path.Combine(AppContext.BaseDirectory, "mfplay-d3dimage.log"))
             : null;
-        if (log != null) Trace.Listeners.Add(log);
+        if (log != null)
+        {
+            Trace.Listeners.Add(log);
+        }
+
         Trace.AutoFlush = true;
         var source = Uri.TryCreate(path, UriKind.Absolute, out var uri) ? uri : new Uri(Path.GetFullPath(path));
         PlaybackDiagnostics.RegisterSource(source);
         var window = new Window
             { Title = Lang.Current.PrototypeTitle, Width = 960, Height = 640, Background = Brushes.Black };
-        if (owner != null) window.Owner = owner;
+        if (owner != null)
+        {
+            window.Owner = owner;
+        }
+
         Trace.WriteLine
             ($"PROTOTYPE stage=window-created testing={testing} log={PlaybackDiagnostics.LogPath}", "MFPlay.Prototype");
         var image = new D3DImage();
@@ -145,11 +153,19 @@ internal static class MFPlayPrototype
             window.Show();
             timer.Tick += (_, _) =>
             {
-                if (failure != null || closed || session == null) return;
+                if (failure != null || closed || session == null)
+                {
+                    return;
+                }
+
                 try
                 {
                     session.Refresh();
-                    if (suppressDrawing) return;
+                    if (suppressDrawing)
+                    {
+                        return;
+                    }
+
                     bool writable = image.TryLock(new Duration(TimeSpan.FromMilliseconds(2)));
                     try
                     {
@@ -177,7 +193,10 @@ internal static class MFPlayPrototype
                                     attached = surface;
                                 }
 
-                                if (!before) image.AddDirtyRect(new Int32Rect(0, 0, width, height));
+                                if (!before)
+                                {
+                                    image.AddDirtyRect(new Int32Rect(0, 0, width, height));
+                                }
                             }
                         );
                     }
@@ -213,7 +232,10 @@ internal static class MFPlayPrototype
                 while (!condition())
                 {
                     if (failure != null)
+                    {
                         System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    }
+
                     try
                     {
                         await Task.Delay(20, timeout.Token);
@@ -248,7 +270,11 @@ internal static class MFPlayPrototype
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bitmap));
             using (var file = File.Create
-                       (Path.Combine(AppContext.BaseDirectory, "mfplay-d3dimage-wpf.png"))) png.Save(file);
+                       (Path.Combine(AppContext.BaseDirectory, "mfplay-d3dimage-wpf.png")))
+            {
+                png.Save(file);
+            }
+
             playbackSession.Pause();
             await WaitAsync(() => playbackSession.State == PlaybackState.Paused, "pause");
             playbackSession.Refresh();
@@ -256,13 +282,19 @@ internal static class MFPlayPrototype
             await Task.Delay(500);
             playbackSession.Refresh();
             if ((playbackSession.Position - paused).Duration() > TimeSpan.FromMilliseconds(100))
+            {
                 throw new InvalidOperationException("pause clock drift");
+            }
+
             playbackSession.Seek(TimeSpan.FromSeconds(6));
             playbackSession.Seek(TimeSpan.FromSeconds(1));
             playbackSession.Seek(TimeSpan.FromSeconds(2));
             await Task.Delay(700);
             if (playbackSession.State != PlaybackState.Paused)
+            {
                 throw new InvalidOperationException("seek changed paused intent");
+            }
+
             long frames = playbackSession.PrototypeFrames;
             playbackSession.Play();
             await WaitAsync
@@ -293,10 +325,17 @@ internal static class MFPlayPrototype
         finally
         {
             timer.Stop();
-            if (!closed) window.Close();
-            if (log != null) Trace.Listeners.Remove(log);
+            if (!closed)
+            {
+                window.Close();
+            }
+
+            if (log != null)
+            {
+                Trace.Listeners.Remove(log);
+            }
+
             Trace.WriteLine("PROTOTYPE stage=window-closed session-disposed", "MFPlay.Prototype");
         }
     }
-
 }

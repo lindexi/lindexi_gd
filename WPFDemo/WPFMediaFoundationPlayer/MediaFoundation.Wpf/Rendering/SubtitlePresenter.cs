@@ -52,7 +52,11 @@ internal sealed class SubtitlePresenter : IDisposable
 
     internal void Update()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         if (_player.Subtitle == null || !_view.IsLoaded)
         {
             _timer.Stop();
@@ -64,11 +68,13 @@ internal sealed class SubtitlePresenter : IDisposable
             _view.Children.Remove(_caption);
             return;
         }
+
         _timer.Start();
         OnTick(null, EventArgs.Empty);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e) => Update();
+
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _timer.Stop();
@@ -77,11 +83,16 @@ internal sealed class SubtitlePresenter : IDisposable
 
     private void OnTick(object? sender, EventArgs e)
     {
-        if (_player.Subtitle is not { } document) return;
+        if (_player.Subtitle is not { } document)
+        {
+            return;
+        }
+
         try
         {
             TimeSpan position = _player.RefreshSubtitlePosition();
-            if (_lastPosition != position || !ReferenceEquals(_lastDocument, document) || _lastDelay != _player.SubtitleDelay || _lastReady != (_player.HasVideo && _player.IsReady))
+            if (_lastPosition != position || !ReferenceEquals(_lastDocument, document) ||
+                _lastDelay != _player.SubtitleDelay || _lastReady != (_player.HasVideo && _player.IsReady))
             {
                 _lastPosition = position;
                 _lastDocument = document;
@@ -99,6 +110,7 @@ internal sealed class SubtitlePresenter : IDisposable
                     _text.Text = text;
                 }
             }
+
             Present();
         }
         catch (ExternalException error)
@@ -127,6 +139,7 @@ internal sealed class SubtitlePresenter : IDisposable
             _overlay?.Hide();
             return;
         }
+
         double width = _view.ActualWidth, height = _view.ActualHeight;
         double videoWidth = width, videoHeight = height;
         if (_player.VideoWidth > 0 && _player.VideoHeight > 0)
@@ -135,6 +148,7 @@ internal sealed class SubtitlePresenter : IDisposable
             videoWidth = _player.VideoWidth * scale;
             videoHeight = _player.VideoHeight * scale;
         }
+
         _caption.MaxWidth = videoWidth * .94;
         _caption.Margin = new Thickness(0, 0, 0, (height - videoHeight) / 2 + Math.Max(12, videoHeight * .04));
         _text.FontSize = Math.Clamp(videoHeight / 22, 16, 40);
@@ -142,7 +156,11 @@ internal sealed class SubtitlePresenter : IDisposable
         if (_player.RenderingMode == VideoRenderingMode.D3DImage)
         {
             CloseOverlay();
-            if (!_view.Children.Contains(_caption)) _view.Children.Add(_caption);
+            if (!_view.Children.Contains(_caption))
+            {
+                _view.Children.Add(_caption);
+            }
+
             return;
         }
 
@@ -152,7 +170,12 @@ internal sealed class SubtitlePresenter : IDisposable
             _overlay?.Hide();
             return;
         }
-        if (_owner != owner) CloseOverlay();
+
+        if (_owner != owner)
+        {
+            CloseOverlay();
+        }
+
         if (_overlay == null)
         {
             _view.Children.Remove(_caption);
@@ -170,6 +193,7 @@ internal sealed class SubtitlePresenter : IDisposable
             _overlay.SourceInitialized += OnOverlayInitialized;
             owner.Closed += OnOwnerClosed;
         }
+
         var visible = new Rect(0, 0, width, height);
         DependencyObject? ancestor = _view;
         while ((ancestor = VisualTreeHelper.GetParent(ancestor)) != null)
@@ -180,20 +204,31 @@ internal sealed class SubtitlePresenter : IDisposable
                 visible.Intersect(bounds);
             }
         }
+
         if (visible.IsEmpty)
         {
             _overlay.Hide();
             return;
         }
+
         _overlayContent.Clip = new RectangleGeometry(visible);
         Point origin = _view.PointToScreen(new Point());
         Point end = _view.PointToScreen(new Point(width, height));
         // WPF bounds use DIPs; native positioning keeps mixed-DPI screen coordinates unambiguous.
-        if (!_overlay.IsVisible) _overlay.Show();
+        if (!_overlay.IsVisible)
+        {
+            _overlay.Show();
+        }
+
         nint handle = new WindowInteropHelper(_overlay).Handle;
-        if (!SetWindowPos(handle, 0, (int)Math.Round(origin.X), (int)Math.Round(origin.Y),
-            Math.Max(1, (int)Math.Round(end.X - origin.X)), Math.Max(1, (int)Math.Round(end.Y - origin.Y)), 0x0014))
+        if (!SetWindowPos
+            (
+                handle, 0, (int)Math.Round(origin.X), (int)Math.Round(origin.Y),
+                Math.Max(1, (int)Math.Round(end.X - origin.X)), Math.Max(1, (int)Math.Round(end.Y - origin.Y)), 0x0014
+            ))
+        {
             throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
     }
 
     private void OnOverlayInitialized(object? sender, EventArgs e)
@@ -202,14 +237,28 @@ internal sealed class SubtitlePresenter : IDisposable
         int style = GetWindowLong(hwnd, -20);
         Marshal.SetLastPInvokeError(0);
         int previous = SetWindowLong(hwnd, -20, style | 0x08000000 | 0x00000020 | 0x00000080);
-        if (previous == 0 && Marshal.GetLastWin32Error() != 0) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (previous == 0 && Marshal.GetLastWin32Error() != 0)
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+
         HwndSource.FromHwnd(hwnd)?.AddHook(WindowHook);
     }
 
     private static nint WindowHook(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
-        if (message == 0x0084) { handled = true; return -1; }
-        if (message == 0x0021) { handled = true; return 3; }
+        if (message == 0x0084)
+        {
+            handled = true;
+            return -1;
+        }
+
+        if (message == 0x0021)
+        {
+            handled = true;
+            return 3;
+        }
+
         return 0;
     }
 
@@ -217,9 +266,17 @@ internal sealed class SubtitlePresenter : IDisposable
 
     private void CloseOverlay()
     {
-        if (_owner != null) _owner.Closed -= OnOwnerClosed;
+        if (_owner != null)
+        {
+            _owner.Closed -= OnOwnerClosed;
+        }
+
         _owner = null;
-        if (_overlay == null) return;
+        if (_overlay == null)
+        {
+            return;
+        }
+
         var window = _overlay;
         _overlay = null;
         window.Content = null;
@@ -229,7 +286,11 @@ internal sealed class SubtitlePresenter : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _timer.Stop();
         _timer.Tick -= OnTick;
@@ -241,8 +302,10 @@ internal sealed class SubtitlePresenter : IDisposable
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
     private static extern int GetWindowLong(nint hwnd, int index);
+
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
     private static extern int SetWindowLong(nint hwnd, int index, int value);
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);

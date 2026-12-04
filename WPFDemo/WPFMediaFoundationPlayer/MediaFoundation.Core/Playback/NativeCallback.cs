@@ -1,9 +1,13 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Media.MediaFoundation;
 using Windows.Win32.System.Com;
+using Windows.Win32.System.Com.StructuredStorage;
+using Windows.Win32.System.Variant;
+using Windows.Win32.UI.Shell.PropertiesSystem;
 
 namespace MediaFoundation.Core;
 
@@ -23,7 +27,14 @@ internal sealed unsafe class NativeCallback
     }
 
     internal readonly record struct Notification
-        (MFP_EVENT_TYPE Type, HRESULT Result, nint Item, MFP_MEDIAPLAYER_STATE NativeState, int CallbackThreadId);
+    (
+        MFP_EVENT_TYPE Type,
+        HRESULT Result,
+        nint Item,
+        MFP_MEDIAPLAYER_STATE NativeState,
+        int CallbackThreadId,
+        uint[]? StreamRenderingResults
+    );
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Instance
@@ -61,11 +72,22 @@ internal sealed unsafe class NativeCallback
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static HRESULT QueryInterface(IMFPMediaPlayerCallback* self, Guid* iid, void** result)
     {
-        if (result == null) return new(unchecked((int)0x80004003));
+        if (result == null)
+        {
+            return new(unchecked((int)0x80004003));
+        }
+
         *result = null;
-        if (iid == null) return new(unchecked((int)0x80004003));
+        if (iid == null)
+        {
+            return new(unchecked((int)0x80004003));
+        }
+
         if (*iid != IMFPMediaPlayerCallback.IID_Guid && *iid != IUnknown.IID_Guid)
+        {
             return new(unchecked((int)0x80004002));
+        }
+
         Interlocked.Increment(ref ((Instance*)self)->References);
         *result = self;
         return new(0);
@@ -110,13 +132,33 @@ internal sealed unsafe class NativeCallback
     {
         lock (_gate)
         {
-            if (_closed) return;
+            if (_closed)
+            {
+                return;
+            }
+
             IMFPMediaItem* item = header->eEventType == MFP_EVENT_TYPE.MFP_EVENT_TYPE_MEDIAITEM_CREATED
                 ? ((MFP_MEDIAITEM_CREATED_EVENT*)header)->pMediaItem
                 : null;
-            if (item != null) item->AddRef();
-            _pending.Enqueue(new(header->eEventType, header->hrEvent, (nint)item, header->eState, Environment.CurrentManagedThreadId));
-            if (_scheduled) return;
+            var renderingResults = ReadStreamRenderingResults(header);
+            if (item != null)
+            {
+                item->AddRef();
+            }
+
+            _pending.Enqueue
+            (
+                new
+                (
+                    header->eEventType, header->hrEvent, (nint)item, header->eState,
+                    Environment.CurrentManagedThreadId, renderingResults
+                )
+            );
+            if (_scheduled)
+            {
+                return;
+            }
+
             _scheduled = true;
             try
             {
@@ -126,6 +168,38 @@ internal sealed unsafe class NativeCallback
             {
                 Close();
                 throw;
+            }
+        }
+    }
+
+    private static uint[]? ReadStreamRenderingResults(MFP_EVENT_HEADER* header)
+    {
+        if (header->eEventType != MFP_EVENT_TYPE.MFP_EVENT_TYPE_MEDIAITEM_SET || header->pPropertyStore == null)
+        {
+            return null;
+        }
+
+        var key = new PROPERTYKEY { fmtid = new Guid("A7CF9740-E8D9-4A87-BD8E-2967001FD3AD"), pid = 1 };
+        PROPVARIANT value = default;
+        try
+        {
+            var result = header->pPropertyStore->GetValue(&key, &value);
+            if (result.Failed || value.Anonymous.Anonymous.vt != (VARENUM.VT_VECTOR | VARENUM.VT_UI4))
+            {
+                return null;
+            }
+
+            var entries = value.Anonymous.Anonymous.Anonymous.caul;
+            return entries.cElems is > 0 and <= 4096 && entries.pElems != null
+                ? new ReadOnlySpan<uint>(entries.pElems, (int)entries.cElems).ToArray()
+                : null;
+        }
+        finally
+        {
+            var result = PInvoke.PropVariantClear(&value);
+            if (result.Failed)
+            {
+                Trace.TraceWarning("MFPlay stream rendering results cleanup HRESULT={0}", result);
             }
         }
     }
@@ -148,8 +222,14 @@ internal sealed unsafe class NativeCallback
 
             try
             {
-                if (_owner.TryGetTarget(out var session)) session.HandleNotification(this, notification);
-                else Close();
+                if (_owner.TryGetTarget(out var session))
+                {
+                    session.HandleNotification(this, notification);
+                }
+                else
+                {
+                    Close();
+                }
             }
             catch
             {
@@ -159,7 +239,10 @@ internal sealed unsafe class NativeCallback
             }
             finally
             {
-                if (notification.Item != 0) ((IMFPMediaItem*)notification.Item)->Release();
+                if (notification.Item != 0)
+                {
+                    ((IMFPMediaItem*)notification.Item)->Release();
+                }
             }
         }
     }
@@ -170,8 +253,12 @@ internal sealed unsafe class NativeCallback
         {
             _closed = true;
             while (_pending.TryDequeue(out var notification))
+            {
                 if (notification.Item != 0)
+                {
                     ((IMFPMediaItem*)notification.Item)->Release();
+                }
+            }
         }
     }
 }

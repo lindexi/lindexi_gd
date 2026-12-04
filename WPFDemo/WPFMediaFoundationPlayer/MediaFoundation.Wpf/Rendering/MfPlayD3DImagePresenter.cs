@@ -95,7 +95,11 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
 
     internal string? CheckFirstFrame(PlaybackState state, bool hasVideo, TimeSpan position)
     {
-        if (_firstFrame || _firstFrameTimeoutReported) return null;
+        if (_firstFrame || _firstFrameTimeoutReported)
+        {
+            return null;
+        }
+
         if (state != PlaybackState.Playing || !hasVideo || !View.IsVisible ||
             Window.GetWindow(View)?.WindowState == WindowState.Minimized || position < _firstFrameWatchPosition)
         {
@@ -113,10 +117,13 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
         }
 
         if (now - _firstFrameWatchStart.Value < 5000 || position - _firstFrameWatchPosition < TimeSpan.FromSeconds(2))
+        {
             return null;
+        }
 
         _firstFrameTimeoutReported = true;
-        return $"position={position} waitedMs={now - _firstFrameWatchStart.Value} frontBufferAvailable={_image.IsFrontBufferAvailable} lockAttempts={_lockAttempts} lockFailures={_lockFailures} backBufferBinds={_backBufferBinds} dirtyRects={_dirtyRects} imagePixels={_image.PixelWidth}x{_image.PixelHeight} view={View.ActualWidth:F0}x{View.ActualHeight:F0} {_session.DescribeVideoPipeline()}";
+        return
+            $"position={position} waitedMs={now - _firstFrameWatchStart.Value} frontBufferAvailable={_image.IsFrontBufferAvailable} lockAttempts={_lockAttempts} lockFailures={_lockFailures} backBufferBinds={_backBufferBinds} dirtyRects={_dirtyRects} imagePixels={_image.PixelWidth}x{_image.PixelHeight} view={View.ActualWidth:F0}x{View.ActualHeight:F0} {_session.DescribeVideoPipeline()}";
     }
 
     private void UpdateViewport()
@@ -124,10 +131,18 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
         var info = _session.VideoSurfaceInfo;
         var source = PresentationSource.FromVisual(View);
         if (info == null || source?.CompositionTarget == null || !View.IsVisible ||
-            Window.GetWindow(View)?.WindowState == WindowState.Minimized) return;
+            Window.GetWindow(View)?.WindowState == WindowState.Minimized)
+        {
+            return;
+        }
+
         var dpi = VisualTreeHelper.GetDpi(View);
         double width = View.ActualWidth * dpi.DpiScaleX, height = View.ActualHeight * dpi.DpiScaleY;
-        if (width < 1 || height < 1 || info.DisplayAspectRatio <= 0) return;
+        if (width < 1 || height < 1 || info.DisplayAspectRatio <= 0)
+        {
+            return;
+        }
+
         double scale = Math.Min(width / info.DisplayAspectRatio, height);
         int pixelsWide = Math.Max(1, (int)Math.Floor(scale * info.DisplayAspectRatio));
         int pixelsHigh = Math.Max(1, (int)Math.Floor(scale));
@@ -148,7 +163,11 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
         }
 
         // Debounce interactive layout/DPI bursts without allocating intermediate surfaces.
-        if ((_targetWidth, _targetHeight) == _pendingTarget || Environment.TickCount64 - _lastResize < 80) return;
+        if ((_targetWidth, _targetHeight) == _pendingTarget || Environment.TickCount64 - _lastResize < 80)
+        {
+            return;
+        }
+
         _session.RequestVideoTarget(pixelsWide, pixelsHigh);
         _targetWidth = pixelsWide;
         _targetHeight = pixelsHigh;
@@ -162,15 +181,27 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
 
     private void OnTick(object? sender, EventArgs e)
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         try
         {
             // Check scheduler failures even when WPF cannot acquire its display surface.
             _session.Refresh();
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             UpdateViewport();
             if (View.ActualWidth < 1 || View.ActualHeight < 1 ||
-                Window.GetWindow(View)?.WindowState == WindowState.Minimized) return;
+                Window.GetWindow(View)?.WindowState == WindowState.Minimized)
+            {
+                return;
+            }
+
             if (!_diagnosed && _session.State == PlaybackState.Playing && _session.Position > TimeSpan.FromSeconds(4) &&
                 Environment.GetEnvironmentVariable("MF_DIAGNOSE_FRAME") == "1")
             {
@@ -210,7 +241,11 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
                         {
                             if (before && (_attached != surface || _force))
                             {
-                                if (surface != _attached) Marshal.AddRef(surface);
+                                if (surface != _attached)
+                                {
+                                    Marshal.AddRef(surface);
+                                }
+
                                 try
                                 {
                                     _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, surface, true);
@@ -218,11 +253,19 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
                                 }
                                 catch
                                 {
-                                    if (surface != _attached) Marshal.Release(surface);
+                                    if (surface != _attached)
+                                    {
+                                        Marshal.Release(surface);
+                                    }
+
                                     throw;
                                 }
 
-                                if (_attached != 0 && _attached != surface) Marshal.Release(_attached);
+                                if (_attached != 0 && _attached != surface)
+                                {
+                                    Marshal.Release(_attached);
+                                }
+
                                 _attached = surface;
                             }
 
@@ -287,7 +330,11 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
         try
         {
             _image.SetBackBuffer(D3DResourceType.IDirect3DSurface9, 0);
-            if (_attached != 0) Marshal.Release(_attached);
+            if (_attached != 0)
+            {
+                Marshal.Release(_attached);
+            }
+
             _attached = 0;
             _force = true;
         }
@@ -302,7 +349,11 @@ internal sealed class MFPlayD3DImagePresenter : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _timer.Stop();
         _timer.Tick -= OnTick;
