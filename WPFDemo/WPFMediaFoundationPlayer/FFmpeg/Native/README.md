@@ -20,7 +20,7 @@ FFmpeg 播放器运行于 64 位 Windows 上的 x86 进程，使用 FFmpeg.AutoG
   --disable-doc --disable-debug --disable-network --disable-autodetect \
   --pkg-config=pkg-config --fatal-warnings \
   --disable-pthreads --enable-w32threads \
-  --disable-avdevice --disable-avfilter --disable-swscale --disable-postproc \
+  --disable-avdevice --disable-avfilter --enable-swscale --disable-postproc \
   --disable-everything --enable-protocol=file --enable-demuxer=mov \
   --enable-decoder=h264,aac --enable-parser=h264 --enable-swresample \
   --enable-d3d11va --enable-hwaccel=h264_d3d11va2 \
@@ -35,10 +35,10 @@ FFmpeg 播放器运行于 64 位 Windows 上的 x86 进程，使用 FFmpeg.AutoG
 
 ## 部署与验收
 
-1. 将同一套 `avcodec-61.dll`、`avformat-61.dll`、`avutil-59.dll`、`swresample-5.dll` 放入 `Native/win-x86/`。用 `i686-w64-mingw32-objdump -f -p install-win-x86/bin/*.dll`（第三方包改为其 `bin/`）检查每个 DLL 为 PE32 / i386（机器类型 `0x014c`），并递归检查 `DLL Name` 导入项。若需要额外非系统 DLL，使用同一构建或同一工具链提供的 x86 版本；不要混用 FFmpeg 构建，也不要复制 Windows 系统 DLL。
+1. 将同一套 `avcodec-61.dll`、`avformat-61.dll`、`avutil-59.dll`、`swresample-5.dll`、`swscale-8.dll` 放入 `Native/win-x86/`。用 `i686-w64-mingw32-objdump -f -p install-win-x86/bin/*.dll`（第三方包改为其 `bin/`）检查每个 DLL 为 PE32 / i386（机器类型 `0x014c`），并递归检查 `DLL Name` 导入项。若需要额外非系统 DLL，使用同一构建或同一工具链提供的 x86 版本；不要混用 FFmpeg 构建，也不要复制 Windows 系统 DLL。
 2. 若第三方包带有 `ffmpeg.exe`，可从同一 `bin/` 用 `-version`、`-decoders`、`-demuxers`、`-protocols` 和 `-h decoder=h264` 初步检查版本、`h264`、`aac`、`mov`、`file` 和 `d3d11va`。仅有 `-hwaccels` 的 `d3d11va` 列表不足以确认 H.264 路径。DLL 级检查应通过 `avcodec_get_hw_config` 确认 H.264 解码器含 `AV_PIX_FMT_D3D11`、`AV_HWDEVICE_TYPE_D3D11VA` 和 `AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX`，并确认 `swr_alloc_set_opts2` 与 `swr_convert` 可解析。
 3. 在有 H.264 硬件解码支持的 Windows x64 机器上重新构建 x86 `FFmpeg.PlayerDemo`。项目会把 `win-x86/*.dll` 复制到应用的 `ffmpeg/` 子目录。在没有其他 FFmpeg 安装干扰的环境下播放已知可用的本地 H.264 8-bit 4:2:0 + AAC-LC MP4，确认解码返回 `AV_PIX_FMT_D3D11` 纹理且有正常音频；可再验证 seek 后画面和音频都恢复。能加载 DLL 不等于 GPU 解码已通过。
 
 原生 DLL 不提交到仓库。对外分发时保留对应源码版本、构建参数和许可证，并按 [FFmpeg LGPL 合规说明](https://ffmpeg.org/legal.html)提供相应材料；第三方包还要检查额外依赖的许可。
 
-本次仅核对了发布元数据和上游源码。当前环境不能保存并解压二进制 ZIP，直接读取 ZIP 也未返回文件；未执行 `configure`、编译或 Windows 播放测试，未向 `win-x86/` 写入 DLL。
+默认第三方包已用于 Windows 实机的软件回退验证；硬解成功路径和本文的最小自编译产物尚未验收。

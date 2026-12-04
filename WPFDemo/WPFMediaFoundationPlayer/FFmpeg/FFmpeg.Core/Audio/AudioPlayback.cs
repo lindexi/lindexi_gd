@@ -1,9 +1,10 @@
+using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace FFmpeg.Core;
 
-/// <summary>在默认 WASAPI 共享端点播放本地 MP4 的 AAC 音频。所有成员须在同一调度线程调用。</summary>
+/// <summary>在默认 WASAPI 共享端点播放本地文件的音频。所有成员须在同一调度线程调用。</summary>
 public sealed class AudioPlayback : IDisposable
 {
     private const int PumpWorkLimit = 128;
@@ -22,38 +23,105 @@ public sealed class AudioPlayback : IDisposable
     private bool _running;
     private bool _disposed;
 
-    /// <summary>打开本地 MP4，从相对于文件起点的指定位置开始。初始状态为暂停。</summary>
+    /// <summary>打开本地媒体文件，从相对于文件起点的指定位置开始。初始状态为暂停。</summary>
     public AudioPlayback(string localMp4Path, TimeSpan startPosition)
+        : this(localMp4Path, startPosition, 1)
     {
+    }
+
+    internal AudioPlayback(string localMp4Path, TimeSpan startPosition, double playbackRate)
+    {
+        int outputRate = GetOutputRate(playbackRate);
         _decoder = new AacPcmDecoder(localMp4Path, startPosition);
         if (!_decoder.HasAudio) return;
 
+        string stage = "create-enumerator";
         try
         {
             using var enumerator = new MMDeviceEnumerator();
+            stage = "get-default-endpoint";
             using var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            stage = "activate-audio-client";
             _client = endpoint.AudioClient;
-            var format = new WaveFormat(AacPcmDecoder.SampleRate, 16, AacPcmDecoder.Channels);
+            TraceEndpoint(endpoint, _client);
+            // Each submitted frame still represents one 48 kHz media frame. WASAPI converts
+            // this stream rate to the endpoint mix rate, so changing it also changes pitch.
+            var format = new WaveFormat(outputRate, 16, AacPcmDecoder.Channels);
+            stage = "initialize-shared";
+            Trace.TraceInformation("FFmpeg wasapi.initialize-shared: endpoint=default-render-multimedia encoding={0} sampleRate={1} bits={2} channels={3}",
+                format.Encoding, format.SampleRate, format.BitsPerSample, format.Channels);
             _client.Initialize(AudioClientShareMode.Shared,
                 AudioClientStreamFlags.AutoConvertPcm | AudioClientStreamFlags.SrcDefaultQuality,
                 TimeSpan.FromMilliseconds(100).Ticks, 0, format, Guid.Empty);
+            stage = "get-buffer-size";
             _bufferFrames = _client.BufferSize;
+            stage = "get-render-client";
             _render = _client.AudioRenderClient;
+            stage = "get-stream-volume";
             _streamVolume = _client.AudioStreamVolume;
+            stage = "set-initial-volume";
             ApplyVolume(_volume, _muted);
+            stage = "release-endpoint-resources";
+            Trace.TraceInformation("FFmpeg wasapi.ready: bufferFrames={0}", _bufferFrames);
         }
-        catch
+        catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
         {
-            Dispose();
+            Trace.TraceError("FFmpeg wasapi.{0}: exception={1} hresult=0x{2:X8}", stage, error.GetType().Name, error.HResult);
+            Exception? failure = error;
+            ExceptionBoundary.Capture(ref failure, Dispose);
+            if (failure != error) ExceptionBoundary.ThrowIfAny(failure);
             throw;
         }
     }
 
-    /// <summary>文件是否含有可打开的 AAC 音轨；没有音轨时不会打开音频端点。</summary>
+    [Conditional("TRACE")]
+    private static void TraceEndpoint(MMDevice endpoint, AudioClient client)
+    {
+        // Endpoint names and IDs can be user-specific; log only the Windows form-factor category.
+        string formFactor = "unknown";
+        try
+        {
+            var key = PropertyKeys.PKEY_AudioEndpoint_FormFactor;
+            formFactor = endpoint.Properties[key]?.Value switch
+            {
+                0u => "remote-network",
+                1u => "speakers",
+                2u => "line-level",
+                3u => "headphones",
+                4u => "microphone",
+                5u => "headset",
+                6u => "handset",
+                7u => "digital-passthrough",
+                8u => "spdif",
+                9u => "digital-display",
+                _ => "unknown"
+            };
+        }
+        catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
+        {
+            Trace.TraceWarning("FFmpeg wasapi.endpoint-form-factor: exception={0} hresult=0x{1:X8}", error.GetType().Name, error.HResult);
+        }
+        Trace.TraceInformation("FFmpeg wasapi.endpoint: type=default-render-multimedia formFactor={0}", formFactor);
+
+        try
+        {
+            var mix = client.MixFormat;
+            Trace.TraceInformation("FFmpeg wasapi.mix-format: encoding={0} sampleRate={1} bits={2} channels={3}",
+                mix.Encoding, mix.SampleRate, mix.BitsPerSample, mix.Channels);
+        }
+        catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
+        {
+            Trace.TraceWarning("FFmpeg wasapi.mix-format: exception={0} hresult=0x{1:X8}", error.GetType().Name, error.HResult);
+        }
+    }
+
+    /// <summary>文件是否含有可解码的音轨；没有时不会打开音频端点。</summary>
     public bool HasAudio => _decoder.HasAudio;
 
+    internal TimeSpan Duration => _decoder.Duration;
+
     /// <summary>音轨已耗尽且端点没有待播放的 PCM。</summary>
-    public bool IsFinished => _decoder.IsFinished && !_playing;
+    public bool IsFinished => _decoder.IsFinished && !_playing && _playedFrames >= _submittedFrames;
 
     /// <summary>相对于请求起点的已播放时间；暂停、缓冲用尽或播放结束时停止前进。</summary>
     public TimeSpan Position
@@ -129,9 +197,20 @@ public sealed class AudioPlayback : IDisposable
             int frames = _decoder.Read(_pcm.AsSpan(0, Math.Min(_pcm.Length, available * AacPcmDecoder.Channels)), ref work);
             if (frames == 0) break;
 
+            var samples = _pcm.AsSpan(0, checked(frames * AacPcmDecoder.Channels));
             nint buffer = render.GetBuffer(frames);
-            int samples = frames * AacPcmDecoder.Channels;
-            _pcm.AsSpan(0, samples).CopyTo(new Span<short>((void*)buffer, samples));
+            try
+            {
+                if (buffer == 0) throw new InvalidOperationException("WASAPI returned an empty render buffer.");
+                samples.CopyTo(new Span<short>((void*)buffer, samples.Length));
+            }
+            catch (Exception error)
+            {
+                Exception? failure = error;
+                ExceptionBoundary.Capture(ref failure, () => render.ReleaseBuffer(0, AudioClientBufferFlags.None));
+                ExceptionBoundary.ThrowIfAny(failure);
+                throw;
+            }
             render.ReleaseBuffer(frames, AudioClientBufferFlags.None);
             available -= frames;
             _submittedFrames += frames;
@@ -156,22 +235,21 @@ public sealed class AudioPlayback : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        try
+        Exception? failure = null;
+        if (_client is { } client)
         {
-            if (_running) _client?.Stop();
+            if (_running) ExceptionBoundary.Capture(ref failure, client.Stop);
+            ExceptionBoundary.Capture(ref failure, client.Dispose);
         }
-        finally
-        {
-            try
-            {
-                _client?.Dispose();
-            }
-            finally
-            {
-                _decoder.Dispose();
-            }
-        }
+        ExceptionBoundary.Capture(ref failure, _decoder.Dispose);
+        ExceptionBoundary.ThrowIfAny(failure);
     }
+
+    internal static int GetOutputRate(double playbackRate) => playbackRate switch
+    {
+        0.5 or 1 or 1.5 or 2 => (int)(AacPcmDecoder.SampleRate * playbackRate),
+        _ => throw new ArgumentOutOfRangeException(nameof(playbackRate))
+    };
 
     private void ApplyVolume(double volume, bool muted)
     {

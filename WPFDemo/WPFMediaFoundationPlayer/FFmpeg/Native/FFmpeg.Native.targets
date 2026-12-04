@@ -15,7 +15,7 @@
                   SourceUrl="$(_FFmpegArchiveUrl)" DestinationFolder="$(_FFmpegPackageDirectory)" />
     <Unzip Condition="'$(_FFmpegArchive)' != ''" SourceFiles="$(_FFmpegArchive)"
            DestinationFolder="$(_FFmpegPackageDirectory)" />
-    <Error Condition="'$(FetchFFmpegNative)' == 'true' and (!Exists('$(FFmpegNativeDirectory)/avcodec-61.dll') or !Exists('$(FFmpegNativeDirectory)/avformat-61.dll') or !Exists('$(FFmpegNativeDirectory)/avutil-59.dll') or !Exists('$(FFmpegNativeDirectory)/swresample-5.dll'))"
+    <Error Condition="'$(FetchFFmpegNative)' == 'true' and (!Exists('$(FFmpegNativeDirectory)/avcodec-61.dll') or !Exists('$(FFmpegNativeDirectory)/avformat-61.dll') or !Exists('$(FFmpegNativeDirectory)/avutil-59.dll') or !Exists('$(FFmpegNativeDirectory)/swresample-5.dll') or !Exists('$(FFmpegNativeDirectory)/swscale-8.dll'))"
            Text="The Windows x86 FFmpeg 7.1 shared package is incomplete: $(FFmpegNativeDirectory)." />
     <ItemGroup>
       <_FFmpegNativeFile Include="$(FFmpegNativeDirectory)/*.dll" />
@@ -25,7 +25,7 @@
           Condition="'$(DesignTimeBuild)' != 'true'">
     <Copy SourceFiles="@(_FFmpegNativeFile)" DestinationFolder="$(TargetDir)ffmpeg" SkipUnchangedFiles="true" />
   </Target>
-  <Target Name="PublishFFmpegNative" AfterTargets="ComputeFilesToPublish" DependsOnTargets="IncludeFFmpegNative">
+  <Target Name="PublishFFmpegNative" BeforeTargets="_ComputeFilesToBundle;CopyFilesToPublishDirectory" DependsOnTargets="IncludeFFmpegNative">
     <ItemGroup>
       <ResolvedFileToPublish Include="@(_FFmpegNativeFile)">
         <RelativePath>ffmpeg/%(_FFmpegNativeFile.Filename)%(_FFmpegNativeFile.Extension)</RelativePath>

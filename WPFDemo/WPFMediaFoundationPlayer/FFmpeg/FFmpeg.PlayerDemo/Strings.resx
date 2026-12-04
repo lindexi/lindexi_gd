@@ -3,9 +3,9 @@
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
   <data name="Title" xml:space="preserve"><value>FFmpeg Player Demo</value></data>
-  <data name="Open" xml:space="preserve"><value>Open MP4 (Ctrl+O)</value></data>
-  <data name="Filter" xml:space="preserve"><value>MP4 video (*.mp4)|*.mp4</value></data>
-  <data name="Ready" xml:space="preserve"><value>Open or drop an MP4 file</value></data>
+  <data name="Open" xml:space="preserve"><value>Open media (Ctrl+O)</value></data>
+  <data name="Filter" xml:space="preserve"><value>Common media files|*.mp4;*.m4v;*.mkv;*.webm;*.mov;*.avi;*.ts;*.m2ts;*.mpeg;*.mpg;*.flv;*.wmv;*.mp3;*.m4a;*.aac;*.wav;*.flac;*.ogg;*.opus;*.wma;*.aiff;*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp|All files|*.*</value></data>
+  <data name="Ready" xml:space="preserve"><value>Open or drop a local media file</value></data>
   <data name="Play" xml:space="preserve"><value>Play (Space)</value></data>
   <data name="Pause" xml:space="preserve"><value>Pause (Space)</value></data>
   <data name="Stop" xml:space="preserve"><value>Stop</value></data>
@@ -16,9 +16,53 @@
   <data name="LoopOff" xml:space="preserve"><value>Turn off repeat</value></data>
   <data name="Fullscreen" xml:space="preserve"><value>Fullscreen (F)</value></data>
   <data name="ExitFullscreen" xml:space="preserve"><value>Exit fullscreen (Esc)</value></data>
+  <data name="Rate" xml:space="preserve"><value>Playback speed</value></data>
   <data name="Seek" xml:space="preserve"><value>Playback position (Left/Right)</value></data>
   <data name="Opening" xml:space="preserve"><value>Waiting for the first video frame…</value></data>
+  <data name="PlaybackFailed" xml:space="preserve"><value>Playback failed. Open another file or locate the session log using Feedback.</value></data>
+  <data name="LocalMediaPathUnsupported" xml:space="preserve"><value>Choose a regular file on a local drive. If the file is online-only, make it available offline first.</value></data>
+  <data name="ApplicationFailed" xml:space="preserve"><value>An unexpected application error occurred. The player stopped. After restarting, use More → Open log folder to find the previous session log.</value></data>
+  <data name="MediaOpenFailed" xml:space="preserve"><value>The file dialog could not open the selected media.</value></data>
+  <data name="SubtitleLoadFailed" xml:space="preserve"><value>The subtitles could not be loaded. Select a readable, valid SubRip (.srt) file.</value></data>
   <data name="Ended" xml:space="preserve"><value>Playback ended.</value></data>
-  <data name="NoFrame" xml:space="preserve"><value>Playback ended before presenting a video frame.</value></data>
-  <data name="Timeout" xml:space="preserve"><value>Timed out waiting for a video frame.</value></data>
+  <data name="RenderingAudioOnly" xml:space="preserve"><value>Audio only (WASAPI)</value></data>
+  <data name="NoFrame" xml:space="preserve"><value>Playback ended before the selected tracks produced output.</value></data>
+  <data name="Timeout" xml:space="preserve"><value>Timed out waiting for media output.</value></data>
+  <data name="More" xml:space="preserve"><value>More</value></data>
+  <data name="Subtitles" xml:space="preserve"><value>Subtitles</value></data>
+  <data name="SubtitleFilter" xml:space="preserve"><value>SubRip subtitles (*.srt)|*.srt</value></data>
+  <data name="SubtitleLoad" xml:space="preserve"><value>Load external SRT…</value></data>
+  <data name="SubtitleClear" xml:space="preserve"><value>Remove subtitles</value></data>
+  <data name="SubtitleEarlier" xml:space="preserve"><value>Show 500 ms earlier</value></data>
+  <data name="SubtitleLater" xml:space="preserve"><value>Show 500 ms later</value></data>
+  <data name="SubtitleReset" xml:space="preserve"><value>Reset subtitle delay</value></data>
+  <data name="SubtitleOffset" xml:space="preserve"><value>Current delay: {0:+0.0;-0.0;0.0} s</value></data>
+  <data name="SubtitleInvalid" xml:space="preserve"><value>The file does not contain valid SubRip cues.</value></data>
+  <data name="SubtitleSize" xml:space="preserve"><value>The subtitle file exceeds the 4 MiB size limit.</value></data>
+  <data name="RenderingIdle" xml:space="preserve"><value>Rendering: no active video</value></data>
+  <data name="RenderingPending" xml:space="preserve"><value>Rendering: waiting for the first frame</value></data>
+  <data name="RenderingHardware" xml:space="preserve"><value>Rendering: D3D11VA hardware decoding / DXGI swap chain</value></data>
+  <data name="RenderingSoftware" xml:space="preserve"><value>Rendering: FFmpeg software decoding / WPF image</value></data>
+  <data name="RenderingPolicy" xml:space="preserve"><value>Automatic: D3D11VA first, software fallback when needed</value></data>
+  <data name="Diagnostics" xml:space="preserve"><value>Playback diagnostics</value></data>
+  <data name="Feedback" xml:space="preserve"><value>Feedback</value></data>
+  <data name="FeedbackPrivacy" xml:space="preserve"><value>Show session log in File Explorer</value></data>
+  <data name="FeedbackFailed" xml:space="preserve"><value>Could not show the local diagnostics in File Explorer. Logs are stored under %LOCALAPPDATA%\FFmpeg.PlayerDemo when available.</value></data>
+  <data name="OpenLogFolder" xml:space="preserve"><value>Open log folder</value></data>
+  <data name="NoFailure" xml:space="preserve"><value>None recorded</value></data>
+  <data name="StateEmpty" xml:space="preserve"><value>No media</value></data>
+  <data name="StatePlaying" xml:space="preserve"><value>Playing</value></data>
+  <data name="StatePaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="StateStopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="StateEnded" xml:space="preserve"><value>Ended</value></data>
+  <data name="StateFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="DiagnosticsReport" xml:space="preserve"><value>FFmpeg Player Demo
+Snapshot: {0:O}
+OS: {1}
+Process: {2}, .NET {3}
+{4}
+Playback state: {5}
+Position / duration: {6}
+Last playback error type: {7}
+</value></data>
 </root>

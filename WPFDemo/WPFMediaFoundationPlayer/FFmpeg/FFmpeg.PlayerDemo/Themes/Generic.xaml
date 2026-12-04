@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
                     xmlns:local="clr-namespace:FFmpeg.PlayerDemo">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Controls.xaml" />
@@ -15,7 +16,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" /><RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="EmptyHint" Text="{x:Static local:Strings.Ready}"
+                        <local:PlayerTextBlock x:Name="EmptyHint" Text="{x:Static local:Strings.Ready}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Foreground="{DynamicResource PlayerForegroundBrush}" Opacity="0.6" FontSize="16"
                                    Visibility="Collapsed" />
@@ -24,7 +25,13 @@
                                         VerticalContentAlignment="Stretch" />
                         <Border Grid.Row="1" Padding="12,12" Background="{DynamicResource PlayerBackgroundBrush}">
                             <StackPanel>
-                                <TextBlock x:Name="Status" Text="{Binding StatusText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <Border x:Name="Captions" Background="{DynamicResource PlayerControlBackgroundBrush}"
+                                        CornerRadius="4" Padding="12,6" Margin="4,0,4,6" Height="60">
+                                    <local:PlayerTextBlock x:Name="Caption" Text="{Binding CaptionText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                               TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" FontSize="16" />
+                                </Border>
+                                <local:PlayerTextBlock x:Name="Status" Text="{Binding StatusText, RelativeSource={RelativeSource AncestorType=Window}}"
                                            TextWrapping="Wrap" Margin="4,0,4,6" AutomationProperties.LiveSetting="Polite" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -35,7 +42,7 @@
                                             Style="{DynamicResource PlayerSliderStyle}"
                                             ToolTip="{x:Static local:Strings.Seek}"
                                             AutomationProperties.Name="{x:Static local:Strings.Seek}" />
-                                    <TextBlock x:Name="Time" Grid.Column="1" Text="{Binding TimeText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    <local:PlayerTextBlock x:Name="Time" Grid.Column="1" Text="{Binding TimeText, RelativeSource={RelativeSource AncestorType=Window}}"
                                                VerticalAlignment="Center" Width="164" TextAlignment="Right"
                                                FontFamily="Consolas" Typography.NumeralAlignment="Tabular"
                                                Margin="12,0,4,0" FontSize="12" />
@@ -94,6 +101,38 @@
                                                 Style="{DynamicResource PlayerSliderStyle}"
                                                 ToolTip="{x:Static local:Strings.Volume}"
                                                 AutomationProperties.Name="{x:Static local:Strings.Volume}" />
+                                        <ComboBox x:Name="Rate" SelectedValuePath="Content"
+                                                  SelectedValue="{Binding PlaybackRate, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                                                  Style="{DynamicResource PlayerComboBoxStyle}"
+                                                  ToolTip="{x:Static local:Strings.Rate}"
+                                                  AutomationProperties.Name="{x:Static local:Strings.Rate}">
+                                            <ComboBoxItem>
+                                                <sys:Double>0.5</sys:Double>
+                                            </ComboBoxItem>
+                                            <ComboBoxItem>
+                                                <sys:Double>1</sys:Double>
+                                            </ComboBoxItem>
+                                            <ComboBoxItem>
+                                                <sys:Double>1.5</sys:Double>
+                                            </ComboBoxItem>
+                                            <ComboBoxItem>
+                                                <sys:Double>2</sys:Double>
+                                            </ComboBoxItem>
+                                        </ComboBox>
+                                        <StackPanel x:Name="ToolbarContent" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="More" Style="{DynamicResource PlayerButtonStyle}"
+                                                    ToolTip="{x:Static local:Strings.More}" AutomationProperties.Name="{x:Static local:Strings.More}">
+                                                <Path Style="{StaticResource PlayerIconStyle}"
+                                                      Data="M3,10 A2,2 0 1 1 3,14 A2,2 0 1 1 3,10 Z M12,10 A2,2 0 1 1 12,14 A2,2 0 1 1 12,10 Z M21,10 A2,2 0 1 1 21,14 A2,2 0 1 1 21,10 Z" />
+                                            </Button>
+                                            <Button x:Name="Feedback" Style="{DynamicResource PlayerButtonStyle}"
+                                                    Content="{x:Static local:Strings.Feedback}" ToolTip="{x:Static local:Strings.FeedbackPrivacy}" />
+                                            <Button x:Name="Subtitles" Style="{DynamicResource PlayerButtonStyle}"
+                                                    ToolTip="{x:Static local:Strings.Subtitles}" AutomationProperties.Name="{x:Static local:Strings.Subtitles}">
+                                                <Path Style="{StaticResource PlayerIconStyle}"
+                                                      Data="F0 M0,3 H24 V21 H0 Z M2,5 H22 V19 H2 Z M4,10 H9 V12 H4 Z M11,10 H20 V12 H11 Z M4,14 H13 V16 H4 Z M15,14 H20 V16 H15 Z" />
+                                            </Button>
+                                        </StackPanel>
                                         <Button x:Name="Loop" Command="{x:Static local:MainWindow.LoopCommand}"
                                                 Style="{DynamicResource PlayerButtonStyle}"
                                                 ToolTip="{x:Static local:Strings.Loop}"
@@ -120,6 +159,12 @@
                         </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding ShowCaptions, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                            <Setter TargetName="Captions" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding ShowCaptions, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                            <Setter TargetName="Subtitles" Property="Foreground" Value="{DynamicResource PlayerAccentBrush}" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding HasSession, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
                             <Setter TargetName="Video" Property="Visibility" Value="Hidden" />
                             <Setter TargetName="EmptyHint" Property="Visibility" Value="Visible" />

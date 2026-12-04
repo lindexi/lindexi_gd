@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using FFmpeg.Core;
 using Windows.Win32;
@@ -13,6 +14,11 @@ namespace FFmpeg.Wpf;
 [System.Runtime.Versioning.SupportedOSPlatform("windows8.0")]
 internal sealed unsafe class D3D11Presenter : IDisposable
 {
+    // FFmpeg 7.1 accepts H.264 VLD F/E and Intel ClearVideo E for D3D11VA.
+    private static readonly Guid s_h264VldF = new("1b81be69-a0c7-11d3-b984-00c04f2e73c5");
+    private static readonly Guid s_h264VldE = new("1b81be68-a0c7-11d3-b984-00c04f2e73c5");
+    private static readonly Guid s_h264IntelVldE = new("604f8e68-4951-4c54-88fe-abd25c15b3d6");
+
     private readonly HWND _window;
     private IDXGISwapChain* _swapChain;
     private ID3D11Device* _device;
@@ -23,6 +29,7 @@ internal sealed unsafe class D3D11Presenter : IDisposable
     private ID3D11VideoProcessor* _processor;
     private ID3D11Texture2D* _copy;
     private uint _copyWidth, _copyHeight;
+    private bool _loggedCopyFallback;
     private int _inputWidth, _inputHeight, _outputWidth, _outputHeight;
 
     internal nint Device => (nint)_device;
@@ -56,11 +63,13 @@ internal sealed unsafe class D3D11Presenter : IDisposable
             _device = device;
             _context = context;
             Check(result, "D3D11CreateDeviceAndSwapChain");
+            TraceAdapter();
 
             Guid iid = typeof(ID3D11VideoDevice).GUID;
             void* value = null;
             Check(_device->QueryInterface(&iid, &value), "QueryInterface(ID3D11VideoDevice)");
             _videoDevice = (ID3D11VideoDevice*)value;
+            RequireH264Nv12Support();
             iid = typeof(ID3D11VideoContext).GUID;
             Check(_context->QueryInterface(&iid, &value), "QueryInterface(ID3D11VideoContext)");
             _videoContext = (ID3D11VideoContext*)value;
@@ -72,6 +81,73 @@ internal sealed unsafe class D3D11Presenter : IDisposable
         }
     }
 
+    [Conditional("TRACE")]
+    private void TraceAdapter()
+    {
+        var iid = typeof(IDXGIDevice).GUID;
+        void* value = null;
+        var result = _device->QueryInterface(&iid, &value);
+        if (result.Failed)
+        {
+            Trace.TraceWarning("FFmpeg d3d11.adapter.QueryInterface: hresult=0x{0:X8}", result.Value);
+            return;
+        }
+
+        var dxgi = (IDXGIDevice*)value;
+        IDXGIAdapter* adapter = null;
+        try
+        {
+            result = dxgi->GetAdapter(&adapter);
+            if (result.Failed)
+            {
+                Trace.TraceWarning("FFmpeg d3d11.adapter.GetAdapter: hresult=0x{0:X8}", result.Value);
+                return;
+            }
+            DXGI_ADAPTER_DESC desc;
+            result = adapter->GetDesc(&desc);
+            if (result.Failed)
+                Trace.TraceWarning("FFmpeg d3d11.adapter.GetDesc: hresult=0x{0:X8}", result.Value);
+            else
+                Trace.TraceInformation("FFmpeg d3d11.adapter: vendor=0x{0:X4} device=0x{1:X4} revision=0x{2:X} featureLevel={3}",
+                    desc.VendorId, desc.DeviceId, desc.Revision, _device->GetFeatureLevel());
+        }
+        finally
+        {
+            if (adapter != null) adapter->Release();
+            dxgi->Release();
+        }
+    }
+
+    private void RequireH264Nv12Support()
+    {
+        uint count = _videoDevice->GetVideoDecoderProfileCount();
+        var profiles = new List<string>();
+        for (uint i = 0; i < count; i++)
+        {
+            Guid profile;
+            Check(_videoDevice->GetVideoDecoderProfile(i, &profile), $"GetVideoDecoderProfile({i})");
+            if (profile == s_h264VldF || profile == s_h264VldE || profile == s_h264IntelVldE)
+            {
+                Windows.Win32.Foundation.BOOL supported;
+                var result = _videoDevice->CheckVideoDecoderFormat(&profile, DXGI_FORMAT.DXGI_FORMAT_NV12, &supported);
+                if (result.Succeeded && supported)
+                {
+                    Trace.TraceInformation("FFmpeg d3d11.profile: compatibleH264Nv12={0} count={1} hresult=0x{2:X8}",
+                        profile, count, result.Value);
+                    return;
+                }
+                Trace.TraceWarning("FFmpeg d3d11.profile.CheckVideoDecoderFormat: profile={0} format=NV12 supported=false hresult=0x{1:X8}",
+                    profile, result.Value);
+                profiles.Add($"{profile} (NV12 unavailable, HRESULT 0x{result.Value:X8})");
+            }
+            else profiles.Add(profile.ToString());
+        }
+        var reported = count == 0 ? "none" : string.Join(", ", profiles);
+        Trace.TraceWarning("FFmpeg d3d11.profile: reason=no-compatible-h264-nv12-profile count={0} profiles={1}", count, reported);
+        throw new NotSupportedException($"The D3D11 device exposes no FFmpeg-compatible H.264/NV12 decoder profile. " +
+            $"Reported profiles ({count}): {reported}.");
+    }
+
     internal bool Present(D3D11VideoDecoder.Frame frame)
     {
         var (width, height) = GetSize();
@@ -81,14 +157,25 @@ internal sealed unsafe class D3D11Presenter : IDisposable
             (_outputWidth, _outputHeight) = (width, height);
             ReleaseProcessor();
         }
-        if (_processor == null || _inputWidth != frame.Width || _inputHeight != frame.Height)
-            CreateProcessor(frame.Width, frame.Height);
+        if (frame.Texture == 0 || frame.Width <= 0 || frame.Height <= 0)
+            throw new NotSupportedException("The decoded D3D11 frame has no texture or has invalid dimensions.");
 
         var texture = (ID3D11Texture2D*)frame.Texture;
         D3D11_TEXTURE2D_DESC textureDescription;
         texture->GetDesc(&textureDescription);
-        if (textureDescription.Format != DXGI_FORMAT.DXGI_FORMAT_NV12)
-            throw new NotSupportedException("The D3D11 video presenter requires NV12 output.");
+        if (textureDescription.Format != DXGI_FORMAT.DXGI_FORMAT_NV12 ||
+            textureDescription.SampleDesc.Count != 1 || textureDescription.SampleDesc.Quality != 0)
+        {
+            Trace.TraceWarning("FFmpeg d3d11.present: reason=unsupported-texture format={0} samples={1} quality={2}",
+                textureDescription.Format, textureDescription.SampleDesc.Count, textureDescription.SampleDesc.Quality);
+            throw new NotSupportedException("The D3D11 video presenter requires single-sample NV12 output.");
+        }
+        if ((uint)frame.Width > textureDescription.Width || (uint)frame.Height > textureDescription.Height ||
+            frame.Slice >= textureDescription.ArraySize || textureDescription.MipLevels == 0)
+            throw new NotSupportedException("The decoded frame exceeds the D3D11 texture dimensions or array bounds.");
+
+        if (_processor == null || _inputWidth != frame.Width || _inputHeight != frame.Height)
+            CreateProcessor(frame.Width, frame.Height);
 
         ID3D11VideoProcessorInputView* input = null;
         ID3D11VideoProcessorOutputView* output = null;
@@ -98,6 +185,11 @@ internal sealed unsafe class D3D11Presenter : IDisposable
             var result = CreateInputView(texture, frame.Slice, &input);
             if (result.Failed)
             {
+                if (!_loggedCopyFallback)
+                {
+                    _loggedCopyFallback = true;
+                    Trace.TraceWarning("FFmpeg d3d11.input-view: fallback=gpu-copy directHresult=0x{0:X8}", result.Value);
+                }
                 EnsureCopy(textureDescription.Width, textureDescription.Height);
                 _context->CopySubresourceRegion((ID3D11Resource*)_copy, 0, 0, 0, 0, (ID3D11Resource*)texture,
                     frame.Slice * textureDescription.MipLevels, null);
@@ -114,9 +206,6 @@ internal sealed unsafe class D3D11Presenter : IDisposable
                 "CreateVideoProcessorOutputView");
             var stream = new D3D11_VIDEO_PROCESSOR_STREAM { Enable = true, pInputSurface = input };
             Check(_videoContext->VideoProcessorBlt(_processor, output, 0, 1, &stream), "VideoProcessorBlt");
-            result = _swapChain->Present(1, 0);
-            Check(result, "Present");
-            return result.Value == 0;
         }
         finally
         {
@@ -124,6 +213,10 @@ internal sealed unsafe class D3D11Presenter : IDisposable
             if (buffer != null) ((ID3D11Texture2D*)buffer)->Release();
             if (input != null) input->Release();
         }
+
+        var presentResult = _swapChain->Present(1, 0);
+        Check(presentResult, "Present");
+        return presentResult.Value == 0;
     }
 
     private HRESULT CreateInputView(ID3D11Texture2D* texture, uint slice, ID3D11VideoProcessorInputView** view)
@@ -185,7 +278,12 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 
     private (int Width, int Height) GetSize()
     {
-        if (!PInvoke.GetClientRect(_window, out var rect)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (!PInvoke.GetClientRect(_window, out var rect))
+        {
+            int error = Marshal.GetLastWin32Error();
+            Trace.TraceWarning("FFmpeg d3d11.GetClientRect: win32={0}", error);
+            throw new Win32Exception(error);
+        }
         return (Math.Max(1, rect.right), Math.Max(1, rect.bottom));
     }
 
@@ -203,7 +301,16 @@ internal sealed unsafe class D3D11Presenter : IDisposable
         if (_copy != null) _copy->Release();
         if (_videoContext != null) _videoContext->Release();
         if (_videoDevice != null) _videoDevice->Release();
-        if (_swapChain != null) _swapChain->Release();
+        if (_swapChain != null)
+        {
+            _swapChain->Release();
+            // Release alone can leave a flip-model swap chain associated with this HWND.
+            if (_context != null)
+            {
+                _context->ClearState();
+                _context->Flush();
+            }
+        }
         if (_context != null) _context->Release();
         if (_device != null) _device->Release();
         _copy = null;
@@ -216,6 +323,8 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 
     private static void Check(HRESULT result, string operation)
     {
-        if (result.Failed) throw new COMException($"{operation}: HRESULT 0x{result.Value:X8}", result.Value);
+        if (result.Succeeded) return;
+        Trace.TraceWarning("FFmpeg d3d11.{0}: hresult=0x{1:X8}", operation, result.Value);
+        throw new COMException($"{operation}: HRESULT 0x{result.Value:X8}", result.Value);
     }
 }

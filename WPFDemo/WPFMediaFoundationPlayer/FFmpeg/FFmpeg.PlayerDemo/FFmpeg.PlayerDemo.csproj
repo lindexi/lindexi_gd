@@ -3,6 +3,12 @@
     <UseWPF>true</UseWPF>
     <OutputType>WinExe</OutputType>
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
   <ItemGroup Condition="'$(IncludeSelfTestMedia)' == 'true'">
     <Content Include="../../../Video/视频.mp4" Link="self-test.mp4"
@@ -12,4 +18,9 @@
     <ProjectReference Include="../FFmpeg.Wpf/FFmpeg.Wpf.csproj" />
   </ItemGroup>
   <Import Project="../Native/FFmpeg.Native.targets" />
+  <Target Name="ExcludeSymbolsFromSingleFilePublish" BeforeTargets="_ComputeFilesToBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

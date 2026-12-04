@@ -411,6 +411,7 @@ public partial class MainWindow : Window
                 { WantsPlay: false } => "Paused",
                 { Ready: false } => "Opening",
                 { Backend: Backend.MediaFoundation } => "MfRunning",
+                { Ff: { HasVideo: false, HasAudio: true } } => "AudioOnly",
                 { FirstFramePresented: true } => "FramePresented",
                 _ => "WaitingFrame"
             })));

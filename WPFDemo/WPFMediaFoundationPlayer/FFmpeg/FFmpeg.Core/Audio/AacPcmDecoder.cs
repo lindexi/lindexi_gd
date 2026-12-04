@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using FFmpeg.AutoGen;
 
@@ -11,8 +12,10 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
     private static readonly AVRational s_tickTimeBase = new() { num = 1, den = (int)TimeSpan.TicksPerSecond };
     private static readonly AVRational s_microsecondTimeBase = new() { num = 1, den = ffmpeg.AV_TIME_BASE };
 
-    private readonly short[] _converted = new short[16_384 * Channels];
-    private AVFormatContext* _input;
+    private short[] _converted = new short[16_384 * Channels];
+    private readonly LocalMediaInput _media;
+    private readonly bool _fromBeginning;
+    private AVFormatContext* _input => _media.Context;
     private AVCodecContext* _codec;
     private AVPacket* _packet;
     private AVFrame* _frame;
@@ -35,39 +38,25 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
 
     internal AacPcmDecoder(string path, TimeSpan startPosition)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentOutOfRangeException.ThrowIfLessThan(startPosition, TimeSpan.Zero);
-        if (!Path.GetExtension(path).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
-            throw new NotSupportedException("Only local MP4 files are supported.");
-        path = Path.GetFullPath(path);
-        if (!File.Exists(path)) throw new FileNotFoundException(null, path);
-
-        var nativeDirectory = Path.Combine(AppContext.BaseDirectory, "ffmpeg");
-        if (!File.Exists(Path.Combine(nativeDirectory, "avcodec-61.dll")))
-            throw new DllNotFoundException($"FFmpeg 7.1 x86 DLLs not found: {nativeDirectory}");
-        ffmpeg.RootPath = nativeDirectory;
-
+        _fromBeginning = startPosition == TimeSpan.Zero;
+        _media = new LocalMediaInput(path);
         try
         {
-            var format = ffmpeg.av_find_input_format("mov");
-            if (format == null) throw new NotSupportedException("FFmpeg MOV/MP4 demuxer is unavailable.");
-            AVFormatContext* input = null;
-            int result = ffmpeg.avformat_open_input(&input, path, format, null);
-            _input = input;
-            Check(result, nameof(ffmpeg.avformat_open_input));
-            _streamIndex = ffmpeg.av_find_best_stream(_input, AVMediaType.AVMEDIA_TYPE_AUDIO, -1, -1, null, 0);
-            if (_streamIndex == ffmpeg.AVERROR_STREAM_NOT_FOUND)
+            _streamIndex = _media.FindAudio(out var codec);
+            if (_streamIndex < 0)
             {
+                Trace.TraceInformation("FFmpeg audio.select: no-decodable-stream result={0}", _streamIndex);
                 IsFinished = true;
                 Dispose();
                 return;
             }
-            Check(_streamIndex, nameof(ffmpeg.av_find_best_stream));
             var stream = _input->streams[_streamIndex];
-            if (stream->codecpar->codec_id != AVCodecID.AV_CODEC_ID_AAC)
-                throw new NotSupportedException("Only AAC audio is supported.");
-            var codec = ffmpeg.avcodec_find_decoder(AVCodecID.AV_CODEC_ID_AAC);
-            if (codec == null) throw new NotSupportedException("FFmpeg AAC decoder is unavailable.");
+            var parameters = stream->codecpar;
+            Trace.TraceInformation("FFmpeg audio.select: index={0} codec={1} decoder={2} sampleRate={3} channels={4} sampleFormat={5} profile={6} timeBase={7}/{8}",
+                _streamIndex, parameters->codec_id, Marshal.PtrToStringUTF8((nint)codec->name), parameters->sample_rate,
+                parameters->ch_layout.nb_channels, (AVSampleFormat)parameters->format, parameters->profile, stream->time_base.num, stream->time_base.den);
+            Duration = _media.GetDuration(stream);
 
             _codec = ffmpeg.avcodec_alloc_context3(codec);
             _packet = ffmpeg.av_packet_alloc();
@@ -85,28 +74,33 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
             _targetFrame = checked(origin + ffmpeg.av_rescale_q(startPosition.Ticks, s_tickTimeBase, s_sampleTimeBase));
             _seekFrame = streamStart;
 
-            // AAC overlap and the resampling filter need samples before the requested starting point.
+            // Decoder overlap and the resampling filter need samples before the requested starting point.
             long preroll = _targetFrame - SampleRate / 10;
             if (preroll > streamStart)
             {
                 long seekTimestamp = ffmpeg.av_rescale_q(preroll, s_sampleTimeBase, _timeBase);
-                Check(ffmpeg.av_seek_frame(_input, _streamIndex, seekTimestamp, ffmpeg.AVSEEK_FLAG_BACKWARD), nameof(ffmpeg.av_seek_frame));
+                Check(_media.SeekFrame(_streamIndex, seekTimestamp), nameof(ffmpeg.av_seek_frame));
                 _seekFrame = preroll;
             }
             HasAudio = true;
         }
-        catch
+        catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
         {
-            Dispose();
+            Exception? failure = error;
+            ExceptionBoundary.Capture(ref failure, Dispose);
+            if (failure != error) ExceptionBoundary.ThrowIfAny(failure);
             throw;
         }
     }
 
     internal bool HasAudio { get; }
+    internal TimeSpan Duration { get; }
     internal bool IsFinished { get; private set; }
 
     internal int Read(Span<short> destination, ref int work)
     {
+        if (!HasAudio) return 0;
+        ObjectDisposedException.ThrowIf(_codec == null, this);
         while (!IsFinished)
         {
             if (_blockOffset < _blockFrames)
@@ -163,13 +157,18 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
         }
         if (result == ffmpeg.AVERROR_EOF)
         {
+            if (!_hasPcmTimestamp && _fromBeginning)
+            {
+                Trace.TraceError("FFmpeg audio.avcodec_receive_frame: result={0} reason=eof-before-first-frame", result);
+                throw new InvalidDataException("FFmpeg did not decode an audio frame.");
+            }
             _codecFinished = true;
             return;
         }
         if (result != ffmpeg.AVERROR(ffmpeg.EAGAIN) || _draining)
             Check(result, nameof(ffmpeg.avcodec_receive_frame));
 
-        result = ffmpeg.av_read_frame(_input, _packet);
+        result = _media.ReadPacket(_packet);
         if (result == ffmpeg.AVERROR_EOF)
         {
             Check(ffmpeg.avcodec_send_packet(_codec, null), "avcodec_send_packet (drain)");
@@ -203,9 +202,15 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
     {
         if (_frame->nb_samples == 0) return;
         if (_frame->decode_error_flags != 0)
-            throw new InvalidDataException($"FFmpeg reported AAC frame errors: {_frame->decode_error_flags}.");
+            throw new InvalidDataException($"FFmpeg reported audio frame errors: {_frame->decode_error_flags}.");
 
-        var layout = &((FrameTail*)&_frame->opaque_ref)->ChannelLayout;
+        var layout = IntPtr.Size == 4 ? &((FrameTail*)&_frame->opaque_ref)->ChannelLayout : &_frame->ch_layout;
+        AVChannelLayout defaultLayout = default;
+        if (layout->order == AVChannelOrder.AV_CHANNEL_ORDER_UNSPEC && layout->nb_channels > 0)
+        {
+            ffmpeg.av_channel_layout_default(&defaultLayout, layout->nb_channels);
+            layout = &defaultLayout;
+        }
         fixed (AVChannelLayout* source = &_sourceLayout)
         {
             if (_resampler == null)
@@ -225,7 +230,7 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
             else if (_sourceRate != _frame->sample_rate || _sourceFormat != _frame->format ||
                 ffmpeg.av_channel_layout_compare(source, layout) != 0)
             {
-                throw new NotSupportedException("Changes to the AAC sample format during playback are not supported.");
+                throw new NotSupportedException("Changes to the audio sample format during playback are not supported.");
             }
         }
 
@@ -249,10 +254,11 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
 
     private int Convert(byte** input, int inputFrames, long start)
     {
-        int capacity = _converted.Length / Channels;
         int upperBound = ffmpeg.swr_get_out_samples(_resampler, inputFrames);
         Check(upperBound, nameof(ffmpeg.swr_get_out_samples));
-        if (upperBound > capacity) throw new InvalidDataException("AAC resampling exceeds the PCM buffer capacity.");
+        if (upperBound > SampleRate * 10) throw new InvalidDataException("Audio frame exceeds the PCM buffer limit.");
+        if (upperBound > _converted.Length / Channels) _converted = new short[upperBound * Channels];
+        int capacity = _converted.Length / Channels;
 
         fixed (short* pcm = _converted)
         {
@@ -269,16 +275,22 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
 
     public void Dispose()
     {
+        Exception? failure = null;
+        ExceptionBoundary.Capture(ref failure, FreeDecoder);
+        ExceptionBoundary.Capture(ref failure, _media.Dispose);
+        ExceptionBoundary.ThrowIfAny(failure);
+    }
+
+    private void FreeDecoder()
+    {
         var resampler = _resampler;
         var frame = _frame;
         var packet = _packet;
         var codec = _codec;
-        var input = _input;
         _resampler = null;
         _frame = null;
         _packet = null;
         _codec = null;
-        _input = null;
         if (resampler != null) ffmpeg.swr_free(&resampler);
         fixed (AVChannelLayout* source = &_sourceLayout)
         {
@@ -287,7 +299,6 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
         if (frame != null) ffmpeg.av_frame_free(&frame);
         if (packet != null) ffmpeg.av_packet_free(&packet);
         if (codec != null) ffmpeg.avcodec_free_context(&codec);
-        if (input != null) ffmpeg.avformat_close_input(&input);
     }
 
     private long ToPcmFrame(long timestamp) => ffmpeg.av_rescale_q(timestamp, _timeBase, s_sampleTimeBase);
@@ -297,6 +308,8 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
         if (result >= 0) return;
         byte* message = stackalloc byte[256];
         ffmpeg.av_strerror(result, message, 256);
-        throw new InvalidOperationException($"{operation}: {Marshal.PtrToStringUTF8((nint)message)} ({result})");
+        var context = $"{operation}: {Marshal.PtrToStringUTF8((nint)message)} ({result})";
+        Trace.TraceError("FFmpeg audio.decode: {0}", context);
+        throw new InvalidOperationException(context);
     }
 }

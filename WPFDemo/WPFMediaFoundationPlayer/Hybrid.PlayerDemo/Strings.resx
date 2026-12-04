@@ -18,6 +18,7 @@
   <data name="Opening" xml:space="preserve"><value>Opening…</value></data>
   <data name="Paused" xml:space="preserve"><value>Paused (or pause requested)</value></data>
   <data name="MfRunning" xml:space="preserve"><value>Media opened; playback requested</value></data>
+  <data name="AudioOnly" xml:space="preserve"><value>Audio only</value></data>
   <data name="WaitingFrame" xml:space="preserve"><value>Waiting for first frame…</value></data>
   <data name="FramePresented" xml:space="preserve"><value>First frame presented</value></data>
   <data name="Ended" xml:space="preserve"><value>Playback ended</value></data>

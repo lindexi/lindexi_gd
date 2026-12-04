@@ -15,6 +15,7 @@ internal static class Strings
     public static string Mute => Get(nameof(Mute));
     public static string Unmute => Get(nameof(Unmute));
     public static string Volume => Get(nameof(Volume));
+    public static string Rate => Get(nameof(Rate));
     public static string Loop => Get(nameof(Loop));
     public static string LoopOff => Get(nameof(LoopOff));
     public static string Fullscreen => Get(nameof(Fullscreen));
@@ -27,5 +28,10 @@ internal static class Strings
     internal static string NoFrame => Get(nameof(NoFrame));
     internal static string Timeout => Get(nameof(Timeout));
 
-    private static string Get(string key) => s_resources.GetString(key) ?? key;
+    public static string More => Get(nameof(More));
+    public static string Feedback => Get(nameof(Feedback));
+    public static string FeedbackPrivacy => Get(nameof(FeedbackPrivacy));
+    public static string Subtitles => Get(nameof(Subtitles));
+
+    internal static string Get(string key) => s_resources.GetString(key) ?? key;
 }
