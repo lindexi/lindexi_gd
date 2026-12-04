@@ -6,6 +6,7 @@
     <sys:String x:Key="NoReading">—</sys:String>
     <sys:String x:Key="ChooseWindowHint">选择一个窗口以开始监测</sys:String>
     <sys:String x:Key="ChooseWindow">选择窗口</sys:String>
+    <sys:String x:Key="KeepWindowOnTop">窗口置顶</sys:String>
     <sys:String x:Key="ChangeWindow">更换窗口</sys:String>
     <sys:String x:Key="Capturing">正在捕获</sys:String>
     <sys:String x:Key="NoFrames">暂无新帧</sys:String>

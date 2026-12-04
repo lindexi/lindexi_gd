@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         ShowActivated = false;
         ShowInTaskbar = false;
         PickButton.Visibility = Visibility.Hidden;
+        TopmostCheckBox.Visibility = Visibility.Collapsed;
         SetTargetTitle(title);
         RenderReading(false, null);
 
