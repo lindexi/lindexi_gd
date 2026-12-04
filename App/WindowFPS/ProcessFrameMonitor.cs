@@ -23,7 +23,7 @@ internal sealed class ProcessFrameMonitor : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<(Guid Provider, int Thread, int StartId), (ulong Chain, bool Ignore)> _pending = new();
     private readonly Queue<(ulong Chain, long Timestamp)> _frames = new();
-    private readonly Dictionary<ulong, (int Count, long First, long Last)> _chains = new();
+    private readonly Dictionary<ulong, int> _chains = new();
     private bool _disposed;
 
     internal ProcessFrameMonitor(int processId)
@@ -51,7 +51,7 @@ internal sealed class ProcessFrameMonitor : IDisposable
 
     internal bool Stopped => _consumer.IsCompleted;
 
-    internal (int? Fps, double? Interval) GetReading()
+    internal int? GetReading()
     {
         // Real-time ETW delivers buffered events. Read a delayed one-second window on the same QPC clock.
         var end = Stopwatch.GetTimestamp() - Stopwatch.Frequency * 3 / 2;
@@ -64,6 +64,7 @@ internal sealed class ProcessFrameMonitor : IDisposable
             }
 
             _chains.Clear();
+            var maxCount = 0;
             foreach (var (chain, timestamp) in _frames)
             {
                 if (timestamp <= start || timestamp > end)
@@ -71,22 +72,12 @@ internal sealed class ProcessFrameMonitor : IDisposable
                     continue;
                 }
 
-                _chains[chain] = _chains.TryGetValue(chain, out var previous)
-                    ? (previous.Count + 1, Math.Min(previous.First, timestamp), Math.Max(previous.Last, timestamp))
-                    : (1, timestamp, timestamp);
+                var count = _chains.GetValueOrDefault(chain) + 1;
+                _chains[chain] = count;
+                maxCount = Math.Max(maxCount, count);
             }
 
-            var best = (Count: 0, First: 0L, Last: 0L);
-            foreach (var chain in _chains.Values)
-            {
-                if (chain.Count > best.Count || (chain.Count == best.Count && chain.Last > best.Last))
-                {
-                    best = chain;
-                }
-            }
-
-            return (best.Count == 0 ? null : best.Count, best.Count < 2 ? null :
-                Stopwatch.GetElapsedTime(best.First, best.Last).TotalMilliseconds / (best.Count - 1));
+            return maxCount == 0 ? null : maxCount;
         }
     }
 

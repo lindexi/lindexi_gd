@@ -1,7 +1,7 @@
 <Window x:Class="WindowFPS.WindowPicker"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="{StaticResource ChooseWindow}" Width="440" Height="400" MinWidth="320" MinHeight="260"
+        Title="{StaticResource ChooseWindow}" Width="680" Height="500" MinWidth="420" MinHeight="300"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontSize="15"
         FontFamily="Segoe UI, Microsoft YaHei UI" Background="#EEF2FA" UseLayoutRounding="True" xml:lang="zh-CN">
     <DockPanel Margin="16">
@@ -19,13 +19,12 @@
                 <Style TargetType="ListBoxItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="Padding" Value="10,0" />
-                    <Setter Property="Margin" Value="0,0,0,4" />
                     <Setter Property="MinHeight" Value="36" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
-                                <Border x:Name="Row" CornerRadius="6" BorderThickness="1" Padding="{TemplateBinding Padding}"
-                                        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" BorderBrush="Transparent">
+                                <Border x:Name="Row" BorderThickness="1" Padding="{TemplateBinding Padding}"
+                                        Background="Transparent" BorderBrush="Transparent">
                                     <ContentPresenter VerticalAlignment="Center" />
                                 </Border>
                                 <ControlTemplate.Triggers>

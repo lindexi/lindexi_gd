@@ -20,12 +20,15 @@ public partial class MainWindow : Window
     private ProcessFrameMonitor? _process;
     private IDirect3DDevice? _device;
     private WindowCapture? _capture;
+    private bool _seenSubmissions;
+    private bool _seenCaptureFrames;
 
     public MainWindow()
     {
         InitializeComponent();
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
         _timer.Tick += OnUpdate;
+        UpdateStats();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -47,8 +50,8 @@ public partial class MainWindow : Window
     {
         ShowActivated = false;
         ShowInTaskbar = false;
-        Actions.Visibility = Visibility.Collapsed;
-        SubmitMetric.Visibility = IntervalMetric.Visibility = ProcessStatus.Visibility = Visibility.Collapsed;
+        Actions.Visibility = ChartPanel.Visibility = CaptureStats.Visibility = Visibility.Collapsed;
+        SubmitMetric.Visibility = ProcessStatus.Visibility = Visibility.Collapsed;
         Grid.SetColumn(CaptureStatus, 0);
         Grid.SetColumnSpan(CaptureStatus, 2);
         CaptureStatus.HorizontalAlignment = HorizontalAlignment.Left;
@@ -106,6 +109,7 @@ public partial class MainWindow : Window
 
         StopProcess();
         StopCapture();
+        ResetHistory();
         _target = target;
         SetTargetTitle(target.Title, target.ProcessId);
         PickButton.Content = Text("ChangeWindow");
@@ -120,7 +124,6 @@ public partial class MainWindow : Window
         try
         {
             _process = new ProcessFrameMonitor(target.ProcessId);
-            SetStatus(ProcessStatus, Text("NoPresents"));
         }
         catch (Exception ex) when (ex is Win32Exception or ExternalException or UnauthorizedAccessException or
                                    InvalidOperationException or IOException or NotSupportedException)
@@ -147,7 +150,6 @@ public partial class MainWindow : Window
             _device ??= NativeMethods.CreateCaptureDevice();
             operation = nameof(WindowCapture);
             _capture = new WindowCapture(item, _device);
-            RenderReading(false, null);
         }
         catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
@@ -172,11 +174,13 @@ public partial class MainWindow : Window
             Title = Text("AppTitle");
             StopProcess();
             StopCapture();
+            ResetHistory();
             SetStatus(ProcessStatus, Text("TargetClosed"));
-            SetStatus(CaptureStatus, Text("TargetClosed"));
             return;
         }
 
+        double? submitFps = null;
+        double? captureFps = null;
         if (_process is { } process)
         {
             if (process.Stopped)
@@ -186,10 +190,9 @@ public partial class MainWindow : Window
             }
             else
             {
-                var (fps, interval) = process.GetReading();
-                SubmitReading.Text = fps?.ToString(CultureInfo.CurrentCulture) ?? Text("NoReading");
-                IntervalReading.Text = interval?.ToString("0.0", CultureInfo.CurrentCulture) ?? Text("NoReading");
-                SetStatus(ProcessStatus, Text(fps.HasValue ? "ProcessActive" : "NoPresents"));
+                var fps = process.GetReading();
+                _seenSubmissions |= fps.HasValue;
+                submitFps = fps.HasValue ? fps.Value : _seenSubmissions ? 0 : null;
             }
         }
 
@@ -201,9 +204,42 @@ public partial class MainWindow : Window
             {
                 StopCapture();
             }
-            RenderReading(stopped, fps, failureCode);
+            else
+            {
+                _seenCaptureFrames |= fps.HasValue;
+                captureFps = fps ?? (_seenCaptureFrames ? 0 : null);
+            }
+            UpdateCaptureStatus(stopped, failureCode);
         }
+
+        Chart.AddSample(submitFps, captureFps);
+        ChartScale.Text = Chart.Scale.ToString("0", CultureInfo.CurrentCulture);
+        SubmitReading.Text = FormatFps(submitFps);
+        Reading.Text = FormatFps(captureFps);
+        UpdateStats();
     }
+
+    private void ResetHistory()
+    {
+        _seenSubmissions = _seenCaptureFrames = false;
+        Chart.Reset();
+        ChartScale.Text = Chart.Scale.ToString("0", CultureInfo.CurrentCulture);
+        UpdateStats();
+    }
+
+    private void UpdateStats()
+    {
+        SubmitP90.Text = FormatStat("P90Label", Chart.Submit.P90);
+        CaptureP90.Text = FormatStat("P90Label", Chart.Capture.P90);
+        SubmitAverage.Text = FormatStat("AverageLabel", Chart.Submit.Average);
+        CaptureAverage.Text = FormatStat("AverageLabel", Chart.Capture.Average);
+        SubmitPeak.Text = FormatStat("PeakLabel", Chart.Submit.Peak);
+        CapturePeak.Text = FormatStat("PeakLabel", Chart.Capture.Peak);
+    }
+
+    private string FormatStat(string label, double? fps) => $"{Text(label)} {FormatFps(fps)}";
+
+    private string FormatFps(double? fps) => fps?.ToString("0.#", CultureInfo.CurrentCulture) ?? Text("NoReading");
 
     private void StopProcess()
     {
@@ -218,7 +254,7 @@ public partial class MainWindow : Window
         finally
         {
             _process = null;
-            SubmitReading.Text = IntervalReading.Text = Text("NoReading");
+            SubmitReading.Text = Text("NoReading");
             SetStatus(ProcessStatus, string.Empty);
         }
     }
@@ -259,15 +295,17 @@ public partial class MainWindow : Window
         Title = processId is int pid
             ? string.Format(CultureInfo.CurrentCulture, Text("MonitoringWindowTitle"), name, pid)
             : string.Format(CultureInfo.CurrentCulture, Text("CapturingWindowTitle"), name);
-        StatusPanel.Visibility = Visibility.Visible;
     }
 
     internal void RenderReading(bool stopped, double? fps, int? failureCode = null)
     {
         Reading.Text = fps?.ToString("0", CultureInfo.CurrentCulture) ?? Text("NoReading");
-        SetStatus(CaptureStatus, failureCode is int code ? FormatCaptureError(code) :
-            Text(stopped ? "TargetClosed" : fps.HasValue ? "Capturing" : "NoFrames"));
+        UpdateCaptureStatus(stopped, failureCode);
     }
+
+    private void UpdateCaptureStatus(bool stopped, int? failureCode) =>
+        SetStatus(CaptureStatus, failureCode is int code ? FormatCaptureError(code) :
+            stopped ? Text("TargetClosed") : string.Empty);
 
     private string FormatCaptureError(int code) => string.Format(CultureInfo.CurrentCulture, Text("CaptureReadFailed"), code);
 
