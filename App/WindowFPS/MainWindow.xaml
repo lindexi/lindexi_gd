@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{StaticResource AppTitle}" Width="384" Height="330"
         MinWidth="384" MinHeight="330" WindowStartupLocation="CenterScreen"
-        Background="#EEF2FA" Foreground="#131923" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="16"
-        UseLayoutRounding="True" xml:lang="zh-CN">
+        Background="#EEF2FA" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="16" UseLayoutRounding="True" xml:lang="zh-CN">
     <Window.Icon>
         <DrawingImage>
             <DrawingImage.Drawing>
@@ -18,80 +18,70 @@
         </DrawingImage>
     </Window.Icon>
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Foreground" Value="White" />
-            <Setter Property="Background" Value="#005FB8" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Padding" Value="18,0" />
-            <Setter Property="MinWidth" Value="128" />
-            <Setter Property="Height" Value="42" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="7"
-                                BorderThickness="2" BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#0755A3" /></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#064686" /></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White" /></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Background" Value="#626D7B" /></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="Background" Value="#A6FFFFFF" />
+            <Setter Property="BorderBrush" Value="#328293AA" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="MetricValue" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="42" />
+            <Setter Property="Text" Value="{StaticResource NoReading}" />
+        </Style>
+        <Style x:Key="Secondary" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
     </Window.Resources>
-    <Grid Margin="24,14,24,20" MaxWidth="480">
+    <Grid Margin="16,12,16,16" MaxWidth="560">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="42" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid VerticalAlignment="Center">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="148" />
-                <ColumnDefinition Width="1" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="88" Margin="0,0,12,0">
-                <TextBlock x:Name="Reading" Text="{StaticResource NoReading}" FontSize="68" FontWeight="SemiBold"
-                           FontFamily="Segoe UI Variable Display, Segoe UI" Typography.NumeralAlignment="Tabular"
-                           AutomationProperties.Name="{StaticResource MetricLabel}" />
-            </Viewbox>
-            <Border Grid.Column="1" Height="32" Background="#ABB5C3" />
-            <TextBlock Grid.Column="2" Margin="18,0,0,0" FontSize="18" Foreground="#424B56"
-                       VerticalAlignment="Center" Text="{StaticResource MetricLabel}" />
-        </Grid>
-        <Grid Grid.Row="1" VerticalAlignment="Center">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="42" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid x:Name="EmptyIcon" Width="42" Height="42" IsHitTestVisible="False">
-                <Rectangle RadiusX="7" RadiusY="7" Stroke="#788594" StrokeThickness="1.5" StrokeDashArray="4 2" />
-                <Path Width="22" Height="19" Stretch="Uniform" Stroke="#667485" StrokeThickness="1.5"
-                      Data="M 1,5 H 21 M 2,1 H 20 Q 21,1 21,3 V 15 Q 21,17 19,17 H 3 Q 1,17 1,15 V 3 Q 1,1 2,1 Z" />
-            </Grid>
-            <Border x:Name="TargetIcon" Height="42" CornerRadius="7" Background="#3559C9" Visibility="Collapsed" IsHitTestVisible="False">
-                <Path Width="22" Height="19" Stretch="Uniform" Stroke="White" StrokeThickness="1.5"
-                      Data="M 1,5 H 21 M 2,1 H 20 Q 21,1 21,3 V 15 Q 21,17 19,17 H 3 Q 1,17 1,15 V 3 Q 1,1 2,1 Z" />
-            </Border>
-            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="TargetTitle" FontSize="17" TextTrimming="CharacterEllipsis"
-                           Text="{StaticResource ChooseWindowHint}" />
-                <StackPanel x:Name="Status" Margin="0,4,0,0" Orientation="Horizontal" Visibility="Collapsed">
-                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="0,0,8,0" />
-                    <TextBlock x:Name="StatusText" FontSize="14" Foreground="#424B56" />
+        <UniformGrid Rows="1" Margin="-4,0,-4,8">
+            <Border x:Name="SubmitMetric" Style="{StaticResource Panel}" Margin="4,0" Padding="10,8" ToolTip="{StaticResource SubmitHint}">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{StaticResource SubmitLabel}" HorizontalAlignment="Center" />
+                    <Viewbox Height="55" StretchDirection="DownOnly"><TextBlock x:Name="SubmitReading" Style="{StaticResource MetricValue}" /></Viewbox>
+                    <TextBlock Text="FPS" FontFamily="Consolas" Style="{StaticResource Secondary}" HorizontalAlignment="Center" />
                 </StackPanel>
-            </StackPanel>
+            </Border>
+            <Border x:Name="IntervalMetric" Style="{StaticResource Panel}" Margin="4,0" Padding="10,8" ToolTip="{StaticResource IntervalHint}">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{StaticResource IntervalLabel}" HorizontalAlignment="Center" />
+                    <Viewbox Height="55" StretchDirection="DownOnly"><TextBlock x:Name="IntervalReading" Style="{StaticResource MetricValue}" /></Viewbox>
+                    <TextBlock Text="ms" FontFamily="Consolas" Style="{StaticResource Secondary}" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Panel}" Margin="4,0" Padding="10,8" ToolTip="{StaticResource CaptureHint}">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{StaticResource MetricLabel}" HorizontalAlignment="Center" />
+                    <Viewbox Height="55" StretchDirection="DownOnly"><TextBlock x:Name="Reading" Style="{StaticResource MetricValue}" /></Viewbox>
+                    <TextBlock Text="FPS" FontFamily="Consolas" Style="{StaticResource Secondary}" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+        <Grid x:Name="StatusPanel" Grid.Row="1" Margin="0,0,0,10" MinHeight="22" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <TextBlock x:Name="ProcessStatus" Style="{StaticResource Secondary}" VerticalAlignment="Center" />
+            <TextBlock x:Name="CaptureStatus" Grid.Column="1" Style="{StaticResource Secondary}" VerticalAlignment="Center" HorizontalAlignment="Right" />
         </Grid>
-        <Grid Grid.Row="2">
-            <CheckBox x:Name="TopmostCheckBox" HorizontalAlignment="Left" VerticalAlignment="Center"
-                      VerticalContentAlignment="Center" Padding="6,0,0,0"
-                      Content="{StaticResource KeepWindowOnTop}" IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" />
-            <Button x:Name="PickButton" HorizontalAlignment="Right" Content="{StaticResource ChooseWindow}" Click="OnPickWindow" />
+        <Grid x:Name="Actions" Grid.Row="2">
+            <CheckBox x:Name="TopmostCheckBox" HorizontalAlignment="Left" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                      Padding="5,0,0,0" Content="{StaticResource KeepWindowOnTop}"
+                      IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" />
+            <Button x:Name="PickButton" HorizontalAlignment="Right" Style="{StaticResource AccentButton}"
+                    Content="{StaticResource ChooseWindow}" Click="OnPickWindow" />
         </Grid>
     </Grid>
 </Window>
