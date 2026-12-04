@@ -43,7 +43,7 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid Margin="26,14,20,20" MaxWidth="480">
+    <Grid Margin="24,14,24,20" MaxWidth="480">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="*" />
@@ -51,7 +51,7 @@
         </Grid.RowDefinitions>
         <Grid VerticalAlignment="Center">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="174" />
+                <ColumnDefinition Width="148" />
                 <ColumnDefinition Width="1" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -78,19 +78,20 @@
                 <Path Width="22" Height="19" Stretch="Uniform" Stroke="White" StrokeThickness="1.5"
                       Data="M 1,5 H 21 M 2,1 H 20 Q 21,1 21,3 V 15 Q 21,17 19,17 H 3 Q 1,17 1,15 V 3 Q 1,1 2,1 Z" />
             </Border>
-            <TextBlock Grid.Column="1" x:Name="TargetTitle" Margin="16,0,0,0" FontSize="17" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" Text="{StaticResource ChooseWindowHint}" />
+            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TargetTitle" FontSize="17" TextTrimming="CharacterEllipsis"
+                           Text="{StaticResource ChooseWindowHint}" />
+                <StackPanel x:Name="Status" Margin="0,4,0,0" Orientation="Horizontal" Visibility="Collapsed">
+                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="0,0,8,0" />
+                    <TextBlock x:Name="StatusText" FontSize="14" Foreground="#424B56" />
+                </StackPanel>
+            </StackPanel>
         </Grid>
         <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel x:Name="Status" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                <Ellipse x:Name="StatusDot" Width="11" Height="11" Margin="0,0,11,0" />
-                <TextBlock x:Name="StatusText" Foreground="#303944" />
-            </StackPanel>
-            <Button Grid.Column="1" x:Name="PickButton" Content="{StaticResource ChooseWindow}" Click="OnPickWindow" />
+            <CheckBox x:Name="TopmostCheckBox" HorizontalAlignment="Left" VerticalAlignment="Center"
+                      VerticalContentAlignment="Center" Padding="6,0,0,0"
+                      Content="{StaticResource KeepWindowOnTop}" IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" />
+            <Button x:Name="PickButton" HorizontalAlignment="Right" Content="{StaticResource ChooseWindow}" Click="OnPickWindow" />
         </Grid>
     </Grid>
 </Window>
