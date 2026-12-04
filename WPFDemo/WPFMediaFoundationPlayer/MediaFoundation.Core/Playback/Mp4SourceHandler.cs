@@ -19,13 +19,17 @@ internal static class Mp4OpenContinuation
             started = true;
             accept(await Mp4SourceHandler.OpenAsync(path));
         }
-        catch (Exception error) when (error is COMException or InvalidCastException)
+        catch (Exception error) when (error is COMException or InvalidCastException or EntryPointNotFoundException or
+                                          DllNotFoundException or BadImageFormatException)
         {
             fail(error);
         }
         finally
         {
-            if (started) PInvoke.MFShutdown();
+            if (started)
+            {
+                PInvoke.MFShutdown();
+            }
         }
     }
 }
@@ -47,12 +51,19 @@ internal static unsafe class Mp4SourceHandler
         try
         {
             fixed (char* name = path)
-                PInvoke.MFCreateFile(MF_FILE_ACCESSMODE.MF_ACCESSMODE_READ,
+            {
+                PInvoke.MFCreateFile
+                (
+                    MF_FILE_ACCESSMODE.MF_ACCESSMODE_READ,
                     MF_FILE_OPENMODE.MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_FILE_FLAGS.MF_FILEFLAGS_NONE,
-                    new PCWSTR(name), &stream).ThrowOnFailure();
+                    new PCWSTR(name), &stream
+                ).ThrowOnFailure();
+            }
+
             stage = "CoCreateInstance(MP4 byte-stream handler)";
             Guid clsid = s_handlerClass, iid = typeof(IMFByteStreamHandler).GUID;
-            PInvoke.CoCreateInstance(&clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&handler).ThrowOnFailure();
+            PInvoke.CoCreateInstance
+                (&clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&handler).ThrowOnFailure();
             var completion = new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);
             callback = (Callback*)NativeMemory.AllocZeroed((nuint)sizeof(Callback));
             callback->Vtable = s_vtable;
@@ -61,20 +72,35 @@ internal static unsafe class Mp4SourceHandler
             handler->AddRef();
             callback->Handler = handler;
             stage = "IMFByteStreamHandler.BeginCreateObject";
-            handler->BeginCreateObject(stream, default(PCWSTR), ResolutionMediaSource,
-                null, null, (IMFAsyncCallback*)callback, null).ThrowOnFailure();
+            handler->BeginCreateObject
+            (
+                stream, default(PCWSTR), ResolutionMediaSource,
+                null, null, (IMFAsyncCallback*)callback, null
+            ).ThrowOnFailure();
             return completion.Task;
         }
         catch (COMException error)
         {
-            System.Diagnostics.Trace.WriteLine($"Direct MP4 stage={stage} HRESULT=0x{error.HResult:X8}", "MediaFoundation.Core");
+            System.Diagnostics.Trace.WriteLine
+                ($"Direct MP4 stage={stage} HRESULT=0x{error.HResult:X8}", "MediaFoundation.Core");
             throw;
         }
         finally
         {
-            if (callback != null) ReleaseCore(callback);
-            if (handler != null) handler->Release();
-            if (stream != null) stream->Release();
+            if (callback != null)
+            {
+                ReleaseCore(callback);
+            }
+
+            if (handler != null)
+            {
+                handler->Release();
+            }
+
+            if (stream != null)
+            {
+                stream->Release();
+            }
         }
     }
 
@@ -100,10 +126,22 @@ internal static unsafe class Mp4SourceHandler
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int QueryInterface(Callback* self, Guid* iid, void** result)
     {
-        if (result == null) return unchecked((int)0x80004003);
+        if (result == null)
+        {
+            return unchecked((int)0x80004003);
+        }
+
         *result = null;
-        if (iid == null) return unchecked((int)0x80004003);
-        if (*iid != s_unknownId && *iid != s_callbackId) return unchecked((int)0x80004002);
+        if (iid == null)
+        {
+            return unchecked((int)0x80004003);
+        }
+
+        if (*iid != s_unknownId && *iid != s_callbackId)
+        {
+            return unchecked((int)0x80004002);
+        }
+
         Interlocked.Increment(ref self->References);
         *result = self;
         return 0;
@@ -120,10 +158,19 @@ internal static unsafe class Mp4SourceHandler
         int references = Interlocked.Decrement(ref self->References);
         if (references == 0)
         {
-            if (self->Handler != null) self->Handler->Release();
-            if (self->Completion != 0) GCHandle.FromIntPtr(self->Completion).Free();
+            if (self->Handler != null)
+            {
+                self->Handler->Release();
+            }
+
+            if (self->Completion != 0)
+            {
+                GCHandle.FromIntPtr(self->Completion).Free();
+            }
+
             NativeMemory.Free(self);
         }
+
         return (uint)references;
     }
 
@@ -141,21 +188,40 @@ internal static unsafe class Mp4SourceHandler
             MF_OBJECT_TYPE kind;
             self->Handler->EndCreateObject(result, &kind, &resolved).ThrowOnFailure();
             if (kind != MF_OBJECT_TYPE.MF_OBJECT_MEDIASOURCE || resolved == null)
+            {
                 throw new InvalidCastException();
+            }
+
             Guid iid = typeof(IMFMediaSource).GUID;
             resolved->QueryInterface(&iid, (void**)&source).ThrowOnFailure();
-            if (completion.TrySetResult((nint)source)) source = null;
+            if (completion.TrySetResult((nint)source))
+            {
+                source = null;
+            }
         }
         catch (Exception error)
         {
-            System.Diagnostics.Trace.WriteLine($"Direct MP4 stage=IMFByteStreamHandler.EndCreateObject/QueryInterface HRESULT=0x{error.HResult:X8}", "MediaFoundation.Core");
+            System.Diagnostics.Trace.WriteLine
+            (
+                $"Direct MP4 stage=IMFByteStreamHandler.EndCreateObject/QueryInterface HRESULT=0x{error.HResult:X8}",
+                "MediaFoundation.Core"
+            );
             completion.TrySetException(error);
         }
         finally
         {
-            if (source != null) { source->Shutdown(); source->Release(); }
-            if (resolved != null) resolved->Release();
+            if (source != null)
+            {
+                source->Shutdown();
+                source->Release();
+            }
+
+            if (resolved != null)
+            {
+                resolved->Release();
+            }
         }
+
         return 0;
     }
 }

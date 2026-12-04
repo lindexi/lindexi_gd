@@ -21,6 +21,7 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     private readonly HWND _window;
     private IMFPMediaPlayer* _player;
     private IMFMediaSource* _directSource;
+    private bool _mediaItemCreated;
     private bool _directMfStarted;
     private NativeCallback? _callback;
 
@@ -32,7 +33,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     /// <summary>创建指定缩放位置的 MFPlay D3DImage 会话；未指定策略的无参入口默认 MixerOutput。</summary>
     public static MediaPlaybackSession CreateD3DImageSession(VideoScalingMode scalingMode)
     {
-        if (!Enum.IsDefined(scalingMode)) throw new ArgumentOutOfRangeException(nameof(scalingMode));
+        if (!Enum.IsDefined(scalingMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scalingMode));
+        }
+
         var session = CreateD3DImageSession();
         session._scalingMode = scalingMode;
         return session;
@@ -52,7 +57,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     public void RequestVideoTarget(int width, int height)
     {
         Verify();
-        if (width < 0 || height < 0) throw new ArgumentOutOfRangeException(nameof(width));
+        if (width < 0 || height < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width));
+        }
+
         _prototypePresenter?.RequestTarget(width, height);
     }
 
@@ -120,7 +129,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         {
             BOOL selected = default;
             item->GetStreamSelection(index, &selected).ThrowOnFailure();
-            if (!selected) continue;
+            if (!selected)
+            {
+                continue;
+            }
+
             Guid key = PInvoke.MF_MT_MAJOR_TYPE;
             PROPVARIANT value = default;
             bool video;
@@ -135,7 +148,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                 PInvoke.PropVariantClear(&value).ThrowOnFailure();
             }
 
-            if (!video) continue;
+            if (!video)
+            {
+                continue;
+            }
+
             _prototypePresenter = new EVRPrototypePresenter(_scalingMode);
             IMFMediaSink* sink = null;
             Guid iid = IMFMediaSink.IID_Guid;
@@ -172,8 +189,15 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
             }
             finally
             {
-                if (presenter != 0) Marshal.Release(presenter);
-                if (renderer != null) renderer->Release();
+                if (presenter != 0)
+                {
+                    Marshal.Release(presenter);
+                }
+
+                if (renderer != null)
+                {
+                    renderer->Release();
+                }
             }
 
             break;
@@ -205,12 +229,22 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     public MediaPlaybackSession(nint videoWindowHandle)
     {
         if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+        {
             throw new InvalidOperationException(SR.Current.StaRequired);
+        }
+
         _context = SynchronizationContext.Current ?? throw new InvalidOperationException(SR.Current.ContextRequired);
         if (_context.GetType() == typeof(SynchronizationContext))
+        {
             throw new InvalidOperationException(SR.Current.ContextRequired);
+        }
+
         _window = new HWND(videoWindowHandle);
-        if (!PInvoke.IsWindow(_window)) throw new ArgumentException(SR.Current.InvalidWindow, nameof(videoWindowHandle));
+        if (!PInvoke.IsWindow(_window))
+        {
+            throw new ArgumentException(SR.Current.InvalidWindow, nameof(videoWindowHandle));
+        }
+
         PInvoke.CoInitializeEx(null, COINIT.COINIT_APARTMENTTHREADED).ThrowOnFailure();
         _comInitialized = true;
     }
@@ -318,14 +352,21 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         set
         {
             Verify();
-            if (!double.IsFinite(value) || value < 0 || value > 1) throw new ArgumentOutOfRangeException(nameof(value));
+            if (!double.IsFinite(value) || value < 0 || value > 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
             if (_player != null)
             {
                 _player->SetVolume((float)value);
                 float actual = 0;
                 _player->GetVolume(&actual);
                 Trace.WriteLine($"MFPlay native volume requested={value} actual={actual}", "MediaFoundation.Core");
-                if (Math.Abs(actual - value) > 0.001) throw new COMException(SR.Current.NativeFailure);
+                if (Math.Abs(actual - value) > 0.001)
+                {
+                    throw new COMException(SR.Current.NativeFailure);
+                }
             }
 
             _volume = value;
@@ -349,7 +390,10 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                 BOOL actual = default;
                 _player->GetMute(&actual);
                 Trace.WriteLine($"MFPlay native mute requested={value} actual={(bool)actual}", "MediaFoundation.Core");
-                if ((bool)actual != value) throw new COMException(SR.Current.NativeFailure);
+                if ((bool)actual != value)
+                {
+                    throw new COMException(SR.Current.NativeFailure);
+                }
             }
 
             _muted = value;
@@ -371,8 +415,15 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         {
             Verify();
             if (!double.IsFinite(value) || value <= 0 || value > float.MaxValue || (float)value == 0)
+            {
                 throw new ArgumentOutOfRangeException(nameof(value));
-            if (IsReady) ApplyRate(value);
+            }
+
+            if (IsReady)
+            {
+                ApplyRate(value);
+            }
+
             _rate = value;
         }
     }
@@ -403,7 +454,10 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!source.IsAbsoluteUri || !source.IsFile)
+        {
             throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
+        }
+
         Open(source, true);
     }
 
@@ -413,7 +467,10 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         ArgumentNullException.ThrowIfNull(source);
         if (!source.IsAbsoluteUri || !source.IsFile ||
             !Path.GetExtension(source.LocalPath).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+        {
             throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
+        }
+
         Open(source, false, directMp4: true);
     }
 
@@ -421,9 +478,16 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     {
         Verify();
         ArgumentNullException.ThrowIfNull(source);
-        if (!source.IsAbsoluteUri) throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
+        if (!source.IsAbsoluteUri)
+        {
+            throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
+        }
+
         Trace.WriteLine
-            ($"MFPlay Open {SourceDiagnostics.Describe(source, source.IsFile ? null : source.AbsoluteUri)}", "MediaFoundation.Core");
+        (
+            $"MFPlay Open {SourceDiagnostics.Describe(source, source.IsFile ? null : source.AbsoluteUri)}",
+            "MediaFoundation.Core"
+        );
         ReleasePlayer();
         this._source = source;
         _position = _duration = TimeSpan.Zero;
@@ -450,14 +514,24 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                 _directMfStarted = true;
                 var request = _callback;
                 SetState(PlaybackState.Opening);
-                if (!ReferenceEquals(request, _callback)) return;
-                _ = Mp4OpenContinuation.RunAsync(source.LocalPath, result => AcceptDirectSource(result, request), error =>
+                if (!ReferenceEquals(request, _callback))
                 {
-                    if (request != null && ReferenceEquals(request, _callback))
-                        ReportFailure(error, "direct MP4 byte-stream handler / MFPlay source submission");
-                });
+                    return;
+                }
+
+                _ = Mp4OpenContinuation.RunAsync
+                (
+                    source.LocalPath, result => AcceptDirectSource(result, request), error =>
+                    {
+                        if (request != null && ReferenceEquals(request, _callback))
+                        {
+                            ReportFailure(error, "direct MP4 byte-stream handler / MFPlay source submission");
+                        }
+                    }
+                );
                 return;
             }
+
             if (source.IsFile && !useLocalPath)
             {
                 IMFByteStream* stream = null;
@@ -467,26 +541,40 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                     string path = source.LocalPath;
                     fixed (char* text =
                                path)
+                    {
                         PInvoke.MFCreateFile
                         (
                             MF_FILE_ACCESSMODE.MF_ACCESSMODE_READ, MF_FILE_OPENMODE.MF_OPENMODE_FAIL_IF_NOT_EXIST,
                             MF_FILE_FLAGS.MF_FILEFLAGS_NONE, new PCWSTR(text), &stream
                         ).ThrowOnFailure();
+                    }
+
                     stage = "IMFPMediaPlayer.CreateMediaItemFromObject";
-                    Trace.WriteLine($"MFPlay request stage={stage} source=IMFByteStream async=true", "MediaFoundation.Core");
+                    Trace.WriteLine
+                        ($"MFPlay request stage={stage} source=IMFByteStream async=true", "MediaFoundation.Core");
                     _player->CreateMediaItemFromObject((IUnknown*)stream, false, 0, null);
                 }
                 finally
                 {
-                    if (stream != null) stream->Release();
+                    if (stream != null)
+                    {
+                        stream->Release();
+                    }
                 }
             }
             else
             {
                 stage = "IMFPMediaPlayer.CreateMediaItemFromURL";
-                Trace.WriteLine($"MFPlay request stage={stage} source={(useLocalPath ? "local-path" : "url")} async=true", "MediaFoundation.Core");
+                Trace.WriteLine
+                (
+                    $"MFPlay request stage={stage} source={(useLocalPath ? "local-path" : "url")} async=true",
+                    "MediaFoundation.Core"
+                );
                 string url = useLocalPath ? source.LocalPath : source.AbsoluteUri;
-                fixed (char* text = url) _player->CreateMediaItemFromURL(new PCWSTR(text), false, 0, null);
+                fixed (char* text = url)
+                {
+                    _player->CreateMediaItemFromURL(new PCWSTR(text), false, 0, null);
+                }
             }
         }
         catch (COMException error)
@@ -511,8 +599,12 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
             source->Release();
             return;
         }
+
         _directSource = source;
-        Trace.WriteLine("Direct MP4 stage=IMFPMediaPlayer.CreateMediaItemFromObject source=IMFMediaSource", "MediaFoundation.Core");
+        Trace.WriteLine
+        (
+            "Direct MP4 stage=IMFPMediaPlayer.CreateMediaItemFromObject source=IMFMediaSource", "MediaFoundation.Core"
+        );
         _player->CreateMediaItemFromObject((IUnknown*)source, false, 0, null);
     }
 
@@ -523,7 +615,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         if (_state == PlaybackState.Ended || _seekInFlight || _stopping)
         {
             _playAfterSeek = true;
-            if (_state == PlaybackState.Ended) QueueSeek(TimeSpan.Zero);
+            if (_state == PlaybackState.Ended)
+            {
+                QueueSeek(TimeSpan.Zero);
+            }
+
             return;
         }
 
@@ -543,7 +639,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     {
         VerifyReady();
         _playAfterSeek = false;
-        if (_stopping) return;
+        if (_stopping)
+        {
+            return;
+        }
+
         _stopping = true;
         _stopConfirmed = false;
         _pendingSeek = TimeSpan.Zero;
@@ -554,8 +654,16 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     public void Seek(TimeSpan position)
     {
         VerifyReady();
-        if (position < TimeSpan.Zero) position = TimeSpan.Zero;
-        if (_duration > TimeSpan.Zero && position > _duration) position = _duration;
+        if (position < TimeSpan.Zero)
+        {
+            position = TimeSpan.Zero;
+        }
+
+        if (_duration > TimeSpan.Zero && position > _duration)
+        {
+            position = _duration;
+        }
+
         QueueSeek(position);
     }
 
@@ -564,7 +672,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     {
         Verify();
         _prototypePresenter?.RefreshStatus(out _videoWidth, out _videoHeight);
-        if (!IsReady || _seekInFlight || _stopping || _state == PlaybackState.Ended) return;
+        if (!IsReady || _seekInFlight || _stopping || _state == PlaybackState.Ended)
+        {
+            return;
+        }
+
         PROPVARIANT value = default;
         Guid format = PInvoke.MFP_POSITIONTYPE_100NS;
         try
@@ -582,7 +694,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     public void ResizeVideo()
     {
         Verify();
-        if (_player == null || !_hasVideo || _state is not (PlaybackState.Playing or PlaybackState.Paused)) return;
+        if (_player == null || !_hasVideo || _state is not (PlaybackState.Playing or PlaybackState.Paused))
+        {
+            return;
+        }
+
         var renderingPlayer = _player;
         renderingPlayer->AddRef();
         try
@@ -601,14 +717,21 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
 
     private void Verify()
     {
-        if (Environment.CurrentManagedThreadId != _threadId) throw new InvalidOperationException(SR.Current.WrongThread);
+        if (Environment.CurrentManagedThreadId != _threadId)
+        {
+            throw new InvalidOperationException(SR.Current.WrongThread);
+        }
+
         ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
     private void VerifyReady()
     {
         Verify();
-        if (!IsReady) throw new InvalidOperationException(SR.Current.NotReady);
+        if (!IsReady)
+        {
+            throw new InvalidOperationException(SR.Current.NotReady);
+        }
     }
 
     private void ApplyRate(double value)
@@ -633,13 +756,21 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     private void QueueSeek(TimeSpan target)
     {
         _pendingSeek = target;
-        if (_seekInFlight || _stopping) return;
+        if (_seekInFlight || _stopping)
+        {
+            return;
+        }
+
         IssueSeek();
     }
 
     private void IssueSeek()
     {
-        if (_pendingSeek is not { } target) return;
+        if (_pendingSeek is not { } target)
+        {
+            return;
+        }
+
         PROPVARIANT value = default;
         value.Anonymous.Anonymous.vt = VARENUM.VT_I8;
         value.Anonymous.Anonymous.Anonymous.hVal = target.Ticks;
@@ -653,7 +784,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     internal void HandleNotification(NativeCallback sender, NativeCallback.Notification notification)
     {
         Verify();
-        if (!ReferenceEquals(_callback, sender)) return;
+        if (!ReferenceEquals(_callback, sender))
+        {
+            return;
+        }
+
         Trace.WriteLine
         (
             $"MFPlay event={notification.Type} hr={notification.Result} state={_state} nativeState={notification.NativeState} callbackThread={notification.CallbackThreadId} hasMediaItem={notification.Item != 0}",
@@ -662,11 +797,15 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         if (notification.Result.Failed)
         {
             Exception error = Marshal.GetExceptionForHR
-                (notification.Result.Value, new IntPtr(-1)) ?? new COMException(SR.Current.NativeFailure, notification.Result.Value);
+                (notification.Result.Value, new IntPtr(-1)) ?? new COMException
+                (SR.Current.NativeFailure, notification.Result.Value);
             // The asynchronous callback supplies an HRESULT, not an exception with a stack.
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.SetCurrentStackTrace(error);
             if (notification.Type == MFP_EVENT_TYPE.MFP_EVENT_TYPE_RATE_SET)
+            {
                 error = new NotSupportedException(SR.Current.UnsupportedRate, error);
+            }
+
             ReportFailure(error, $"callback:{notification.Type}");
             return;
         }
@@ -679,7 +818,8 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         {
             ReportFailure(error, $"processing:{notification.Type}");
         }
-        catch (NotSupportedException error)
+        catch (Exception error) when (error is NotSupportedException or EntryPointNotFoundException or
+                                          DllNotFoundException or BadImageFormatException)
         {
             ReportFailure(error, $"processing:{notification.Type}");
         }
@@ -690,33 +830,70 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         switch (notification.Type)
         {
             case MFP_EVENT_TYPE.MFP_EVENT_TYPE_MEDIAITEM_CREATED:
-                if (notification.Item == 0) throw new COMException(SR.Current.NativeFailure);
-                if (_prototype) InstallPrototypeSink((IMFPMediaItem*)notification.Item);
+                if (notification.Item == 0)
+                {
+                    throw new COMException(SR.Current.NativeFailure);
+                }
+
+                _mediaItemCreated = true;
+                if (_prototype)
+                {
+                    InstallPrototypeSink((IMFPMediaItem*)notification.Item);
+                }
+
                 _player->SetMediaItem((IMFPMediaItem*)notification.Item);
                 break;
             case MFP_EVENT_TYPE.MFP_EVENT_TYPE_MEDIAITEM_SET:
-                ReadMetadata();
+                ReadMetadata(notification.Result, notification.StreamRenderingResults);
                 // The video renderer exists only after MEDIAITEM_SET.
-                if (_hasVideo && !_prototype) _player->SetAspectRatioMode(0x00000001); // MFP_AR_MODE_PRESERVE_PICTURE
+                if (_hasVideo && !_prototype)
+                {
+                    _player->SetAspectRatioMode(0x00000001); // MFP_AR_MODE_PRESERVE_PICTURE
+                }
+
                 _player->SetVolume((float)_volume);
                 _player->SetMute(_muted);
-                if (_rate != 1) ApplyRate(_rate);
+                if (_rate != 1)
+                {
+                    ApplyRate(_rate);
+                }
+
                 SetState(PlaybackState.Stopped);
-                if (!_disposed && ReferenceEquals(_callback, sender)) MediaOpened?.Invoke(this, EventArgs.Empty);
+                if (!_disposed && ReferenceEquals(_callback, sender))
+                {
+                    MediaOpened?.Invoke(this, EventArgs.Empty);
+                }
+
                 break;
             case MFP_EVENT_TYPE.MFP_EVENT_TYPE_PLAY:
-                if (!_stopping) SetState(PlaybackState.Playing);
+                if (!_stopping)
+                {
+                    SetState(PlaybackState.Playing);
+                }
+
                 break;
             case MFP_EVENT_TYPE.MFP_EVENT_TYPE_PAUSE:
-                if (!_stopping) SetState(PlaybackState.Paused);
+                if (!_stopping)
+                {
+                    SetState(PlaybackState.Paused);
+                }
+
                 break;
             case MFP_EVENT_TYPE.MFP_EVENT_TYPE_STOP:
                 _stopConfirmed = true;
-                if (_stopping && !_seekInFlight) IssueSeek();
+                if (_stopping && !_seekInFlight)
+                {
+                    IssueSeek();
+                }
+
                 break;
             case MFP_EVENT_TYPE.MFP_EVENT_TYPE_POSITION_SET:
                 _seekInFlight = false;
-                if (_stopping && !_stopConfirmed) break;
+                if (_stopping && !_stopConfirmed)
+                {
+                    break;
+                }
+
                 if (_pendingSeek.HasValue)
                 {
                     IssueSeek();
@@ -727,7 +904,10 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                 {
                     _stopping = false;
                     SetState(PlaybackState.Stopped);
-                    if (_disposed || !ReferenceEquals(_callback, sender)) return;
+                    if (_disposed || !ReferenceEquals(_callback, sender))
+                    {
+                        return;
+                    }
                 }
 
                 if (_playAfterSeek)
@@ -735,14 +915,25 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                     _playAfterSeek = false;
                     _player->Play();
                 }
-                else if (_state == PlaybackState.Ended) SetState(PlaybackState.Paused);
+                else if (_state == PlaybackState.Ended)
+                {
+                    SetState(PlaybackState.Paused);
+                }
 
                 break;
             case MFP_EVENT_TYPE.MFP_EVENT_TYPE_PLAYBACK_ENDED:
-                if (_stopping) break;
+                if (_stopping)
+                {
+                    break;
+                }
+
                 _position = _duration;
                 SetState(PlaybackState.Ended);
-                if (_disposed || !ReferenceEquals(_callback, sender)) return;
+                if (_disposed || !ReferenceEquals(_callback, sender))
+                {
+                    return;
+                }
+
                 PlaybackEnded?.Invoke(this, EventArgs.Empty);
                 if (!_disposed && ReferenceEquals(_callback, sender) && _looping && _state == PlaybackState.Ended)
                 {
@@ -756,7 +947,7 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         }
     }
 
-    private void ReadMetadata()
+    private void ReadMetadata(HRESULT setResult, uint[]? renderingResults)
     {
         IMFPMediaItem* item = null;
         _player->GetMediaItem(&item);
@@ -790,12 +981,56 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                     ($"MFPlay track selection diagnostic HRESULT=0x{error.HResult:X8}", "MediaFoundation.Core");
             }
 
+#if MF_EVR_FAILURE_TEST && MF_REGISTRY_TEST
+            if (_directSource != null && !_prototype && Environment.GetEnvironmentVariable("MF_TEST_DIRECT_HWND_FAILURE") == "1")
+                renderingResults = [0, 0x80070005];
+#endif
+            if (renderingResults != null)
+            {
+                HRESULT firstFailure = default;
+                for (int index = 0; index < renderingResults.Length; index++)
+                {
+                    var result = new HRESULT(unchecked((int)renderingResults[index]));
+                    Trace.WriteLine($"MFPlay stream sink index={index} HRESULT={result}", "MediaFoundation.Core");
+                    if (result.Failed && !firstFailure.Failed)
+                    {
+                        firstFailure = result;
+                    }
+                }
+
+                EVRPrototypePresenter.Check(firstFailure, "MFP_PKEY_StreamRenderingResults");
+            }
+            else if (setResult.Value == 1)
+            {
+                Trace.WriteLine
+                    ("MFPlay MEDIAITEM_SET S_FALSE without per-stream connection results", "MediaFoundation.Core");
+                EVRPrototypePresenter.Check(HRESULT.MF_E_INVALIDREQUEST, "MEDIAITEM_SET(S_FALSE)");
+            }
+
             if (_hasVideo && _prototypePresenter != null)
+            {
                 _prototypePresenter.RefreshStatus(out _videoWidth, out _videoHeight);
+            }
+
             if (_hasVideo && !_prototype)
             {
                 SIZE size = default;
-                _player->GetNativeVideoSize(&size, null);
+                var sizeResult = _player->GetNativeVideoSize(&size, null);
+                Trace.WriteLine
+                (
+                    $"MFPlay HWND GetNativeVideoSize HRESULT={sizeResult} size={size.cx}x{size.cy}",
+                    "MediaFoundation.Core"
+                );
+                if (setResult.Value == 1)
+                {
+                    EVRPrototypePresenter.Check(sizeResult, "IMFPMediaPlayer.GetNativeVideoSize");
+                    if (size.cx <= 0 || size.cy <= 0)
+                    {
+                        EVRPrototypePresenter.Check
+                            (HRESULT.MF_E_INVALIDREQUEST, "MEDIAITEM_SET(S_FALSE): HWND video unavailable");
+                    }
+                }
+
                 _videoWidth = size.cx;
                 _videoHeight = size.cy;
             }
@@ -820,7 +1055,10 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         }
         finally
         {
-            if (item != null) item->Release();
+            if (item != null)
+            {
+                item->Release();
+            }
         }
     }
 
@@ -837,23 +1075,35 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
 
     private void ReportFailure(Exception error, string stage)
     {
-        Trace.TraceError("MFPlay failure: stage={0} state={1} prototype={2} HRESULT=0x{3:X8} {4}",
-            stage, _state, _prototype, error.HResult, error);
+        Trace.TraceError
+        (
+            "MFPlay failure: stage={0} state={1} prototype={2} HRESULT=0x{3:X8} {4}",
+            stage, _state, _prototype, error.HResult, error
+        );
+        bool mediaItemCreated = _mediaItemCreated;
         ReleasePlayer();
         var current = _callback;
         SetState(PlaybackState.Failed);
-        if (!_disposed && ReferenceEquals(_callback, current)) Failed?.Invoke(this, new PlaybackFailedEventArgs(error));
+        if (!_disposed && ReferenceEquals(_callback, current))
+        {
+            Failed?.Invoke(this, new PlaybackFailedEventArgs(error, mediaItemCreated));
+        }
     }
 
     private void SetState(PlaybackState value)
     {
-        if (_state == value) return;
+        if (_state == value)
+        {
+            return;
+        }
+
         _state = value;
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ReleasePlayer()
     {
+        _mediaItemCreated = false;
         if (_prototypePresenter != null)
         {
             SurfaceReleasing?.Invoke(this, EventArgs.Empty);
@@ -864,7 +1114,11 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
         _callback = null;
         var old = _player;
         _player = null;
-        if (old == null) return;
+        if (old == null)
+        {
+            return;
+        }
+
         try
         {
             old->Shutdown();
@@ -878,11 +1132,13 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
                 _directSource->Release();
                 _directSource = null;
             }
+
             if (_directMfStarted)
             {
                 PInvoke.MFShutdown();
                 _directMfStarted = false;
             }
+
             if (_prototypeSink != null)
             {
                 var hr = _prototypeSink->Shutdown();
@@ -899,8 +1155,16 @@ public sealed unsafe class MediaPlaybackSession : IPlaybackSession
     /// <summary>在创建线程释放原生管线及 COM 引用；已排队的回调被丢弃。可重复调用。</summary>
     public void Dispose()
     {
-        if (Environment.CurrentManagedThreadId != _threadId) throw new InvalidOperationException(SR.Current.WrongThread);
-        if (_disposed) return;
+        if (Environment.CurrentManagedThreadId != _threadId)
+        {
+            throw new InvalidOperationException(SR.Current.WrongThread);
+        }
+
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         try
         {

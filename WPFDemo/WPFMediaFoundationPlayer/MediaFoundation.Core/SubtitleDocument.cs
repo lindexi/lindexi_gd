@@ -20,15 +20,22 @@ public sealed class SubtitleDocument
         {
             var cue = snapshot[i];
             if (cue is null || cue.Start < TimeSpan.Zero || cue.End <= cue.Start || string.IsNullOrWhiteSpace(cue.Text))
+            {
                 throw new ArgumentException(SR.Current.SubtitleInvalidCue.ToString(i), nameof(cues));
+            }
         }
+
         _cues = snapshot.OrderBy(cue => cue.Start).ToArray();
         Cues = Array.AsReadOnly(_cues);
         _maximumEnds = new TimeSpan[_cues.Length];
         TimeSpan end = TimeSpan.Zero;
         for (int i = 0; i < _cues.Length; i++)
         {
-            if (_cues[i].End > end) end = _cues[i].End;
+            if (_cues[i].End > end)
+            {
+                end = _cues[i].End;
+            }
+
             _maximumEnds[i] = end;
         }
     }
@@ -43,24 +50,43 @@ public sealed class SubtitleDocument
         while (low < high)
         {
             int middle = low + (high - low) / 2;
-            if (_cues[middle].Start <= position) low = middle + 1;
-            else high = middle;
+            if (_cues[middle].Start <= position)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
         }
+
         int last = low - 1;
         int first = last;
-        while (first >= 0 && _maximumEnds[first] > position) first--;
+        while (first >= 0 && _maximumEnds[first] > position)
+        {
+            first--;
+        }
+
         string? single = null;
         StringBuilder? combined = null;
         for (int i = first + 1; i <= last; i++)
         {
-            if (_cues[i].End <= position) continue;
-            if (single == null) single = _cues[i].Text;
+            if (_cues[i].End <= position)
+            {
+                continue;
+            }
+
+            if (single == null)
+            {
+                single = _cues[i].Text;
+            }
             else
             {
                 combined ??= new StringBuilder(single);
                 combined.Append('\n').Append(_cues[i].Text);
             }
         }
+
         return combined?.ToString() ?? single ?? string.Empty;
     }
 }

@@ -14,7 +14,8 @@ internal static class RegistryFallbackTest
 {
     internal static async Task<int> RunAsync(string mode, string path)
     {
-        using var writer = new StreamWriter(Path.Combine(AppContext.BaseDirectory, $"registry-{mode}.log")) { AutoFlush = true };
+        using var writer = new StreamWriter(Path.Combine(AppContext.BaseDirectory, $"registry-{mode}.log")) { AutoFlush
+ = true };
         void Log(string message) => writer.WriteLine($"{DateTime.UtcNow:O} {message}");
         try
         {
@@ -62,7 +63,7 @@ internal static class RegistryFallbackTest
         }
     }
 
-    private static unsafe void DisableMp4Discovery()
+    internal static unsafe void DisableMp4Discovery()
     {
         IMFPluginControl* control = null;
         PInvoke.MFGetPluginControl(&control).ThrowOnFailure();
@@ -104,7 +105,8 @@ internal static class RegistryFallbackTest
         try
         {
             using var player = new Player();
-            var window = new Window { Width = 640, Height = 360, Content = new ContentControl { Content = player.VideoView } };
+            var window = new Window { Width = 640, Height = 360, Content = new ContentControl { Content =
+ player.VideoView } };
             Exception? failure = null;
             player.Failed += (_, e) => failure = e.Error;
             try

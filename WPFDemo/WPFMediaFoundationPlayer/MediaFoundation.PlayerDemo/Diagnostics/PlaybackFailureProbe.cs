@@ -14,7 +14,9 @@ internal static class PlaybackFailureProbe
 {
     internal static async Task RunAsync(Uri source, VideoRenderingMode failedMode, CancellationToken token)
     {
-        var alternateMode = failedMode == VideoRenderingMode.D3DImage ? VideoRenderingMode.Hwnd : VideoRenderingMode.D3DImage;
+        var alternateMode = failedMode == VideoRenderingMode.D3DImage
+            ? VideoRenderingMode.Hwnd
+            : VideoRenderingMode.D3DImage;
         string prefix = $"AutoProbe {Guid.NewGuid():N}";
         Log($"begin failedMode={failedMode} {SourceDiagnostics.Describe(source)}");
         try
@@ -55,7 +57,10 @@ internal static class PlaybackFailureProbe
             stage = "MediaEngine.SetSource/Play/LoadedData";
             session.OpenLocalPathForDiagnostics(source);
             await opened.Task.WaitAsync(TimeSpan.FromSeconds(6));
-            log($"stage={stage} outcome=opened hasVideo={session.HasVideo} hasAudio={session.HasAudio} presentation=not-tested audioOutput=not-tested");
+            log
+            (
+                $"stage={stage} outcome=opened hasVideo={session.HasVideo} hasAudio={session.HasAudio} presentation=not-tested audioOutput=not-tested"
+            );
             return true;
         }
         catch (Exception error) when (error is ExternalException or InvalidOperationException or TimeoutException)
@@ -86,8 +91,10 @@ internal static class PlaybackFailureProbe
     }
 
     internal static async Task<bool> ProbeAlternateModeAsync
-        (Uri source, VideoRenderingMode mode, Action<string> log, CancellationToken token, bool useLocalPath = false,
-            bool verifyFrame = false, VideoScalingMode scalingMode = VideoScalingMode.MixerOutput)
+    (
+        Uri source, VideoRenderingMode mode, Action<string> log, CancellationToken token, bool useLocalPath = false,
+        bool verifyFrame = false, VideoScalingMode scalingMode = VideoScalingMode.MixerOutput
+    )
     {
         token.ThrowIfCancellationRequested();
         string stage = $"alternateMode={mode}";
@@ -95,17 +102,31 @@ internal static class PlaybackFailureProbe
         try
         {
             // A hidden HWND keeps the trial separate from the visible player and its D3DImage.
-            using var window = new HwndSource(new HwndSourceParameters("MediaFoundation diagnostic")
-                { WindowStyle = unchecked((int)0x80000000), Width = 1, Height = 1 });
+            using var window = new HwndSource
+            (
+                new HwndSourceParameters("MediaFoundation diagnostic")
+                    { WindowStyle = unchecked((int)0x80000000), Width = 1, Height = 1 }
+            );
             using var session = mode == VideoRenderingMode.Hwnd
                 ? new MediaPlaybackSession(window.Handle)
                 : MediaPlaybackSession.CreateD3DImageSession(scalingMode);
-            if (mode == VideoRenderingMode.D3DImage) log($"{stage} scaling={scalingMode}");
+            if (mode == VideoRenderingMode.D3DImage)
+            {
+                log($"{stage} scaling={scalingMode}");
+            }
+
             var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             session.MediaOpened += (_, _) => opened.TrySetResult();
             session.Failed += (_, e) => opened.TrySetException(e.Error);
-            if (useLocalPath) session.OpenLocalPathForDiagnostics(source);
-            else session.Open(source);
+            if (useLocalPath)
+            {
+                session.OpenLocalPathForDiagnostics(source);
+            }
+            else
+            {
+                session.Open(source);
+            }
+
             await opened.Task.WaitAsync(TimeSpan.FromSeconds(6), token);
             log($"{stage} outcome=opened input={(useLocalPath ? "local-path" : "byte-stream")}");
             if (verifyFrame)
@@ -128,6 +149,7 @@ internal static class PlaybackFailureProbe
                         log("renderFrame outcome=pass evidence=EVR-to-D3D9-surface-copy wpfPresentation=not-tested");
                         return true;
                     }
+
                     await Task.Delay(25, token);
                 }
 
@@ -145,10 +167,12 @@ internal static class PlaybackFailureProbe
         {
             LogFailure(log, stage, error);
         }
+
         return false;
     }
 
-    private static async Task ProbeResolverAsync(Uri source, bool useFileUrl, Action<string> log, CancellationToken token)
+    private static async Task ProbeResolverAsync
+        (Uri source, bool useFileUrl, Action<string> log, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         string stage = useFileUrl ? "resolver=file-url" : "resolver=byte-stream";
@@ -165,8 +189,12 @@ internal static class PlaybackFailureProbe
     }
 
     private static bool IsProbeFailure(Exception error) =>
-        error is ExternalException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException;
+        error is ExternalException or IOException or UnauthorizedAccessException or ArgumentException
+            or InvalidOperationException;
 
     private static void LogFailure(Action<string> log, string stage, Exception error) =>
-        log($"{stage} outcome=failed HRESULT=0x{error.HResult:X8}{Environment.NewLine}{PlaybackDiagnostics.Sanitize(error.ToString())}");
+        log
+        (
+            $"{stage} outcome=failed HRESULT=0x{error.HResult:X8}{Environment.NewLine}{PlaybackDiagnostics.Sanitize(error.ToString())}"
+        );
 }

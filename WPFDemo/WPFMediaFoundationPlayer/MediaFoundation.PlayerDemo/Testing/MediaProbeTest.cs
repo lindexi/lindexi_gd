@@ -13,7 +13,11 @@ internal static class MediaProbeTest
 
         static byte[] E(string id, byte[] data)
         {
-            if (data.Length >= 127) throw new InvalidOperationException();
+            if (data.Length >= 127)
+            {
+                throw new InvalidOperationException();
+            }
+
             return Join(Convert.FromHexString(id), [(byte)(0x80 | data.Length)], data);
         }
 
@@ -48,8 +52,13 @@ internal static class MediaProbeTest
                      "track=1", "codec=V_MPEG4/ISO/AVC", "width=1920", "height=1080", "avcProfile=100", "avcLevel=41",
                      "track=2", "codec=A_DTS", "language=jpn", "channels=6", "sampleRate=48000"
                  })
+        {
             if (!tracks.Contains(expected, StringComparison.Ordinal))
+            {
                 throw new InvalidOperationException("Missing fixture metadata: " + expected);
+            }
+        }
+
         byte[] hevc = E
         (
             "AE", Join
@@ -63,8 +72,13 @@ internal static class MediaProbeTest
         string hevcTracks = MatroskaTracks.Read(hevcInput, CancellationToken.None);
         foreach (string expected in new[]
                      { "hevcProfileIdc=2", "hevcLevelIdc=120", "hevcLumaBitDepth=10", "hevcChromaBitDepth=10" })
+        {
             if (!hevcTracks.Contains(expected, StringComparison.Ordinal))
+            {
                 throw new InvalidOperationException("Missing HEVC metadata: " + expected);
+            }
+        }
+
         using var truncated = new MemoryStream(fixture[..^1]);
         try
         {
@@ -101,7 +115,10 @@ internal static class MediaProbeTest
         if (!native.Contains("MF track=", StringComparison.Ordinal) ||
             !native.Contains("subtype=", StringComparison.Ordinal) ||
             !native.Contains("MFT candidate=", StringComparison.Ordinal))
+        {
             throw new InvalidOperationException("Native probe incomplete: " + native);
+        }
+
         string failure = await ProbeMissingFileAsync();
         string automatic = await ProbeAlternatePathsAsync(new Uri(Path.GetFullPath(path)), "opened");
         string missingPath = Path.Combine(Path.GetTempPath(), $"media-probe-missing-{Guid.NewGuid():N}.mp4");
@@ -128,8 +145,14 @@ internal static class MediaProbeTest
                          $"alternateMode=Hwnd outcome={expectedOutcome}", "resolver=byte-stream result",
                          "resolver=file-url result", "MF resolver=CreateObjectFromURL sourceType=file"
                      })
+            {
                 if (!log.Contains(expected, StringComparison.Ordinal))
-                    throw new InvalidOperationException("Missing automatic probe result: " + expected + Environment.NewLine + log);
+                {
+                    throw new InvalidOperationException
+                        ("Missing automatic probe result: " + expected + Environment.NewLine + log);
+                }
+            }
+
             return log;
         }
         finally
@@ -143,7 +166,10 @@ internal static class MediaProbeTest
         string missingPath = Path.Combine(Path.GetTempPath(), $"media-probe-missing-{Guid.NewGuid():N}.mp4");
         string report = await MediaProbe.RunAsync(new Uri(missingPath), CancellationToken.None);
         if (!report.Contains("stage=MFCreateFile", StringComparison.Ordinal))
+        {
             throw new InvalidOperationException("Missing probe failure stage: " + report);
+        }
+
         return report;
     }
 }

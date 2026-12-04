@@ -47,7 +47,11 @@ internal sealed class D3DImagePresenter : IDisposable
     {
         System.Diagnostics.Trace.WriteLine
             ($"D3DImage front buffer available={_image.IsFrontBufferAvailable}", "MediaFoundation.Controls");
-        if (!_image.IsFrontBufferAvailable || _disposed || _faulted || _graphics.Surface == 0) return;
+        if (!_image.IsFrontBufferAvailable || _disposed || _faulted || _graphics.Surface == 0)
+        {
+            return;
+        }
+
         try
         {
             _image.Lock();
@@ -74,7 +78,11 @@ internal sealed class D3DImagePresenter : IDisposable
 
     private void Render(object? sender, EventArgs e)
     {
-        if (_disposed || _faulted || _session == null) return;
+        if (_disposed || _faulted || _session == null)
+        {
+            return;
+        }
+
         try
         {
             _session.Refresh();
@@ -89,7 +97,11 @@ internal sealed class D3DImagePresenter : IDisposable
             }
 
             int width = _session.VideoWidth, height = _session.VideoHeight;
-            if (width <= 0 || height <= 0) return;
+            if (width <= 0 || height <= 0)
+            {
+                return;
+            }
+
             if (width != _graphics.Width || height != _graphics.Height)
             {
                 _image.Lock();
@@ -105,7 +117,11 @@ internal sealed class D3DImagePresenter : IDisposable
                 }
             }
 
-            if (!_session.TransferFrame(_graphics.Texture, width, height)) return;
+            if (!_session.TransferFrame(_graphics.Texture, width, height))
+            {
+                return;
+            }
+
             _graphics.Flush();
             if (++_frames == 1)
             {
@@ -118,7 +134,10 @@ internal sealed class D3DImagePresenter : IDisposable
             // WPF increments its lock count even when TryLock returns false.
             try
             {
-                if (writable) _image.AddDirtyRect(new Int32Rect(0, 0, width, height));
+                if (writable)
+                {
+                    _image.AddDirtyRect(new Int32Rect(0, 0, width, height));
+                }
             }
             finally
             {
@@ -147,7 +166,11 @@ internal sealed class D3DImagePresenter : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _session = null;
         _frameTimer.Stop();

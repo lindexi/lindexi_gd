@@ -42,8 +42,14 @@ public class MediaPlayerControl : Control, IDisposable
         (
             PlayPauseCommand, () =>
             {
-                if (Player.CanPause) Player.Pause();
-                else Player.Play();
+                if (Player.CanPause)
+                {
+                    Player.Pause();
+                }
+                else
+                {
+                    Player.Play();
+                }
             }, () => Player.CanPlay || Player.CanPause || Player.State == PlaybackState.Opening
         );
         Bind(StopCommand, Player.Stop, () => Player.IsReady);
@@ -220,9 +226,15 @@ public class MediaPlayerControl : Control, IDisposable
                     System.Diagnostics.Trace.WriteLine
                         ($"SourceChanged {SourceDiagnostics.Describe(uri)}", "MediaFoundation.Controls");
                     control.Player.Open(uri);
-                    if (control.AutoPlay) control.Player.Play();
+                    if (control.AutoPlay)
+                    {
+                        control.Player.Play();
+                    }
                 }
-                else control.Player.Close();
+                else
+                {
+                    control.Player.Close();
+                }
             }
         );
     }
@@ -293,12 +305,27 @@ public class MediaPlayerControl : Control, IDisposable
 
     private void OnTextChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_disposed) return;
-        if (Dispatcher.CheckAccess()) UpdatePresentation();
-        else Dispatcher.Invoke(() =>
+        if (_disposed)
         {
-            if (!_disposed) UpdatePresentation();
-        });
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            UpdatePresentation();
+        }
+        else
+        {
+            Dispatcher.Invoke
+            (() =>
+                {
+                    if (!_disposed)
+                    {
+                        UpdatePresentation();
+                    }
+                }
+            );
+        }
     }
 
     private void UpdatePresentation()
@@ -331,9 +358,17 @@ public class MediaPlayerControl : Control, IDisposable
     {
         if (_disposed || !Player.CanSeek || _progress == null ||
             _progress.Template.FindName("PART_Track", _progress) is not Track { Thumb: { } thumb } track ||
-            thumb.IsMouseOver) return;
+            thumb.IsMouseOver)
+        {
+            return;
+        }
+
         double value = track.ValueFromPoint(e.GetPosition(track));
-        if (!double.IsFinite(value)) return;
+        if (!double.IsFinite(value))
+        {
+            return;
+        }
+
         _progress.Focus();
         _seeking = true;
         _progress.SetCurrentValue(Slider.ValueProperty, Math.Clamp(value, _progress.Minimum, _progress.Maximum));
@@ -375,8 +410,16 @@ public class MediaPlayerControl : Control, IDisposable
 
     private void OnDragCompleted(object sender, DragCompletedEventArgs e)
     {
-        if (!_seeking) return;
-        if (!e.Canceled) CommitProgress();
+        if (!_seeking)
+        {
+            return;
+        }
+
+        if (!e.Canceled)
+        {
+            CommitProgress();
+        }
+
         _seeking = false;
         _committedProgress = null;
         UpdatePresentation();
@@ -384,7 +427,11 @@ public class MediaPlayerControl : Control, IDisposable
 
     private void CommitProgress()
     {
-        if (_progress == null || _disposed || !Player.CanSeek || _committedProgress == _progress.Value) return;
+        if (_progress == null || _disposed || !Player.CanSeek || _committedProgress == _progress.Value)
+        {
+            return;
+        }
+
         double value = _progress.Value;
         _committedProgress = value;
         Run(() => Player.Seek(TimeSpan.FromSeconds(value)));
@@ -405,7 +452,10 @@ public class MediaPlayerControl : Control, IDisposable
         _seeking = false;
         _committedProgress = null;
         if (_progress?.Template.FindName
-                ("PART_Track", _progress) is Track { Thumb: { IsDragging: true } thumb }) thumb.CancelDrag();
+                ("PART_Track", _progress) is Track { Thumb: { IsDragging: true } thumb })
+        {
+            thumb.CancelDrag();
+        }
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -416,7 +466,11 @@ public class MediaPlayerControl : Control, IDisposable
 
     private void DetachProgress()
     {
-        if (_progress == null) return;
+        if (_progress == null)
+        {
+            return;
+        }
+
         CancelProgress();
         _progress.PreviewMouseLeftButtonDown -= OnProgressMouseDown;
         _progress.PreviewKeyDown -= OnProgressKeyDown;
@@ -429,13 +483,28 @@ public class MediaPlayerControl : Control, IDisposable
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         var window = Window.GetWindow(this);
-        if (ReferenceEquals(_owner, window)) return;
+        if (ReferenceEquals(_owner, window))
+        {
+            return;
+        }
+
         ExitFullscreen();
-        if (_owner != null) _owner.Closed -= OnOwnerClosed;
+        if (_owner != null)
+        {
+            _owner.Closed -= OnOwnerClosed;
+        }
+
         _owner = window;
-        if (_owner != null) _owner.Closed += OnOwnerClosed;
+        if (_owner != null)
+        {
+            _owner.Closed += OnOwnerClosed;
+        }
     }
 
     private void OnOwnerClosed(object? sender, EventArgs e) => Dispose();
@@ -444,7 +513,11 @@ public class MediaPlayerControl : Control, IDisposable
     {
         var request = new RoutedEventArgs(FullscreenRequestedEvent, this);
         RaiseEvent(request);
-        if (request.Handled) return;
+        if (request.Handled)
+        {
+            return;
+        }
+
         if (IsFullscreen)
         {
             ExitFullscreen();
@@ -452,7 +525,11 @@ public class MediaPlayerControl : Control, IDisposable
         }
 
         var window = Window.GetWindow(this);
-        if (window == null) return;
+        if (window == null)
+        {
+            return;
+        }
+
         _fullscreenWindow = window;
         _previousStyle = window.WindowStyle;
         _previousState = window.WindowState;
@@ -466,7 +543,11 @@ public class MediaPlayerControl : Control, IDisposable
 
     private void ExitFullscreen()
     {
-        if (_fullscreenWindow is not { } window) return;
+        if (_fullscreenWindow is not { } window)
+        {
+            return;
+        }
+
         _fullscreenWindow = null;
         window.WindowState = WindowState.Normal;
         window.WindowStyle = _previousStyle;
@@ -480,12 +561,19 @@ public class MediaPlayerControl : Control, IDisposable
     {
         base.OnKeyDown(e);
         if (_disposed || e.Handled || Keyboard.Modifiers != ModifierKeys.None ||
-            e.OriginalSource is TextBoxBase or ComboBox or ComboBoxItem or Slider or ButtonBase) return;
+            e.OriginalSource is TextBoxBase or ComboBox or ComboBoxItem or Slider or ButtonBase)
+        {
+            return;
+        }
+
         Action? action = e.Key switch
         {
             Key.Space => () =>
             {
-                if (PlayPauseCommand.CanExecute(null, this)) PlayPauseCommand.Execute(null, this);
+                if (PlayPauseCommand.CanExecute(null, this))
+                {
+                    PlayPauseCommand.Execute(null, this);
+                }
             },
             Key.Left => () => Player.Seek(Player.Position - TimeSpan.FromSeconds(5)),
             Key.Right => () => Player.Seek(Player.Position + TimeSpan.FromSeconds(5)),
@@ -518,7 +606,10 @@ public class MediaPlayerControl : Control, IDisposable
     {
         base.OnDrop(e);
         if (!_disposed && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } paths)
+        {
             Run(() => SetCurrentValue(SourceProperty, new Uri(paths[0])));
+        }
+
         e.Handled = true;
     }
 
@@ -526,12 +617,20 @@ public class MediaPlayerControl : Control, IDisposable
     public void Dispose()
     {
         VerifyAccess();
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         ExitFullscreen();
         _disposed = true;
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
-        if (_owner != null) _owner.Closed -= OnOwnerClosed;
+        if (_owner != null)
+        {
+            _owner.Closed -= OnOwnerClosed;
+        }
+
         _owner = null;
         DetachProgress();
         PropertyChangedEventManager.RemoveHandler

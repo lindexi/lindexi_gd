@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Title" xml:space="preserve"><value>FFmpeg 播放器演示</value></data>
+  <data name="Open" xml:space="preserve"><value>打开媒体 (Ctrl+O)</value></data>
+  <data name="Filter" xml:space="preserve"><value>常见媒体文件|*.mp4;*.m4v;*.mkv;*.webm;*.mov;*.avi;*.ts;*.m2ts;*.mpeg;*.mpg;*.flv;*.wmv;*.mp3;*.m4a;*.aac;*.wav;*.flac;*.ogg;*.opus;*.wma;*.aiff;*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp|所有文件|*.*</value></data>
+  <data name="Ready" xml:space="preserve"><value>打开或拖入本地媒体文件</value></data>
+  <data name="Play" xml:space="preserve"><value>播放（空格键）</value></data>
+  <data name="Pause" xml:space="preserve"><value>暂停（空格键）</value></data>
+  <data name="Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="Mute" xml:space="preserve"><value>静音 (M)</value></data>
+  <data name="Unmute" xml:space="preserve"><value>取消静音 (M)</value></data>
+  <data name="Volume" xml:space="preserve"><value>音量（上/下方向键）</value></data>
+  <data name="Loop" xml:space="preserve"><value>开启循环播放</value></data>
+  <data name="LoopOff" xml:space="preserve"><value>关闭循环播放</value></data>
+  <data name="Fullscreen" xml:space="preserve"><value>全屏 (F)</value></data>
+  <data name="ExitFullscreen" xml:space="preserve"><value>退出全屏 (Esc)</value></data>
+  <data name="Rate" xml:space="preserve"><value>播放速度</value></data>
+  <data name="Seek" xml:space="preserve"><value>播放进度（左/右方向键）</value></data>
+  <data name="Opening" xml:space="preserve"><value>正在等待首帧视频…</value></data>
+  <data name="PlaybackFailed" xml:space="preserve"><value>播放失败。请尝试打开其他文件，或通过「反馈」找到当前会话日志。</value></data>
+  <data name="LocalMediaPathUnsupported" xml:space="preserve"><value>请选择本地磁盘上的普通文件。如果文件仅联机可用，请先将其设为可脱机使用。</value></data>
+  <data name="ApplicationFailed" xml:space="preserve"><value>应用发生意外错误，播放器已停止。重启后可通过「更多」→「打开日志文件夹」找到上一次的会话日志。</value></data>
+  <data name="MediaOpenFailed" xml:space="preserve"><value>无法通过文件对话框打开所选媒体。</value></data>
+  <data name="SubtitleLoadFailed" xml:space="preserve"><value>无法加载字幕。请选择可读取的有效 SubRip (.srt) 文件。</value></data>
+  <data name="Ended" xml:space="preserve"><value>播放结束。</value></data>
+  <data name="RenderingAudioOnly" xml:space="preserve"><value>纯音频（WASAPI）</value></data>
+  <data name="NoFrame" xml:space="preserve"><value>所选媒体轨道尚未输出，播放已结束。</value></data>
+  <data name="Timeout" xml:space="preserve"><value>等待媒体输出超时。</value></data>
+  <data name="More" xml:space="preserve"><value>更多</value></data>
+  <data name="Subtitles" xml:space="preserve"><value>字幕</value></data>
+  <data name="SubtitleFilter" xml:space="preserve"><value>SubRip 字幕 (*.srt)|*.srt</value></data>
+  <data name="SubtitleLoad" xml:space="preserve"><value>加载外部 SRT 字幕…</value></data>
+  <data name="SubtitleClear" xml:space="preserve"><value>移除字幕</value></data>
+  <data name="SubtitleEarlier" xml:space="preserve"><value>提前 500 毫秒显示</value></data>
+  <data name="SubtitleLater" xml:space="preserve"><value>延后 500 毫秒显示</value></data>
+  <data name="SubtitleReset" xml:space="preserve"><value>重置字幕延迟</value></data>
+  <data name="SubtitleOffset" xml:space="preserve"><value>当前延迟：{0:+0.0;-0.0;0.0} 秒</value></data>
+  <data name="SubtitleInvalid" xml:space="preserve"><value>文件不包含有效的 SubRip 字幕条目。</value></data>
+  <data name="SubtitleSize" xml:space="preserve"><value>字幕文件超过 4 MiB 大小限制。</value></data>
+  <data name="RenderingIdle" xml:space="preserve"><value>渲染：无活动视频</value></data>
+  <data name="RenderingPending" xml:space="preserve"><value>渲染：正在等待首帧</value></data>
+  <data name="RenderingHardware" xml:space="preserve"><value>渲染：D3D11VA 硬件解码 / DXGI 交换链</value></data>
+  <data name="RenderingSoftware" xml:space="preserve"><value>渲染：FFmpeg 软件解码 / WPF 图像</value></data>
+  <data name="RenderingPolicy" xml:space="preserve"><value>自动：优先使用 D3D11VA，必要时回退到软件解码</value></data>
+  <data name="Diagnostics" xml:space="preserve"><value>播放诊断</value></data>
+  <data name="Feedback" xml:space="preserve"><value>反馈</value></data>
+  <data name="FeedbackPrivacy" xml:space="preserve"><value>在文件资源管理器中查看会话日志</value></data>
+  <data name="FeedbackFailed" xml:space="preserve"><value>无法在文件资源管理器中显示本地诊断信息。日志如已创建，位于 %LOCALAPPDATA%\FFmpeg.PlayerDemo。</value></data>
+  <data name="OpenLogFolder" xml:space="preserve"><value>打开日志文件夹</value></data>
+  <data name="NoFailure" xml:space="preserve"><value>无记录</value></data>
+  <data name="StateEmpty" xml:space="preserve"><value>未打开媒体</value></data>
+  <data name="StatePlaying" xml:space="preserve"><value>正在播放</value></data>
+  <data name="StatePaused" xml:space="preserve"><value>已暂停</value></data>
+  <data name="StateStopped" xml:space="preserve"><value>已停止</value></data>
+  <data name="StateEnded" xml:space="preserve"><value>已结束</value></data>
+  <data name="StateFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="DiagnosticsReport" xml:space="preserve"><value>FFmpeg 播放器演示
+快照：{0:O}
+操作系统：{1}
+进程：{2}，.NET {3}
+{4}
+播放状态：{5}
+进度 / 时长：{6}
+最近的播放错误类型：{7}
+</value></data>
+</root>

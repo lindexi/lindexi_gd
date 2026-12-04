@@ -1,0 +1,36 @@
+<Project>
+  <PropertyGroup>
+    <FetchFFmpegNative Condition="'$(FetchFFmpegNative)' == ''">true</FetchFFmpegNative>
+    <FFmpegNativeDirectory Condition="'$(FFmpegNativeDirectory)' == ''">$(MSBuildThisFileDirectory)win-x86</FFmpegNativeDirectory>
+    <_FFmpegArchiveName>ffmpeg-n7.1.5-37-g2f5e4b9521-win32-lgpl-shared-7.1</_FFmpegArchiveName>
+    <_FFmpegArchiveUrl>https://github.com/defisym/FFmpeg-Builds-Win32/releases/download/autobuild-2026-12-01-01-06/$(_FFmpegArchiveName).zip</_FFmpegArchiveUrl>
+  </PropertyGroup>
+  <Target Name="IncludeFFmpegNative" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup Condition="'$(FetchFFmpegNative)' == 'true' and !Exists('$(FFmpegNativeDirectory)/avcodec-61.dll')">
+      <_FFmpegPackageDirectory>$(IntermediateOutputPath)ffmpeg-package</_FFmpegPackageDirectory>
+      <_FFmpegArchive>$(_FFmpegPackageDirectory)/$(_FFmpegArchiveName).zip</_FFmpegArchive>
+      <FFmpegNativeDirectory>$(_FFmpegPackageDirectory)/$(_FFmpegArchiveName)/bin</FFmpegNativeDirectory>
+    </PropertyGroup>
+    <DownloadFile Condition="'$(_FFmpegArchive)' != '' and !Exists('$(_FFmpegArchive)')"
+                  SourceUrl="$(_FFmpegArchiveUrl)" DestinationFolder="$(_FFmpegPackageDirectory)" />
+    <Unzip Condition="'$(_FFmpegArchive)' != ''" SourceFiles="$(_FFmpegArchive)"
+           DestinationFolder="$(_FFmpegPackageDirectory)" />
+    <Error Condition="'$(FetchFFmpegNative)' == 'true' and (!Exists('$(FFmpegNativeDirectory)/avcodec-61.dll') or !Exists('$(FFmpegNativeDirectory)/avformat-61.dll') or !Exists('$(FFmpegNativeDirectory)/avutil-59.dll') or !Exists('$(FFmpegNativeDirectory)/swresample-5.dll') or !Exists('$(FFmpegNativeDirectory)/swscale-8.dll'))"
+           Text="The Windows x86 FFmpeg 7.1 shared package is incomplete: $(FFmpegNativeDirectory)." />
+    <ItemGroup>
+      <_FFmpegNativeFile Include="$(FFmpegNativeDirectory)/*.dll" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CopyFFmpegNativeToOutput" AfterTargets="Build" DependsOnTargets="IncludeFFmpegNative"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="@(_FFmpegNativeFile)" DestinationFolder="$(TargetDir)ffmpeg" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishFFmpegNative" BeforeTargets="_ComputeFilesToBundle;CopyFilesToPublishDirectory" DependsOnTargets="IncludeFFmpegNative">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_FFmpegNativeFile)">
+        <RelativePath>ffmpeg/%(_FFmpegNativeFile.Filename)%(_FFmpegNativeFile.Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>

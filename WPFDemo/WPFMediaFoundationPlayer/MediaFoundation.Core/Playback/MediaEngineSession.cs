@@ -161,6 +161,38 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
     /// <inheritdoc/>
     public void Open(Uri source) => Open(source, false, false);
 
+    private object? _directRequest;
+    private IMFMediaSource* _directSource;
+
+    /// <summary>直接打开本地 MP4，并将已解析的媒体源交给 Media Engine。</summary>
+    public void OpenDirectMp4(Uri source)
+    {
+        Verify();
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.IsAbsoluteUri || !source.IsFile) throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
+        ReleaseEngine();
+        var request = _directRequest = new object();
+        State = PlaybackState.Opening;
+        _ = Mp4OpenContinuation.RunAsync(source.LocalPath, address =>
+        {
+            var media = (IMFMediaSource*)address;
+            if (!ReferenceEquals(request, _directRequest))
+            {
+                media->Shutdown();
+                media->Release();
+                return;
+            }
+            Open(source, false, false, media);
+        }, error =>
+        {
+            if (!ReferenceEquals(request, _directRequest)) return;
+            ReleaseEngine();
+            State = PlaybackState.Failed;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+            Failed?.Invoke(this, new(error));
+        });
+    }
+
     /// <summary>诊断入口：用本地路径调用 SetSource 后立即播放。</summary>
     public void OpenLocalPathForDiagnostics(Uri source) => OpenLocalPath(source, startPlayback: true);
 
@@ -173,14 +205,15 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
         Open(source, true, startPlayback);
     }
 
-    private void Open(Uri source, bool useLocalPath, bool startPlayback)
+    private void Open(Uri source, bool useLocalPath, bool startPlayback, IMFMediaSource* directSource = null)
     {
         Verify();
         ArgumentNullException.ThrowIfNull(source);
         if (!source.IsAbsoluteUri) throw new ArgumentException(SR.Current.AbsoluteUriRequired, nameof(source));
         System.Diagnostics.Trace.WriteLine
             ($"MediaEngine Open {SourceDiagnostics.Describe(source, source.AbsoluteUri)}", "MediaFoundation.Core");
-        ReleaseEngine();
+        if (directSource == null) ReleaseEngine();
+        else _directSource = directSource;
         Position = Duration = TimeSpan.Zero;
         VideoWidth = VideoHeight = 0;
         HasVideo = HasAudio = false;
@@ -191,7 +224,18 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
         try
         {
             _callback = new EngineCallback(_context, OnEvent);
-            Check(PInvoke.MFCreateAttributes(&attributes, 3));
+            Check(PInvoke.MFCreateAttributes(&attributes, 4));
+            if (directSource != null)
+            {
+                var extension = new MediaEngineSourceExtension((IUnknown*)directSource);
+                nint pointer = Marshal.GetComInterfaceForObject(extension, typeof(IMFMediaEngineExtension.Interface));
+                try
+                {
+                    var extensionKey = PInvoke.MF_MEDIA_ENGINE_EXTENSION;
+                    Check(attributes->SetUnknown(&extensionKey, (IUnknown*)pointer), "MF_MEDIA_ENGINE_EXTENSION");
+                }
+                finally { Marshal.Release(pointer); }
+            }
             var key = PInvoke.MF_MEDIA_ENGINE_CALLBACK;
             Check
             (
@@ -235,7 +279,13 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
             Check(_engine->SetVolume(_volume));
             Check(_engine->SetMuted(_muted));
             Check(_engine->SetPlaybackRate(_rate));
-            if (source.IsFile && !useLocalPath)
+            if (directSource != null)
+            {
+                nint url = Marshal.StringToBSTR("directmp4:media");
+                try { Check(_engine->SetSource(new BSTR((char*)url)), "IMFMediaEngine.SetSource(direct MP4 media source)"); }
+                finally { Marshal.FreeBSTR(url); }
+            }
+            else if (source.IsFile && !useLocalPath)
             {
                 IMFByteStream* stream = null;
                 IMFMediaEngineEx* extended = null;
@@ -341,7 +391,7 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
         }
         catch
         {
-            ReleaseEngine();
+            if (directSource == null) ReleaseEngine();
             State = PlaybackState.Failed;
             throw;
         }
@@ -586,6 +636,7 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
 
     private void ReleaseEngine()
     {
+        _directRequest = null;
         _playPending = false;
         _seekPending = null;
         _seekInFlight = false;
@@ -596,6 +647,13 @@ public sealed unsafe class MediaEngineSession : IPlaybackSession
             _engine->Shutdown();
             _engine->Release();
             _engine = null;
+        }
+
+        if (_directSource != null)
+        {
+            _directSource->Shutdown();
+            _directSource->Release();
+            _directSource = null;
         }
 
         if (_sourceStream != null)

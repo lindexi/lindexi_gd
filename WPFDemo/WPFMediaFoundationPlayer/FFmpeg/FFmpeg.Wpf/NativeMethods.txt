@@ -1,0 +1,11 @@
+CreateWindowEx
+DestroyWindow
+WM_NCDESTROY
+GetModuleHandle
+GetClientRect
+D3D11CreateDeviceAndSwapChain
+D3D11_SDK_VERSION
+DXGI_USAGE_RENDER_TARGET_OUTPUT
+ID3D11VideoDevice
+ID3D11VideoContext
+IDXGIDevice

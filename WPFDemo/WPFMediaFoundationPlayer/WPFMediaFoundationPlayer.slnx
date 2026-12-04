@@ -15,4 +15,26 @@
     <Platform Solution="*|x64" Project="x64" />
     <Platform Solution="*|x86" Project="x86" />
   </Project>
+  <Folder Name="/FFmpeg/">
+    <Project Path="FFmpeg/FFmpeg.Core/FFmpeg.Core.csproj">
+      <Platform Solution="*|x64" Project="x86" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Build Solution="*|x64" Project="false" />
+    </Project>
+    <Project Path="FFmpeg/FFmpeg.Wpf/FFmpeg.Wpf.csproj">
+      <Platform Solution="*|x64" Project="x86" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Build Solution="*|x64" Project="false" />
+    </Project>
+    <Project Path="FFmpeg/FFmpeg.PlayerDemo/FFmpeg.PlayerDemo.csproj">
+      <Platform Solution="*|x64" Project="x86" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Build Solution="*|x64" Project="false" />
+    </Project>
+  </Folder>
+  <Project Path="Hybrid.PlayerDemo/Hybrid.PlayerDemo.csproj">
+    <Platform Solution="*|x64" Project="x86" />
+    <Platform Solution="*|x86" Project="x86" />
+    <Build Solution="*|x64" Project="false" />
+  </Project>
 </Solution>

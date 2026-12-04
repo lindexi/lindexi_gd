@@ -14,11 +14,17 @@ internal static class SubtitleTest
     {
         string originalLanguage = SR.Current.IetfLanguageTag;
         var results = new List<string>();
+
         void Check(bool success, string name)
         {
-            if (!success) throw new InvalidOperationException($"Subtitle test failed: {name}");
+            if (!success)
+            {
+                throw new InvalidOperationException($"Subtitle test failed: {name}");
+            }
+
             results.Add($"PASS {name}");
         }
+
         try
         {
             LocalizationTest.Run(Check);
@@ -40,11 +46,13 @@ internal static class SubtitleTest
             input[1] = new SubtitleCue(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Changed");
             Check(constructed.GetText(TimeSpan.FromSeconds(1)) == "Earlier", "DocumentOwnsSnapshot");
             Check(new SubtitleDocument(Array.Empty<SubtitleCue>()).GetText(TimeSpan.Zero) == "", "EmptyDocument");
-            ExpectInvalidCue(new SubtitleCue(TimeSpan.FromSeconds(-1), TimeSpan.Zero, "Text"), Check, "RejectNegativeStart");
+            ExpectInvalidCue
+                (new SubtitleCue(TimeSpan.FromSeconds(-1), TimeSpan.Zero, "Text"), Check, "RejectNegativeStart");
             ExpectInvalidCue(new SubtitleCue(TimeSpan.Zero, TimeSpan.Zero, "Text"), Check, "RejectEmptyInterval");
             ExpectInvalidCue(new SubtitleCue(TimeSpan.Zero, TimeSpan.FromSeconds(1), " "), Check, "RejectBlankText");
             ExpectInvalidCue(null, Check, "RejectNullCue");
-            const string srt = "1\n00:00:01,000 --> 00:00:04,000\n<b>第一行</b>\n第二行\n\n2\n00:00:02,000 --> 00:00:03,000\n重叠\n";
+            const string srt =
+                "1\n00:00:01,000 --> 00:00:04,000\n<b>第一行</b>\n第二行\n\n2\n00:00:02,000 --> 00:00:03,000\n重叠\n";
             var document = SubtitleReader.Parse(srt, SubtitleFormat.SubRip);
             Check(document.GetText(TimeSpan.Zero) == "", "BeforeStart");
             Check(document.GetText(TimeSpan.FromSeconds(1)) == "第一行\n第二行", "InclusiveStartAndMarkup");
@@ -52,14 +60,27 @@ internal static class SubtitleTest
             Check(document.GetText(TimeSpan.FromSeconds(3)) == "第一行\n第二行", "ExclusiveEnd");
             Check(document.GetText(TimeSpan.FromSeconds(4)) == "", "ClearedAtEnd");
             Check(document.GetText(TimeSpan.FromSeconds(1)) == "第一行\n第二行", "BackwardSeek");
-            var vtt = SubtitleReader.Parse("\uFEFFWEBVTT\r\n\r\nNOTE comment\r\nignored\r\n\r\nid\r\n00:01.000 --> 00:02.000\r\n<v speaker>A &amp; B</v>\r\n", SubtitleFormat.WebVtt);
+            var vtt = SubtitleReader.Parse
+            (
+                "\uFEFFWEBVTT\r\n\r\nNOTE comment\r\nignored\r\n\r\nid\r\n00:01.000 --> 00:02.000\r\n<v speaker>A &amp; B</v>\r\n",
+                SubtitleFormat.WebVtt
+            );
             Check(vtt.GetText(TimeSpan.FromSeconds(1)) == "A & B", "WebVttHeaderCommentIdentifierAndEntity");
-            ExpectFormat("WEBVTT\n\n00:01.000 --> 00:02.000 align:start\ntext", SubtitleFormat.WebVtt, Check, "RejectUnsupportedLayout");
-            ExpectFormat("1\n2147483647:00:00,000 --> 2147483647:00:01,000\nx", SubtitleFormat.SubRip, Check, "RejectTimeOverflow");
+            ExpectFormat
+            (
+                "WEBVTT\n\n00:01.000 --> 00:02.000 align:start\ntext", SubtitleFormat.WebVtt, Check,
+                "RejectUnsupportedLayout"
+            );
+            ExpectFormat
+            (
+                "1\n2147483647:00:00,000 --> 2147483647:00:01,000\nx", SubtitleFormat.SubRip, Check,
+                "RejectTimeOverflow"
+            );
             ExpectFormat("1\n00:00:02,000 --> 00:00:01,000\nx", SubtitleFormat.SubRip, Check, "RejectReversedInterval");
             ExpectFormat("", SubtitleFormat.SubRip, Check, "RejectEmptyDocument");
 
-            string folder = Path.Combine(Path.GetTempPath(), "MediaFoundationSubtitleTests", Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine
+                (Path.GetTempPath(), "MediaFoundationSubtitleTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             results.Add($"Files {folder}");
             string file = Path.Combine(folder, "字幕.srt");
@@ -67,25 +88,50 @@ internal static class SubtitleTest
             Check((await SubtitleReader.LoadAsync(file, token)).Cues.Count == 2, "LoadUtf8File");
             string microFile = Path.Combine(folder, "micro.sub");
             await File.WriteAllTextAsync(microFile, "{1}{1}25\n{25}{50}Micro", token);
-            Check((await SubtitleReader.LoadAsync(microFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Micro", "LoadDetectMicroDvd");
+            Check
+            (
+                (await SubtitleReader.LoadAsync(microFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Micro",
+                "LoadDetectMicroDvd"
+            );
             string viewerFile = Path.Combine(folder, "viewer.sub");
-            await File.WriteAllTextAsync(viewerFile, "[INFORMATION]\n[END INFORMATION]\n[SUBTITLE]\n00:00:01.00,00:00:02.00\nViewer", token);
-            Check((await SubtitleReader.LoadAsync(viewerFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Viewer", "LoadDetectSubViewer");
+            await File.WriteAllTextAsync
+                (viewerFile, "[INFORMATION]\n[END INFORMATION]\n[SUBTITLE]\n00:00:01.00,00:00:02.00\nViewer", token);
+            Check
+            (
+                (await SubtitleReader.LoadAsync(viewerFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Viewer",
+                "LoadDetectSubViewer"
+            );
             string lrcFile = Path.Combine(folder, "lyrics.lrc");
             await File.WriteAllTextAsync(lrcFile, "[00:01.00]Lyrics", token);
-            Check((await SubtitleReader.LoadAsync(lrcFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Lyrics", "LoadLrc");
+            Check
+            (
+                (await SubtitleReader.LoadAsync(lrcFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Lyrics", "LoadLrc"
+            );
             string mplFile = Path.Combine(folder, "text.mpl");
             await File.WriteAllTextAsync(mplFile, "[10][20]Mpl", token);
-            Check((await SubtitleReader.LoadAsync(mplFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Mpl", "LoadMpl2");
+            Check
+            (
+                (await SubtitleReader.LoadAsync(mplFile, token)).GetText(TimeSpan.FromSeconds(1)) == "Mpl", "LoadMpl2"
+            );
             using (var canceled = new CancellationTokenSource())
             {
                 canceled.Cancel();
-                try { await SubtitleReader.LoadAsync(file, canceled.Token); Check(false, "CanceledLoad"); }
-                catch (OperationCanceledException) { Check(true, "CanceledLoad"); }
+                try
+                {
+                    await SubtitleReader.LoadAsync(file, canceled.Token);
+                    Check(false, "CanceledLoad");
+                }
+                catch (OperationCanceledException)
+                {
+                    Check(true, "CanceledLoad");
+                }
             }
 
             foreach (var mode in new[] { VideoRenderingMode.D3DImage, VideoRenderingMode.Hwnd })
+            {
                 await RunWindowAsync(mode, Check, token);
+            }
+
             results.Add("RESULT PASS");
         }
         catch (Exception error)
@@ -97,23 +143,39 @@ internal static class SubtitleTest
         finally
         {
             SR.SetCurrent(originalLanguage);
-            await File.WriteAllLinesAsync(Path.Combine(AppContext.BaseDirectory, "subtitle-test.log"), results, CancellationToken.None);
+            await File.WriteAllLinesAsync
+                (Path.Combine(AppContext.BaseDirectory, "subtitle-test.log"), results, CancellationToken.None);
         }
     }
 
     private static void ExpectInvalidCue(SubtitleCue? cue, Action<bool, string> check, string name)
     {
-        try { _ = new SubtitleDocument(new[] { cue! }); check(false, name); }
-        catch (ArgumentException error) { check(error.ParamName == "cues" && error.Message.Contains('0'), name); }
+        try
+        {
+            _ = new SubtitleDocument(new[] { cue! });
+            check(false, name);
+        }
+        catch (ArgumentException error)
+        {
+            check(error.ParamName == "cues" && error.Message.Contains('0'), name);
+        }
     }
 
     private static void ExpectFormat(string text, SubtitleFormat format, Action<bool, string> check, string name)
     {
-        try { SubtitleReader.Parse(text, format); check(false, name); }
-        catch (FormatException error) { check(error.Message.Contains("line", StringComparison.Ordinal), name); }
+        try
+        {
+            SubtitleReader.Parse(text, format);
+            check(false, name);
+        }
+        catch (FormatException error)
+        {
+            check(error.Message.Contains("line", StringComparison.Ordinal), name);
+        }
     }
 
-    private static async Task RunWindowAsync(VideoRenderingMode mode, Action<bool, string> check, CancellationToken token)
+    private static async Task RunWindowAsync
+        (VideoRenderingMode mode, Action<bool, string> check, CancellationToken token)
     {
         var control = new MediaPlayerControl { AutoPlay = false, RenderingMode = mode };
         var window = new Window { Content = control, Width = 700, Height = 450, Left = 80, Top = 80 };
@@ -126,11 +188,19 @@ internal static class SubtitleTest
             var source = new Uri(Path.Combine(AppContext.BaseDirectory, "self-test.mp4"));
             control.Source = source;
             await UntilAsync(() => failed != null || control.Player.IsReady, token);
-            if (failed != null) throw new InvalidOperationException($"{mode} playback initialization failed.", failed);
+            if (failed != null)
+            {
+                throw new InvalidOperationException($"{mode} playback initialization failed.", failed);
+            }
+
             var doc = SubtitleReader.Parse("1\n00:00:00,000 --> 01:00:00,000\n字幕测试", SubtitleFormat.SubRip);
             control.Player.Subtitle = doc;
             await UntilAsync(() => FindText(control.Player.VideoView) || window.OwnedWindows.Count == 1, token);
-            check(mode == VideoRenderingMode.Hwnd ? window.OwnedWindows.Count == 1 : FindText(control.Player.VideoView), $"{mode} VisibleCaption");
+            check
+            (
+                mode == VideoRenderingMode.Hwnd ? window.OwnedWindows.Count == 1 : FindText(control.Player.VideoView),
+                $"{mode} VisibleCaption"
+            );
             if (mode == VideoRenderingMode.Hwnd)
             {
                 Window overlay = window.OwnedWindows[0];
@@ -147,6 +217,7 @@ internal static class SubtitleTest
                 window.WindowState = WindowState.Normal;
                 await UntilAsync(() => overlay.IsVisible, token);
             }
+
             control.Player.Play();
             await UntilAsync(() => control.Player.Position > TimeSpan.FromMilliseconds(300) || failed != null, token);
             control.Player.Pause();
@@ -157,27 +228,50 @@ internal static class SubtitleTest
             check(control.Player.Subtitle == doc, $"{mode} SeekRetainsDocument");
             control.Player.SubtitleDelay = TimeSpan.FromSeconds(10);
             await Task.Delay(150, token);
-            check(mode == VideoRenderingMode.Hwnd ? !window.OwnedWindows[0].IsVisible : !FindText(control.Player.VideoView), $"{mode} DelayHidesCaption");
+            check
+            (
+                mode == VideoRenderingMode.Hwnd
+                    ? !window.OwnedWindows[0].IsVisible
+                    : !FindText(control.Player.VideoView), $"{mode} DelayHidesCaption"
+            );
             control.Player.SubtitleDelay = TimeSpan.Zero;
             await Task.Delay(150, token);
             control.Player.Close();
             check(control.Player.Subtitle == null && window.OwnedWindows.Count == 0, $"{mode} CloseReleasesCaption");
             control.Player.Open(source);
             await UntilAsync(() => control.Player.IsReady || failed != null, token);
-            check(control.Player.Subtitle == null && control.Player.SubtitleDelay == TimeSpan.Zero, $"{mode} ReopenClearsSubtitle");
+            check
+            (
+                control.Player.Subtitle == null && control.Player.SubtitleDelay == TimeSpan.Zero,
+                $"{mode} ReopenClearsSubtitle"
+            );
             control.Player.Subtitle = doc;
             await Task.Delay(150, token);
             control.Dispose();
             check(window.OwnedWindows.Count == 0, $"{mode} DisposeReleasesOverlay");
         }
-        finally { control.Dispose(); window.Close(); }
+        finally
+        {
+            control.Dispose();
+            window.Close();
+        }
     }
 
     private static bool FindText(DependencyObject root)
     {
-        if (root is TextBlock { Text: "字幕测试", IsVisible: true }) return true;
+        if (root is TextBlock { Text: "字幕测试", IsVisible: true })
+        {
+            return true;
+        }
+
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-            if (FindText(VisualTreeHelper.GetChild(root, i))) return true;
+        {
+            if (FindText(VisualTreeHelper.GetChild(root, i)))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -185,9 +279,15 @@ internal static class SubtitleTest
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        while (!condition()) await Task.Delay(30, timeout.Token);
+        while (!condition())
+        {
+            await Task.Delay(30, timeout.Token);
+        }
     }
 
-    [DllImport("user32.dll")] private static extern nint GetWindow(nint hwnd, uint command);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(nint hwnd, int index);
+    [DllImport("user32.dll")]
+    private static extern nint GetWindow(nint hwnd, uint command);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(nint hwnd, int index);
 }
