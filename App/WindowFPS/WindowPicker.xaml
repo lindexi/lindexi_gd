@@ -1,0 +1,75 @@
+<Window x:Class="WindowFPS.WindowPicker"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{StaticResource ChooseWindow}" Width="440" Height="400" MinWidth="320" MinHeight="260"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontSize="15"
+        FontFamily="Segoe UI, Microsoft YaHei UI" Background="#EEF2FA" UseLayoutRounding="True" xml:lang="zh-CN">
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button MinWidth="86" Margin="0,0,8,0" Style="{StaticResource FluentButton}" Content="{StaticResource Cancel}" IsCancel="True" />
+            <Button x:Name="Confirm" MinWidth="86" Style="{StaticResource AccentButton}" Content="{StaticResource StartMonitoring}"
+                    IsDefault="True" Click="OnConfirm" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,10" Text="{StaticResource ChooseTargetHint}" />
+        <TextBlock x:Name="EmptyMessage" DockPanel.Dock="Top" Text="{StaticResource NoWindows}" Visibility="Collapsed" />
+        <ListBox x:Name="Targets" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 MouseDoubleClick="OnTargetDoubleClick" KeyboardNavigation.TabNavigation="Once"
+                 AutomationProperties.Name="{StaticResource ChooseWindow}">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="10,0" />
+                    <Setter Property="Margin" Value="0,0,0,4" />
+                    <Setter Property="MinHeight" Value="36" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Row" CornerRadius="6" BorderThickness="1" Padding="{TemplateBinding Padding}"
+                                        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" BorderBrush="Transparent">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.InactiveBorderBrushKey}}" />
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Margin="10,0,0,0" FontFamily="Consolas"
+                                   Text="{Binding ProcessId, StringFormat='PID {0}'}" />
+                        <TextBlock TextTrimming="CharacterEllipsis">
+                            <TextBlock.ToolTip>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxWidth="420" />
+                                    <TextBlock Text="{Binding ProcessName}" Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+                                </StackPanel>
+                            </TextBlock.ToolTip>
+                            <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="{Binding ProcessName, Mode=OneWay, StringFormat=' ({0})', TargetNullValue=''}">
+                                <Run.Style>
+                                    <Style TargetType="Run">
+                                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Run.Style>
+                            </Run>
+                        </TextBlock>
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>
