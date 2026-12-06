@@ -6,6 +6,11 @@
     <Project Path="Code/MathGraph.Neural.Cli/MathGraph.Neural.Cli.csproj" />
     <Project Path="Code/MathGraph.Neural.Tests/MathGraph.Neural.Tests.csproj" />
   </Folder>
+  <Folder Name="/Code/MathTest/FivePortRewrite/">
+    <Project Path="Code/MathTest/FivePortRewrite/Core/FivePortRewrite.Core.csproj" />
+    <Project Path="Code/MathTest/FivePortRewrite/Wpf/FivePortRewrite.Wpf.csproj" />
+    <Project Path="Code/MathTest/FivePortRewrite/Tests/FivePortRewrite.Tests.csproj" />
+  </Folder>
   <Folder Name="/Code/MathTest/">
     <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf/MathGraph.LayeredFractal.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf.Tests/MathGraph.LayeredFractal.Wpf.Tests.csproj" />
