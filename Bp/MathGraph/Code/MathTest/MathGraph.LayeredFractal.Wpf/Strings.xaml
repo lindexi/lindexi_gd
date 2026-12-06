@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <sys:String x:Key="Title">十一点分层分形</sys:String>
+  <sys:String x:Key="Subtitle">固定模板 · 5 层 · 箭头由左向右表示端口连接</sys:String>
+  <sys:String x:Key="Reset">重置</sys:String>
+  <sys:String x:Key="ZoomOut">缩小 −</sys:String>
+  <sys:String x:Key="ZoomIn">放大 +</sys:String>
+  <sys:String x:Key="Fit">适应窗口</sys:String>
+  <sys:String x:Key="Fork">X 分叉：1 入 → 2 出</sys:String>
+  <sys:String x:Key="Merge">Z 汇合：2 入 → 1 出</sys:String>
+  <sys:String x:Key="Widths">模板层宽 2 · 3 · 3 · 2 · 1：每层的模板节点数，不含外部端点；反向模块为 1 · 2 · 3 · 3 · 2。</sys:String>
+  <sys:String x:Key="Rules">正向第 2 层：X（1 入 2 出）、Y（1 入 2 出）、Z（2 入 1 出），合计 4 条入边、5 条出边，均可展开。</sys:String>
+  <sys:String x:Key="ModuleRules">1 入 2 出展开为反向模块，2 入 1 出展开为正向模块；模块对外端口数不变。</sys:String>
+  <sys:String x:Key="Controls">左键展开叶点（可递归） · 右键收起模块或叶点所在的最内层模块 · 滚轮缩放 · 中键或左键拖动空白平移</sys:String>
+  <sys:String x:Key="InitialStatus">初始模板已就绪。</sys:String>
+  <sys:String x:Key="StatsFormat">可见点 {0}（不含 {1} 个外部端点） · 有向边 {2}（含外部连线） · 展开模块 {3} · 缩放 {4:P0}</sys:String>
+  <sys:String x:Key="LayerFormat">第 {0} 层 · {1} 点</sys:String>
+  <sys:String x:Key="RootLabel">正向模板 · 11 点</sys:String>
+  <sys:String x:Key="ForwardLabel">正向</sys:String>
+  <sys:String x:Key="ReverseLabel">反向</sys:String>
+  <sys:String x:Key="ForkLabel">分叉</sys:String>
+  <sys:String x:Key="MergeLabel">汇合</sys:String>
+  <sys:String x:Key="BoundaryLabel">外部端点</sys:String>
+  <sys:String x:Key="NodeFormat">{0} 入 / {1} 出</sys:String>
+  <sys:String x:Key="ExpandStatus">已展开 {0}（{1}）：1 个叶点替换为 11 个叶点。</sys:String>
+  <sys:String x:Key="CollapseStatus">已收起 {0}（包括其内部展开）。</sys:String>
+  <sys:String x:Key="NotExpandable">{0} 的端口数不匹配展开模板。</sys:String>
+</ResourceDictionary>
