@@ -2,7 +2,7 @@
   <DockPanel Margin="10">
     <StackPanel DockPanel.Dock="Top">
       <WrapPanel><Button Click="ResetClick" Padding="10,4">恢复基础图</Button><Button Click="UndoClick" x:Name="Undo" Margin="6,0" Padding="10,4">收起最近展开</Button><TextBlock VerticalAlignment="Center" x:Name="Stats"/></WrapPanel>
-      <TextBlock TextWrapping="Wrap" Margin="0,6" Text="左键展开：绿色 3→2 用正向副本，橙色 2→3 用反向副本。列仅表示布局，内部回边按箭头阅读。右键子点收起所属模块。虚框不是顶点；悬停在线上可看两端端口。"/>
+      <TextBlock TextWrapping="Wrap" Margin="0,6" Text="点击绿色或橙色超点展开。基础图中 X、Z 为正向，Y 为反向；试着依次点击 X 和 X/X。灰色为参与分叉或汇合的普通点，蓝色为外部端口。右键子点收起所属模块。每条线只进入紧邻的下一层。"/>
     </StackPanel>
     <TabControl><TabItem Header="递归图"><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"><Canvas x:Name="Surface" Background="White"/></ScrollViewer></TabItem><TabItem Header="实际叶点接线"><ListBox x:Name="Connections"/></TabItem></TabControl>
   </DockPanel>
