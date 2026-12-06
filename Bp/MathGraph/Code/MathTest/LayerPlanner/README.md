@@ -1,3 +1,6 @@
+﻿这是一个垃圾！
+
+
 # 分层图规划器
 
 [WPF 应用](MathGraph.LayerPlanner.Wpf/MathGraph.LayerPlanner.Wpf.csproj) 根据整图的输入、输出端口数和允许的内部节点度对，实时显示能完成接线的层数与各层点数。输入边界和输出边界不计入真实层数。连接只跨相邻层，每对节点最多连接一次。
