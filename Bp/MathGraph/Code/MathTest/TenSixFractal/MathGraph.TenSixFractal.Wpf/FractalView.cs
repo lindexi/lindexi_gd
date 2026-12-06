@@ -43,9 +43,11 @@ public sealed class FractalView : FrameworkElement
         for (int i = 0; i < TenSixGraph.Count; i++)
         {
             string name = TenSixGraph.Name(i), id = prefix + name;
-            double angle = -Math.PI / 2 + 2 * Math.PI * i / TenSixGraph.Count;
             bool forward = (i < 7) != reversed;
-            nodes[id] = new(new(500 + 282 * Math.Cos(angle), 310 + 235 * Math.Sin(angle)), name, id,
+            int row = i < 7 ? i : i - 7;
+            int rows = i < 7 ? 7 : 6;
+            // Keep external input/output wires outside the core, also after reversal.
+            nodes[id] = new(new(forward ? 305 : 695, 310 + (row - (rows - 1) / 2.0) * 77), name, id,
                 forward ? Brushes.PaleGreen : Brushes.Moccasin, modules.Contains(id), false);
         }
         string? Local(string id)
@@ -93,11 +95,17 @@ public sealed class FractalView : FrameworkElement
             var pen = new Pen(brush, hot ? 2.8 : 0.85);
             Point a = nodes[e.A].Center, b = nodes[e.B].Center;
             Vector t = b-a; t.Normalize(); Vector n = new(-t.Y,t.X);
-            Point mid = a + (b-a)*0.5 + n*17;
-            Vector start = mid-a, end = b-mid; start.Normalize(); end.Normalize();
+            Point c1 = a + (b-a)/3 + n*17, c2 = b - (b-a)/3 + n*17;
+            if (a.X == b.X)
+            {
+                // Leave the column sideways so long edges cannot pass under other nodes.
+                double lane = Math.Sign(b.Y-a.Y) * (46 + Math.Abs(b.Y-a.Y)*0.26);
+                c1 = new(a.X+lane,a.Y); c2 = new(b.X+lane,b.Y);
+            }
+            Vector start = c1-a, end = b-c2; start.Normalize(); end.Normalize();
             Point dest = b-end*23;
             var curve = new StreamGeometry();
-            using (var ctx = curve.Open()) { ctx.BeginFigure(a+start*23,false,false); ctx.QuadraticBezierTo(mid,dest,true,false); }
+            using (var ctx = curve.Open()) { ctx.BeginFigure(a+start*23,false,false); ctx.BezierTo(c1,c2,dest,true,false); }
             dc.DrawGeometry(null,pen,curve);
             Vector side = new(-end.Y,end.X);
             dc.DrawLine(pen,dest,dest-end*8+side*4); dc.DrawLine(pen,dest,dest-end*8-side*4);
