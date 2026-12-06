@@ -7,6 +7,10 @@
     <Project Path="Code/MathGraph.Neural.Tests/MathGraph.Neural.Tests.csproj" />
   </Folder>
   <Folder Name="/Code/MathTest/">
+    <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf/MathGraph.LayeredFractal.Wpf.csproj" />
+    <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf.Tests/MathGraph.LayeredFractal.Wpf.Tests.csproj" />
+    <Project Path="Code/MathTest/MathGraph.OddNodeFractal.Wpf/MathGraph.OddNodeFractal.Wpf.csproj" />
+    <Project Path="Code/MathTest/MathGraph.OddNodeFractal.Wpf.Tests/MathGraph.OddNodeFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Wpf/MathGraph.ReversibleFractal.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Wpf.Tests/MathGraph.ReversibleFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.GdIfs.Wpf/MathGraph.GdIfs.Wpf.csproj" />

@@ -1,0 +1,55 @@
+<Window x:Class="MathGraph.LayeredFractal.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{StaticResource Title}" Width="1320" Height="810" MinWidth="800" MinHeight="520"
+        FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" Foreground="#18324A"
+        Background="#EDF3F9" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="14,6"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="MinHeight" Value="34"/>
+    </Style>
+  </Window.Resources>
+  <Grid Margin="18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel Margin="0,0,0,12">
+      <TextBlock Text="{StaticResource Title}" FontSize="28" FontWeight="Bold"/>
+      <TextBlock Text="{StaticResource Subtitle}" Foreground="#405C75" Margin="0,4,0,0"/>
+    </StackPanel>
+    <Border Grid.Row="1" Background="White" BorderBrush="#CCDCEB" BorderThickness="1"
+            CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="{StaticResource Reset}" Click="ResetClick"/>
+          <Button Content="{StaticResource ZoomOut}" Click="ZoomOutClick"/>
+          <Button Content="{StaticResource ZoomIn}" Click="ZoomInClick"/>
+          <Button Content="{StaticResource Fit}" Click="FitClick" Margin="0"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Background="#FFF0D8" CornerRadius="5" Padding="10,5" Margin="0,0,8,0">
+            <TextBlock Text="{StaticResource Fork}" Foreground="#824200" FontWeight="SemiBold"/>
+          </Border>
+          <Border Background="#EDE5FF" CornerRadius="5" Padding="10,5">
+            <TextBlock Text="{StaticResource Merge}" Foreground="#533593" FontWeight="SemiBold"/>
+          </Border>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border x:Name="Viewport" Grid.Row="2" Background="White" BorderBrush="#CCDCEB"
+            BorderThickness="1" CornerRadius="8" Padding="2"/>
+    <StackPanel Grid.Row="3" Margin="0,10,0,0">
+      <TextBlock x:Name="Stats" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock Text="{StaticResource Widths}" TextWrapping="Wrap" Foreground="#405C75" Margin="0,4,0,0"/>
+      <TextBlock Text="{StaticResource Rules}" TextWrapping="Wrap" Foreground="#405C75" Margin="0,3,0,0"/>
+      <TextBlock Text="{StaticResource ModuleRules}" TextWrapping="Wrap" Foreground="#405C75" Margin="0,3,0,0"/>
+      <TextBlock Text="{StaticResource Controls}" TextWrapping="Wrap" Foreground="#405C75" Margin="0,3,0,0"/>
+      <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+  </Grid>
+</Window>
