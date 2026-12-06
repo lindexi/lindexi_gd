@@ -1,0 +1,103 @@
+<Window x:Class="MathGraph.LayerPlanner.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="分层图接线实验" Width="1080" Height="800" MinWidth="800" MinHeight="650">
+    <Window.Resources>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserSortColumns" Value="False" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="3*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="4*" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="分层图接线实验" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Margin="0,4,0,12" TextWrapping="Wrap"
+                       Text="仅连接相邻层，同一对节点最多一条边。第 0 层为输入边界，最后一层为输出边界。" />
+            <WrapPanel>
+                <Label Content="输入 p" Target="{Binding ElementName=InputP}" />
+                <TextBox x:Name="InputP" Text="10" Width="70" VerticalContentAlignment="Center" />
+                <Label Content="输出 q" Target="{Binding ElementName=InputQ}" />
+                <TextBox x:Name="InputQ" Text="6" Width="70" VerticalContentAlignment="Center" />
+                <Label Content="内部节点类型" Target="{Binding ElementName=InputDegrees}" />
+                <TextBox x:Name="InputDegrees" Text="1,1; 2,1" Width="210" VerticalContentAlignment="Center" />
+                <Label Content="真实层数" Target="{Binding ElementName=LayerCountPicker}" />
+                <ComboBox x:Name="LayerCountPicker" Width="72" MaxDropDownHeight="280" VerticalContentAlignment="Center" />
+                <Button x:Name="StartButton" Content="开始" Padding="16,4" Margin="12,0,0,0"
+                        Click="Start_Click" IsEnabled="False" />
+            </WrapPanel>
+            <TextBlock Margin="0,5,0,0" TextWrapping="Wrap"
+                       Text="节点类型按“入度,出度”填写，以分号分隔；留空表示不允许内部节点。每层点数留空时自动选择。" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Margin="0,10,0,4">
+            <TextBlock x:Name="LayerHeading" FontWeight="SemiBold" />
+            <Grid Margin="6,4,6,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="100" />
+                    <ColumnDefinition Width="128" />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="真实层" />
+                <TextBlock Grid.Column="1" Text="点数（留空自动）" />
+                <TextBlock Grid.Column="2" Text="合法值（保留其他层的固定点数）" />
+            </Grid>
+        </StackPanel>
+        <ListBox x:Name="WidthList" Grid.Row="2" HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="逐层点数">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="2,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="128" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding LayerLabel}" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Width="104" HorizontalAlignment="Left" VerticalContentAlignment="Center"
+                                 Text="{Binding WidthText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="{Binding LayerLabel}" />
+                        <TextBox Grid.Column="2" Text="{Binding RangeText, Mode=OneWay}" IsReadOnly="True" IsTabStop="False"
+                                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                 BorderThickness="0" Background="Transparent" VerticalAlignment="Center" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="StatusText" Grid.Row="3" Margin="0,7" TextWrapping="Wrap" Foreground="#164C78"
+                   AutomationProperties.LiveSetting="Polite" />
+        <TabControl Grid.Row="4">
+            <TabItem Header="分层图">
+                <DockPanel>
+                    <TextBlock x:Name="GraphInfo" DockPanel.Dock="Top" Margin="8,5" TextWrapping="Wrap" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#F4F7FB">
+                        <Canvas x:Name="Diagram" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="端口接线表">
+                <DockPanel>
+                    <TextBlock x:Name="WiringInfo" DockPanel.Dock="Top" Margin="8,5" TextWrapping="Wrap" />
+                    <DataGrid x:Name="WiringGrid" AutomationProperties.Name="端口接线">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="序号" Binding="{Binding Number}" Width="*" />
+                            <DataGridTextColumn Header="源（层 / 节点 / 输出端口）" Binding="{Binding Source}" Width="2*" />
+                            <DataGridTextColumn Header="目标（层 / 节点 / 输入端口）" Binding="{Binding Target}" Width="2*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>
