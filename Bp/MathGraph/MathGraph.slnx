@@ -20,6 +20,10 @@
     <Project Path="Code/MathTest/MathGraph.FiveNodeFractal.Wpf/MathGraph.FiveNodeFractal.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.FiveNodeFractal.Wpf.Tests/MathGraph.FiveNodeFractal.Wpf.Tests.csproj" />
   </Folder>
+  <Folder Name="/Code/MathTest/TenSixFractal/">
+    <Project Path="Code/MathTest/TenSixFractal/MathGraph.TenSixFractal.Wpf/MathGraph.TenSixFractal.Wpf.csproj" />
+    <Project Path="Code/MathTest/TenSixFractal/MathGraph.TenSixFractal.Tests/MathGraph.TenSixFractal.Tests.csproj" />
+  </Folder>
   <Folder Name="/Code/MathTest/WidthDrivenLayers/">
     <Project Path="Code/MathTest/WidthDrivenLayers/MathGraph.WidthDrivenLayers/MathGraph.WidthDrivenLayers.csproj" />
     <Project Path="Code/MathTest/WidthDrivenLayers/MathGraph.WidthDrivenLayers/Tests/MathGraph.WidthDrivenLayers.Tests.csproj" />
