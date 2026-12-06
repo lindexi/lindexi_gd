@@ -8,14 +8,21 @@ internal sealed record Template(string[][] Columns, Wire[] Links, Interface Boun
 {
     internal static Template ThreeToTwo()
     {
-        string[] ring = ["A", "D", "B", "E", "C"];
-        List<Wire> links = [];
-        for (int i = 0; i < ring.Length; i++)
-            for (int step = 1; step <= 2; step++)
-                links.Add(new(new(ring[i], step - 1), new(ring[(i + step) % ring.Length], step - 1)));
-        // Slots 0 and 1 are internal on both sides. Slot 2 belongs to the boundary.
-        return new([["A", "B", "C"], ["D", "E"]], links.ToArray(),
-            new([new("A", 2), new("B", 2), new("C", 2)], [new("D", 2), new("E", 2)]));
+        // A pair of lane groups mixes the lanes before each bottleneck. A single
+        // lane group between two bottlenecks would only subdivide parallel paths.
+        string[][] columns = [
+            ["A","B","C"], ["A1","B1","C1"], ["X"],
+            ["D","E"], ["D1","E1"], ["Y"],
+            ["F","G","H"], ["F1","G1","H1"], ["Z"],
+            ["I","J"], ["I1","J1"]
+        ];
+        var links = new List<Wire>();
+        for (int i = 1; i < columns.Length; i++)
+            for (int source = 0; source < columns[i-1].Length; source++)
+                for (int target = 0; target < columns[i].Length; target++)
+                    links.Add(new(new(columns[i-1][source],target),new(columns[i][target],source)));
+        return new(columns,links.ToArray(),new(columns[0].Select(n => new Port(n,0)).ToArray(),
+            columns[^1].Select(n => new Port(n,0)).ToArray()));
     }
 }
 
@@ -26,49 +33,67 @@ internal sealed class SubstitutionGraph
     internal IReadOnlyList<string> Expanded => expanded;
     internal readonly Dictionary<string, bool> Directions = [];
     internal readonly List<Wire> Wires = [];
-    internal int LeafCount => Directions.Count - expanded.Count - 1;
+    private readonly Dictionary<string,int> layers = [];
+    internal int LeafCount => layers.Count - Template.Boundary.Inputs.Length - Template.Boundary.Outputs.Length;
+    internal int Layer(string path) => layers[path];
     internal SubstitutionGraph() => Rebuild();
 
     internal void Expand(string path)
     {
-        if (path.Length == 0 || !Directions.ContainsKey(path) || expanded.Contains(path)) throw new ArgumentException(null, nameof(path));
-        expanded.Add(path);
-        Rebuild();
+        if (!layers.ContainsKey(path) || !Directions.ContainsKey(path)) throw new ArgumentException(null,nameof(path));
+        expanded.Add(path); Rebuild();
     }
     internal void Collapse(string path)
     {
-        if (!expanded.Contains(path)) throw new ArgumentException(null, nameof(path));
-        expanded.RemoveAll(p => p == path || p.StartsWith(path + "/", StringComparison.Ordinal));
-        Rebuild();
+        if (!expanded.Contains(path)) throw new ArgumentException(null,nameof(path));
+        expanded.RemoveAll(p => p == path || p.StartsWith(path + "/",StringComparison.Ordinal)); Rebuild();
     }
-    internal static string Child(string parent, string name) => parent.Length == 0 ? name : parent + "/" + name;
+    internal static string Child(string parent,string name) => parent.Length == 0 ? name : parent + "/" + name;
     private void Rebuild()
     {
-        Wires.Clear(); Directions.Clear();
+        Wires.Clear(); Directions.Clear(); layers.Clear();
         var open = expanded.ToHashSet(StringComparer.Ordinal);
-        var arity = Template.Columns.SelectMany(c => c).ToDictionary(n => n, n => (
-            In: Template.Links.Count(w => w.To.Node == n) + Template.Boundary.Inputs.Count(p => p.Node == n),
-            Out: Template.Links.Count(w => w.From.Node == n) + Template.Boundary.Outputs.Count(p => p.Node == n)));
-        Interface Visit(string path, int inputs, int outputs)
+        var boundary = Template.Boundary;
+        var arities = Template.Columns.SelectMany(c => c).ToDictionary(n => n, n => (
+            In: Template.Links.Count(w => w.To.Node == n) + boundary.Inputs.Count(p => p.Node == n),
+            Out: Template.Links.Count(w => w.From.Node == n) + boundary.Outputs.Count(p => p.Node == n)));
+        if (arities.Values.Any(d => d == (1, 1)))
+            throw new InvalidOperationException("模板含有不参与分叉或汇合的直通点。");
+        (Interface Ports,int End) Visit(string path,int inputs,int outputs,int layer)
         {
-            var boundary = Template.Boundary;
             bool forward = inputs == boundary.Inputs.Length && outputs == boundary.Outputs.Length;
-            if (!forward && !(inputs == boundary.Outputs.Length && outputs == boundary.Inputs.Length)) throw new InvalidOperationException();
-            Directions[path] = forward;
+            if (forward || (inputs == boundary.Outputs.Length && outputs == boundary.Inputs.Length)) Directions[path] = forward;
             if (path.Length != 0 && !open.Contains(path))
             {
-                Port[] Slots(int count) => Enumerable.Range(0,count).Select(i => new Port(path,i)).ToArray();
-                return new(Slots(inputs), Slots(outputs));
+                layers.Add(path,layer);
+                Port[] Slots(int n) => Enumerable.Range(0,n).Select(i => new Port(path,i)).ToArray();
+                return (new(Slots(inputs),Slots(outputs)),layer);
             }
-            var children = arity.ToDictionary(k => k.Key, k => Visit(Child(path,k.Key), forward ? k.Value.In : k.Value.Out, forward ? k.Value.Out : k.Value.In));
+            var children = new Dictionary<string,Interface>();
+            foreach (var col in forward ? Template.Columns.AsEnumerable() : Template.Columns.AsEnumerable().Reverse())
+            {
+                int end = layer;
+                foreach (var n in col)
+                {
+                    var (a,b) = arities[n];
+                    var child = Visit(Child(path,n),forward?a:b,forward?b:a,layer);
+                    children.Add(n,child.Ports); end = Math.Max(end,child.End);
+                }
+                layer = end+1;
+            }
             Port In(Port p) => children[p.Node].Inputs[p.Slot];
             Port Out(Port p) => children[p.Node].Outputs[p.Slot];
-            foreach (var wire in Template.Links)
-                Wires.Add(forward ? new(Out(wire.From), In(wire.To)) : new(Out(wire.To), In(wire.From)));
-            return new((forward ? boundary.Inputs : boundary.Outputs).Select(In).ToArray(), (forward ? boundary.Outputs : boundary.Inputs).Select(Out).ToArray());
+            foreach (var w in Template.Links) Wires.Add(forward ? new(Out(w.From),In(w.To)) : new(Out(w.To),In(w.From)));
+            return (new((forward?boundary.Inputs:boundary.Outputs).Select(In).ToArray(),
+                (forward?boundary.Outputs:boundary.Inputs).Select(Out).ToArray()),layer-1);
         }
-        var root = Visit("", Template.Boundary.Inputs.Length, Template.Boundary.Outputs.Length);
-        for (int i = 0; i < root.Inputs.Length; i++) Wires.Add(new(new($"S{i}",0), root.Inputs[i]));
-        for (int i = 0; i < root.Outputs.Length; i++) Wires.Add(new(root.Outputs[i], new($"T{i}",0)));
+        var root = Visit("",boundary.Inputs.Length,boundary.Outputs.Length,1);
+        for (int i=0;i<root.Ports.Inputs.Length;i++) {string id=$"S{i}";layers.Add(id,0);Wires.Add(new(new(id,0),root.Ports.Inputs[i]));}
+        for (int i=0;i<root.Ports.Outputs.Length;i++) {string id=$"T{i}";layers.Add(id,root.End+1);Wires.Add(new(root.Ports.Outputs[i],new(id,0)));}
+        var pairs = new HashSet<(string,string)>();
+        var usedOutputs = new HashSet<Port>(); var usedInputs = new HashSet<Port>();
+        foreach (var w in Wires)
+            if (layers[w.To.Node] != layers[w.From.Node]+1 || !pairs.Add((w.From.Node,w.To.Node)) || !usedOutputs.Add(w.From) || !usedInputs.Add(w.To))
+                throw new InvalidOperationException("分层接线或有序端口重复使用。");
     }
 }

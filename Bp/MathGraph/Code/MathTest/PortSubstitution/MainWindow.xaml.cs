@@ -60,7 +60,7 @@ public partial class MainWindow : Window
             var r=bounds[p.Node]; int n=input?incoming[p.Node].Count():outgoing[p.Node].Count();
             return new(input?r.Left:r.Right,r.Top+r.Height*(p.Slot+1)/(n+1));
         }
-        string Describe(Wire w) => $"{w.From.Node}:{w.From.Slot} → {w.To.Node}:{w.To.Slot}";
+        string Describe(Wire w) => $"层 {graph.Layer(w.From.Node)} → {graph.Layer(w.To.Node)}　 {w.From.Node}:{w.From.Slot} → {w.To.Node}:{w.To.Slot}";
         foreach (var w in graph.Wires)
         {
             var a=Pin(w.From,false); var b=Pin(w.To,true); double mid=(a.X+b.X)/2;
@@ -68,28 +68,27 @@ public partial class MainWindow : Window
             using (var ctx=curve.Open())
             {
                 ctx.BeginFigure(a,false,false);
-                if (b.X > a.X) ctx.BezierTo(new(mid,a.Y),new(mid,b.Y),b,true,false);
-                else
-                {
-                    // A return wire must exit to the right and enter from the left, not cross its own nodes.
-                    double lane=9+4*w.From.Slot;
-                    double top=Math.Min(bounds[w.From.Node].Top,bounds[w.To.Node].Top)-lane;
-                    ctx.PolyLineTo([new(a.X+lane,a.Y),new(a.X+lane,top),new(b.X-lane,top),new(b.X-lane,b.Y),b],true,false);
-                }
+                ctx.BezierTo(new(mid,a.Y),new(mid,b.Y),b,true,false);
             }
             Surface.Children.Add(new System.Windows.Shapes.Path {Data=curve, Stroke=Brushes.SlateGray,StrokeThickness=1.5,ToolTip=Describe(w)});
             Surface.Children.Add(new Polygon {Points=new(){b,new(b.X-8,b.Y-3),new(b.X-8,b.Y+3)},Fill=Brushes.SlateGray});
         }
         foreach (var (path,r) in bounds)
         {
-            bool real=graph.Directions.TryGetValue(path,out var forward);
-            var item=new Button {Width=r.Width,Height=r.Height,ToolTip=path,Content=real?$"{path.Split('/')[^1]}　{incoming[path].Count()}→{outgoing[path].Count()}":path,
-                Background=real?(forward?Brushes.PaleGreen:Brushes.Moccasin):Brushes.LightBlue,Focusable=real};
-            if (real)
+            bool expandable=graph.Directions.TryGetValue(path,out var forward);
+            var degree=$"{incoming[path].Count()}→{outgoing[path].Count()}";
+            bool terminal=!incoming[path].Any() || !outgoing[path].Any();
+            string label=terminal ? path : $"{path.Split('/')[^1]}　{degree}";
+            FrameworkElement item;
+            if (expandable)
             {
-                item.Click+=(_,_)=>{graph.Expand(path);Draw();};
-                item.MouseRightButtonUp+=(_,e)=>{int split=path.LastIndexOf('/');if (split>=0){graph.Collapse(path[..split]);Draw();}e.Handled=true;};
+                var button=new Button {Content=label,Background=forward?Brushes.PaleGreen:Brushes.Moccasin};
+                button.Click+=(_,_)=>{graph.Expand(path);Draw();};
+                item=button;
             }
+            else item=new Border {Background=terminal?Brushes.LightBlue:Brushes.Gainsboro,CornerRadius=new(4),Child=new TextBlock {Text=label,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+            item.Width=r.Width;item.Height=r.Height;item.ToolTip=$"第 {graph.Layer(path)} 层 · {path} · {degree}";
+            item.MouseRightButtonUp+=(_,e)=>{int split=path.LastIndexOf('/');if (split>=0){graph.Collapse(path[..split]);Draw();e.Handled=true;}};
             Put(item,r.X,r.Y);
         }
         Undo.IsEnabled=graph.Expanded.Count!=0; Stats.Text=$"真实点 {graph.LeafCount}　有向边 {graph.Wires.Count}　已展开 {graph.Expanded.Count}";

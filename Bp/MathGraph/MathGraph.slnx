@@ -12,6 +12,7 @@
     <Project Path="Code/MathTest/FivePortRewrite/Tests/FivePortRewrite.Tests.csproj" />
   </Folder>
   <Folder Name="/Code/MathTest/">
+    <Project Path="Code/MathTest/PortSubstitution/MathGraph.PortSubstitution.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf/MathGraph.LayeredFractal.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf.Tests/MathGraph.LayeredFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.OddNodeFractal.Wpf/MathGraph.OddNodeFractal.Wpf.csproj" />
