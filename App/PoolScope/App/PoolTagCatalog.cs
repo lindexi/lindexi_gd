@@ -7,31 +7,18 @@ internal static class PoolTagCatalog
 {
     private static readonly Lazy<ILookup<string, TagEntry>> Entries = new(Load);
 
+    internal static ILookup<string, TagEntry> All => Entries.Value;
+
     internal static DriverCandidate? Find(string tag)
     {
         var entries = Entries.Value[tag].ToArray();
         if (entries.Length == 0)
             return null;
 
-        var name = string.Join("；", entries.Select(entry => entry.Binary).Distinct(StringComparer.OrdinalIgnoreCase));
-        var path = string.Empty;
-        if (tag is "Toke" or "MmCa" && entries.Any(entry => entry.Binary.StartsWith("nt!", StringComparison.OrdinalIgnoreCase)))
-        {
-            const string kernelImage = "ntoskrnl.exe";
-            name = $"{name} ({kernelImage})";
-            var systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
-            if (Path.IsPathFullyQualified(systemDirectory))
-            {
-                var kernelPath = Path.Combine(systemDirectory, kernelImage);
-                if (File.Exists(kernelPath))
-                    path = kernelPath;
-            }
-        }
-
         return new DriverCandidate(
-            name,
+            string.Join("；", entries.Select(entry => entry.Binary).Distinct(StringComparer.OrdinalIgnoreCase)),
             "Windows Kits 参考",
-            path,
+            string.Empty,
             string.Join("；", entries.Select(entry => entry.Description).Distinct(StringComparer.Ordinal)));
     }
 
@@ -62,5 +49,5 @@ internal static class PoolTagCatalog
         }
     }
 
-    private sealed record TagEntry(string Tag, string Binary, string Description);
+    internal sealed record TagEntry(string Tag, string Binary, string Description);
 }
