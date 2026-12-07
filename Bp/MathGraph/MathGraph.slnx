@@ -72,6 +72,11 @@
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/StructureSelection/Tests/MathGraph.StructureSelection.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/StructureSelection/Wpf/MathGraph.StructureSelection.Wpf.csproj" />
   </Folder>
+  <Folder Name="/Code/MathTest/PortSkeleton/">
+    <Project Path="Code/MathTest/PortSkeleton/Lib/MathGraph.PortSkeleton.Lib.csproj" />
+    <Project Path="Code/MathTest/PortSkeleton/Tests/MathGraph.PortSkeleton.Tests.csproj" />
+    <Project Path="Code/MathTest/PortSkeleton/Wpf/MathGraph.PortSkeleton.Wpf.csproj" />
+  </Folder>
   <Folder Name="/Code/FractalForge/">
     <Project Path="Code/FractalForge/FractalForge.Core/FractalForge.Core.csproj" />
     <Project Path="Code/FractalForge/FractalForge.Training/FractalForge.Training.csproj" />
