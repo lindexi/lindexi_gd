@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\Icon.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -10,5 +11,17 @@
   <ItemGroup>
     <PackageReference Include="WpfLab.WpfRuntime" Version="1.1.0" />
     <EmbeddedResource Include="Assets/pooltag.txt" LogicalName="PoolScope.Assets.pooltag.txt" />
+    <Resource Include="Assets/Icon.ico" />
   </ItemGroup>
+  <Target Name="BundleWpfRuntimeDlls"
+          BeforeTargets="_ComputeFilesToBundle"
+          Condition="'$(PublishSingleFile)' == 'true' And '@(_DotNetCampusWpfRuntimeDll)' != ''">
+    <!-- Preserve the package's WPF replacements without copying them beside the bundle. -->
+    <ItemGroup>
+      <_WpfRuntimeBundleFiles Include="@(_DotNetCampusWpfRuntimeDll)" RelativePath="%(Filename)%(Extension)" />
+      <ResolvedFileToPublish Remove="@(_WpfRuntimeBundleFiles)" MatchOnMetadata="RelativePath" />
+      <ResolvedFileToPublish Include="@(_WpfRuntimeBundleFiles)" CopyToPublishDirectory="PreserveNewest" />
+      <_DotNetCampusWpfRuntimeDll Remove="@(_DotNetCampusWpfRuntimeDll)" />
+    </ItemGroup>
+  </Target>
 </Project>
