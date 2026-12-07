@@ -6,4 +6,6 @@
   <Project Path="FourierNet/FourierNet.csproj" />
   <Project Path="FourierNet.Tests/FourierNet.Tests.csproj" />
   <Project Path="FourierNet.Wpf/FourierNet.Wpf.csproj" />
+  <Project Path="FourierTokens/FourierTokens.csproj" />
+  <Project Path="FourierTokens/Tests/FourierTokens.Tests.csproj" />
 </Solution>

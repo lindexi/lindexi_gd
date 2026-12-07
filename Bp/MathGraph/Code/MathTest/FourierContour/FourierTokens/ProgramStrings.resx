@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Usage" xml:space="preserve"><value>用法：
+  FourierTokens prepare --source 文件 --tokenizer 目录 --out JSONL [--max-length 192]
+  FourierTokens split --data JSONL --out 目录 --seed 整数
+  FourierTokens train --train 文件 --validation 文件 --out 目录 --tokenizer 目录
+      [--epochs 24] [--hidden 32] [--layers 1] [--batch 8] [--seed 42]
+      [--lr 0.001] [--max-length 192] [--resume]
+  FourierTokens evaluate --test 文件 --model 文件 --tokenizer 目录
+  FourierTokens predict --model 文件 --tokenizer 目录 (--text 文本 | --tokens JSON数组) [--out 文件]
+  FourierTokens help
+prepare 从 MiniMind SFT 提取 SVG 轮廓并输出配对清单。分词器目录须含 tokenizer.json 和 tokenizer_config.json。
+split 按组生成 train.jsonl、validation.jsonl 和 test.jsonl；划分开始后不支持中途取消。
+train 写入 model.bin、last.checkpoint 和 metrics.json。--resume 从输出目录的检查点继续；--epochs 指目标累计轮数。
+evaluate 使用未参与训练或验证的测试集报告损失与边界 RMS。
+predict 中 --tokens 接收如 [1,2,3] 的非空整数数组。结果仅含 coefficients 和 formula；默认写入标准输出，指定 --out 时只写文件。
+退出码：0 成功，1 执行失败，2 参数错误，130 已取消。</value></data>
+  <data name="HelpHint" xml:space="preserve"><value>运行 FourierTokens help 查看用法。</value></data>
+  <data name="UnknownCommand" xml:space="preserve"><value>未知命令：{0}</value></data>
+  <data name="UnknownOption" xml:space="preserve"><value>未知选项：{0}</value></data>
+  <data name="MissingValue" xml:space="preserve"><value>选项缺少值：{0}</value></data>
+  <data name="DuplicateOption" xml:space="preserve"><value>选项重复：{0}</value></data>
+  <data name="RequiredOption" xml:space="preserve"><value>缺少必需选项：{0}</value></data>
+  <data name="IntegerRange" xml:space="preserve"><value>选项 {0} 须为 {1} 到 {2} 之间的整数。</value></data>
+  <data name="HiddenMultiple" xml:space="preserve"><value>选项 --hidden 须为 16 的倍数。</value></data>
+  <data name="LearningRateRange" xml:space="preserve"><value>选项 --lr 须为大于 0 且不超过 1 的有限数值。</value></data>
+  <data name="PredictionInput" xml:space="preserve"><value>推理须且只能指定 --text 或 --tokens 中的一项。</value></data>
+  <data name="InvalidTokens" xml:space="preserve"><value>选项 --tokens 须为非空的 JSON 整数数组。</value></data>
+  <data name="TokenRange" xml:space="preserve"><value>推理需要 1 到 {0} 个 token，且每个 ID 必须在 0 到 {1} 之间。</value></data>
+  <data name="OutputOverwritesInput" xml:space="preserve"><value>输出路径不能覆盖输入文件：{0}</value></data>
+  <data name="OutputFileRequired" xml:space="preserve"><value>请为 --out 指定文件路径。</value></data>
+  <data name="SplitComplete" xml:space="preserve"><value>已将训练、验证和测试清单写入：{0}</value></data>
+  <data name="Canceled" xml:space="preserve"><value>操作已取消。</value></data>
+  <data name="Failed" xml:space="preserve"><value>执行失败：{0}</value></data>
+</root>

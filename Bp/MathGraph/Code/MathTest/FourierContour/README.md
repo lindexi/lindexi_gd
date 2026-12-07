@@ -1,6 +1,8 @@
 # FourierContour：从图片预测闭合轮廓
 
-在 Windows 上使用 .NET 9 SDK，打开 `FourierContour.slnx`。以下命令均从本目录执行。
+在 Windows 上使用 .NET 10 SDK 打开 `FourierContour.slnx`。原有图像与 WPF 项目使用 .NET 9，Token 项目使用 .NET 10；运行时需安装对应的 Windows Desktop Runtime。以下命令均从本目录执行。
+
+独立的 [FourierTokens](FourierTokens/README.md) 用 MiniMind 的有序 Token 序列训练、预测二维 24 阶轮廓，不使用卷积模型。文档含真实语料来源、训练、续训、评估与可视化说明。
 
 | 操作 | 命令 |
 | --- | --- |
