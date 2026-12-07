@@ -1,0 +1,26 @@
+<Window x:Class="MathGraph.PortFractal.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MathGraph.PortFractal.Wpf"
+        Title="{StaticResource Title}" Width="1120" Height="760" MinWidth="620" MinHeight="350">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <WrapPanel>
+        <ComboBox x:Name="Mode" SelectionChanged="ModeChanged" Margin="0,0,8,4" Padding="6,3">
+          <ComboBoxItem Content="{StaticResource Collect}" />
+          <ComboBoxItem Content="{StaticResource Strict}" />
+        </ComboBox>
+        <Button x:Name="ExpandButton" Content="{StaticResource Expand}" Click="Expand" Padding="9,3" Margin="0,0,8,4" />
+        <Button Content="{StaticResource Reset}" Click="Reset" Padding="9,3" Margin="0,0,0,4" />
+      </WrapPanel>
+      <TextBlock x:Name="Legend" TextWrapping="Wrap" Margin="0,4,0,0" />
+      <TextBlock x:Name="Stats" FontWeight="SemiBold" Margin="0,4,0,0" />
+      <TextBlock x:Name="Status" Foreground="DarkRed" TextWrapping="Wrap" />
+    </StackPanel>
+    <Border BorderBrush="LightGray" BorderThickness="1" Background="White">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <local:GraphView x:Name="Graph" HorizontalAlignment="Left" VerticalAlignment="Top" />
+      </ScrollViewer>
+    </Border>
+  </DockPanel>
+</Window>

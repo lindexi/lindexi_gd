@@ -1,0 +1,19 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+  <sys:String x:Key="Title">有序端口分形实验</sys:String>
+  <sys:String x:Key="Collect">共享入口 + 同号出口收拢（候选）</sys:String>
+  <sys:String x:Key="Strict">共享入口 + 严格出口一对一</sys:String>
+  <sys:String x:Key="Expand">同步展开一轮</sys:String>
+  <sys:String x:Key="Reset">恢复基础模板</sys:String>
+  <sys:String x:Key="Legend">每叶逻辑端口：{0} 入 / {1} 出。实际依赖边可能共享同号端口；线条交叉不是节点，不执行数值运算。</sys:String>
+  <sys:String x:Key="Stats">深度 {0} · 真实叶 {1:N0} · 外部点 {2:N0} · 实际依赖边 {3:N0}</sys:String>
+  <sys:String x:Key="StrictFailure">深度 {0}：严格模式需要逐一接出 {1} 个尾层输出，但模块只有 {2} 个输出；未生成图。</sys:String>
+  <sys:String x:Key="BudgetFailure">深度 {0} 需要 {1:N0} 个叶和 {2:N0} 条边，超过显示预算（{3:N0} 个叶 / {4:N0} 条边）；保留当前图。</sys:String>
+  <sys:String x:Key="SourceLayer">外部源</sys:String>
+  <sys:String x:Key="TerminalLayer">外部终端</sys:String>
+  <sys:String x:Key="LeafLayer">叶层 {0}</sys:String>
+  <sys:String x:Key="LeafAddress">{0}</sys:String>
+  <sys:String x:Key="SourceLabel">源 {0}</sys:String>
+  <sys:String x:Key="TerminalLabel">终端 {0}</sys:String>
+</ResourceDictionary>
