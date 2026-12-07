@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <sys:String x:Key="Title">五端口骨架 · K₅,₄</sys:String>
+  <sys:String x:Key="RootSignature">根签名</sys:String>
+  <sys:String x:Key="Sig1">1 入 4 出</sys:String>
+  <sys:String x:Key="Sig2">2 入 3 出</sys:String>
+  <sys:String x:Key="Sig3">3 入 2 出</sys:String>
+  <sys:String x:Key="Sig4">4 入 1 出</sys:String>
+  <sys:String x:Key="Reset">重置根</sys:String>
+  <sys:String x:Key="Fit">适应视图</sys:String>
+  <sys:String x:Key="Hint">左键展开真实叶；右键收起模块或叶所在的模块。空白拖动平移；滚轮以鼠标为中心缩放。</sys:String>
+  <sys:String x:Key="Legend">蓝：首层 · 紫：核心层 · 橙：末层 · 灰：外部边界。悬停真实叶：紫线为入边，绿线为出边。</sys:String>
+  <sys:String x:Key="Stats">真实叶 {0:N0} · 外部点 {1:N0} · 实际边 {2:N0} · 展开模块 {3:N0}</sys:String>
+  <sys:String x:Key="Budget">已达 {0:N0} 个展开模块的预算上限。原图未更改。</sys:String>
+  <sys:String x:Key="Frame">{0} · 层宽 {1} / {2} / {3}</sys:String>
+  <sys:String x:Key="VertexLocation">{0} · {1} · {2} 入 {3} 出</sys:String>
+  <sys:String x:Key="ModuleLocation">{0} · 模块签名 {1} 入 {2} 出 · 层宽 {1} / 4 / {2}</sys:String>
+  <sys:String x:Key="First">首层</sys:String>
+  <sys:String x:Key="Core">核心层</sys:String>
+  <sys:String x:Key="Last">末层</sys:String>
+  <sys:String x:Key="Source">外部源</sys:String>
+  <sys:String x:Key="Terminal">终端</sys:String>
+</ResourceDictionary>
