@@ -26,24 +26,40 @@ public static partial class ContourData
         return MakeHighResolutionLabel(pixels, columns, rows, path);
     }
 
-    private static (float[] Pixels, int Columns, int Rows) ReadIntensities(string path, int maxSide, bool forLabel)
+    /// <summary>读取轮廓标签，在解码像素前限制原图第一帧的像素总数。</summary>
+    public static float[] ReadLabel(string path, int maxPixels)
     {
-        var (source, width, height, stride) = ReadBitmap(path);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPixels);
+        var (pixels, columns, rows) = ReadIntensities(path, LabelMaxSide, forLabel: true, maxPixels);
+        return MakeHighResolutionLabel(pixels, columns, rows, path);
+    }
+
+    private static (float[] Pixels, int Columns, int Rows) ReadIntensities(string path, int maxSide, bool forLabel, int? maxPixels = null)
+    {
+        var (source, width, height, stride) = ReadBitmap(path, maxPixels);
         double scale = Math.Min(1.0, (double)maxSide / Math.Max(width, height));
         int columns = Math.Max(1, (int)Math.Round(width * scale));
         int rows = Math.Max(1, (int)Math.Round(height * scale));
         return (SampleIntensities(source, width, height, stride, columns, rows, forLabel), columns, rows);
     }
 
-    private static (byte[] Source, int Width, int Height, int Stride) ReadBitmap(string path)
+    private static (byte[] Source, int Width, int Height, int Stride) ReadBitmap(string path, int? maxPixels)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         using var stream = File.OpenRead(path);
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        var bitmap = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Pbgra32, null, 0);
-        int width = bitmap.PixelWidth;
-        int height = bitmap.PixelHeight;
+        // OnLoad can cache pixels before the frame dimensions have been checked.
+        var cache = maxPixels.HasValue ? BitmapCacheOption.None : BitmapCacheOption.OnLoad;
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, cache);
+        var frame = decoder.Frames[0];
+        int width = frame.PixelWidth;
+        int height = frame.PixelHeight;
+        if (maxPixels is int limit && (width <= 0 || height <= 0 || (long)width * height > limit))
+        {
+            throw new InvalidDataException($"Image dimensions {width}x{height} exceed the limit of {limit} pixels or are invalid.");
+        }
+
+        var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Pbgra32, null, 0);
         int stride = checked(width * 4);
         var source = new byte[checked(stride * height)];
         bitmap.CopyPixels(source, stride, 0);

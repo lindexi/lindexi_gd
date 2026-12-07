@@ -1,0 +1,22 @@
+<Window x:Class="MathGraph.ReversiblePortFractal.Wpf.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:MathGraph.ReversiblePortFractal.Wpf" Title="{StaticResource Title}" Width="1240" Height="820" MinWidth="640" MinHeight="420" Background="#F2F6FC">
+  <Grid Margin="10">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="235"/></Grid.ColumnDefinitions>
+    <Border Margin="0,0,10,0" BorderBrush="#CBD9EB" BorderThickness="1">
+      <local:GraphView x:Name="Graph" AutomationProperties.Name="{StaticResource Hint}"/>
+    </Border>
+    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="0,0,6,0">
+        <TextBlock Text="{StaticResource Inputs}"/>
+        <TextBox x:Name="InputCount" Text="2" Margin="0,4,0,12" AutomationProperties.Name="{StaticResource Inputs}"/>
+        <TextBlock Text="{StaticResource Layers}"/>
+        <TextBox x:Name="LayerCount" Text="3" Margin="0,4,0,12" AutomationProperties.Name="{StaticResource Layers}"/>
+        <Button Content="{StaticResource Generate}" Click="GenerateClick" IsDefault="True" Padding="8,5"/>
+        <Button Content="{StaticResource Fit}" Click="FitClick" Margin="0,8,0,0" Padding="8,5"/>
+        <TextBlock x:Name="Status" Foreground="#A33D16" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="Stats" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        <TextBlock x:Name="Location" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        <TextBlock Text="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="#43536B"/>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>
