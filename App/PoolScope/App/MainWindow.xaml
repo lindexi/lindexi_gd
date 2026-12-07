@@ -41,7 +41,7 @@
             </DataGrid.Columns>
         </DataGrid>
         <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Rows"/>
-        <TabControl x:Name="DetailsTabs" Grid.Row="3" Background="White" BorderBrush="#DCE3EA">
+        <TabControl x:Name="DetailsTabs" Grid.Row="3" Background="White" BorderBrush="#DCE3EA" SelectionChanged="DetailsTabChanged">
             <TabItem Header="趋势">
                 <Grid Margin="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -59,10 +59,17 @@
                     </DockPanel>
                 </Grid>
             </TabItem>
-            <TabItem Header="候选驱动">
+            <TabItem x:Name="DriversTab" Header="候选驱动">
                 <DockPanel Margin="12">
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8"><Button x:Name="DriverButton" Content="查找候选驱动" Padding="12,4" Click="FindDriversAsync"/><TextBlock x:Name="DriverStatus" VerticalAlignment="Center" Margin="12,0" Text="请选择标签"/></StackPanel>
-                    <DataGrid x:Name="Drivers"><DataGrid.Columns><DataGridTextColumn Header="驱动文件" Binding="{Binding Name}" Width="1.3*"/><DataGridTextColumn Header="服务状态" Binding="{Binding State}" Width="1*"/><DataGridTextColumn Header="文件路径" Binding="{Binding Path}" Width="4*"/></DataGrid.Columns></DataGrid>
+                    <TextBlock x:Name="DriverStatus" DockPanel.Dock="Top" Margin="0,0,0,8" Text="请选择标签"/>
+                    <DataGrid x:Name="Drivers">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="驱动 / 组件" Binding="{Binding Name}" Width="1.3*"/>
+                            <DataGridTextColumn Header="状态 / 来源" Binding="{Binding State}" Width="1.2*"/>
+                            <DataGridTextColumn Header="标签描述" Binding="{Binding Description}" Width="3*"/>
+                            <DataGridTextColumn Header="文件路径" Binding="{Binding Path}" Width="4*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
                 </DockPanel>
             </TabItem>
         </TabControl>
