@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="AxisProjectionsView_Axis" xml:space="preserve"><value>{0} 实轴</value></data>
+  <data name="AxisProjectionsView_Total" xml:space="preserve"><value>终值 {0} 坐标单位</value></data>
+  <data name="AxisProjectionsView_Contribution" xml:space="preserve"><value>第 {0} 阶实投影 {1} 坐标单位</value></data>
+  <data name="AxisProjectionsView_NoSelection" xml:space="preserve"><value>未选中阶</value></data>
+</root>
