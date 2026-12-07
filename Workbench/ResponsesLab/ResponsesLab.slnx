@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ApiRelay/ApiRelay.csproj" />
+  <Project Path="OpenAI.Responses.Tests/OpenAI.Responses.Tests.csproj" />
+</Solution>
