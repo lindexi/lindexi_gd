@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="InvalidBoundaries"><value>请输入正整数作为输入、输出边界节点数。</value></data>
+  <data name="InvalidDegrees"><value>请按“入度,出度; 入度,出度”填写节点类型，入度和出度均须为正整数。</value></data>
+  <data name="SearchingLayers"><value>正在查询合法层数…</value></data>
+  <data name="NoLayerCounts"><value>这些边界和节点类型在 0～128 层内均无解。</value></data>
+  <data name="SearchingWidths"><value>正在逐层查询合法点数…</value></data>
+  <data name="Direct"><value>没有真实层；开始后直接连接两个边界。</value></data>
+  <data name="WidthsReady"><value>合法点数已更新。留空的层将在生成时自动选点数。</value></data>
+  <data name="WidthBudget"><value>部分点数范围因预算超限而未知；仍可尝试直接生成。</value></data>
+  <data name="WidthConflict"><value>固定点数无法同时满足约束；请按合法值修改，或清空有冲突的点数。</value></data>
+  <data name="WidthConflictSuffix"><value>（当前点数不合法）</value></data>
+  <data name="InvalidWidth"><value>请输入正整数，或留空。</value></data>
+  <data name="FixWidthInput"><value>请先修正格式不正确的点数，再查询合法值。</value></data>
+  <data name="LayerLabel"><value>第 {0} 层</value></data>
+  <data name="RangePending"><value>等待查询…</value></data>
+  <data name="RangeUnavailable"><value>未查询</value></data>
+  <data name="NoWidths"><value>无合法点数</value></data>
+  <data name="Interval"><value>{0}～{1}</value></data>
+  <data name="RangeSeparator"><value>、</value></data>
+  <data name="Generating"><value>正在搜索方案并生成端口接线…</value></data>
+  <data name="SearchBudget"><value>超过{0}预算（上限 {1:N0}），结果未知，不代表无解。</value></data>
+  <data name="PlanBudget"><value>超过{0}预算（上限 {1:N0}），本次未生成接线。</value></data>
+  <data name="BudgetStates"><value>搜索状态</value></data>
+  <data name="BudgetCandidates"><value>候选枚举</value></data>
+  <data name="BudgetCutEdges"><value>单截面线数</value></data>
+  <data name="BudgetPlanEdges"><value>方案总线数</value></data>
+  <data name="NoPlan"><value>当前层数与固定点数无法连接指定的输入、输出边界。</value></data>
+  <data name="Generated"><value>已生成方案，共 {0:N0} 条接线。可在下方查看分层图和端口接线表。</value></data>
+  <data name="EmptyGraph"><value>生成方案后在此查看图。蓝色为边界节点，绿色为内部节点。</value></data>
+  <data name="EmptyWiring"><value>生成方案后在此查看源输出端口和目标输入端口。</value></data>
+  <data name="GraphSummary"><value>显示 {0:N0}/{1:N0} 个节点、{2:N0}/{3:N0} 条线。蓝色：边界；绿色：内部。节点标记为“编号：入度 → 出度”。</value></data>
+  <data name="GraphLimited"><value> 大图仅预览每层前若干节点及部分相邻层接线；完整方案未裁剪。</value></data>
+  <data name="WiringSummary"><value>显示全部 {0:N0} 条接线；端口从 0 编号。</value></data>
+  <data name="WiringLimited"><value>仅预览前 {0:N0} 条接线，共 {1:N0} 条；完整方案未裁剪。</value></data>
+  <data name="InputLayer"><value>第 {0} 层 · 输入边界</value></data>
+  <data name="OutputLayer"><value>第 {0} 层 · 输出边界</value></data>
+  <data name="RealLayer"><value>第 {0} 层 · 真实层</value></data>
+  <data name="LayerNodeCount"><value>节点 {0}/{1}</value></data>
+  <data name="NodeLabel"><value>#{0}：{1} → {2}</value></data>
+</root>

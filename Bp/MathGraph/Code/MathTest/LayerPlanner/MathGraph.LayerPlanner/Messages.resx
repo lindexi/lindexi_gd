@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="States" xml:space="preserve"><value>The cached search state budget was exceeded.</value></data>
+  <data name="Candidates" xml:space="preserve"><value>The degree combination search budget was exceeded.</value></data>
+  <data name="CutEdges" xml:space="preserve"><value>The edge budget for a single cut was exceeded.</value></data>
+  <data name="PlanEdges" xml:space="preserve"><value>The total edge budget for the generated plan was exceeded.</value></data>
+  <data name="UnsupportedValue" xml:space="preserve"><value>The value is outside the supported range.</value></data>
+  <data name="InvalidWidth" xml:space="preserve"><value>The width is not a globally feasible choice at this step.</value></data>
+  <data name="InvalidChoice" xml:space="preserve"><value>The degree combination is not globally feasible at this step.</value></data>
+  <data name="InvalidDegrees" xml:space="preserve"><value>Internal degrees must be positive integers.</value></data>
+  <data name="Complete" xml:space="preserve"><value>All real layers have already been selected.</value></data>
+</root>

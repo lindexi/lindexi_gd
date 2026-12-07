@@ -6,7 +6,17 @@
     <Project Path="Code/MathGraph.Neural.Cli/MathGraph.Neural.Cli.csproj" />
     <Project Path="Code/MathGraph.Neural.Tests/MathGraph.Neural.Tests.csproj" />
   </Folder>
+  <Folder Name="/Code/MathTest/FivePortRewrite/">
+    <Project Path="Code/MathTest/FivePortRewrite/Core/FivePortRewrite.Core.csproj" />
+    <Project Path="Code/MathTest/FivePortRewrite/Wpf/FivePortRewrite.Wpf.csproj" />
+    <Project Path="Code/MathTest/FivePortRewrite/Tests/FivePortRewrite.Tests.csproj" />
+  </Folder>
   <Folder Name="/Code/MathTest/">
+    <Project Path="Code/MathTest/PortSubstitution/MathGraph.PortSubstitution.Wpf.csproj" />
+    <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf/MathGraph.LayeredFractal.Wpf.csproj" />
+    <Project Path="Code/MathTest/MathGraph.LayeredFractal.Wpf.Tests/MathGraph.LayeredFractal.Wpf.Tests.csproj" />
+    <Project Path="Code/MathTest/MathGraph.OddNodeFractal.Wpf/MathGraph.OddNodeFractal.Wpf.csproj" />
+    <Project Path="Code/MathTest/MathGraph.OddNodeFractal.Wpf.Tests/MathGraph.OddNodeFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Wpf/MathGraph.ReversibleFractal.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Wpf.Tests/MathGraph.ReversibleFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.GdIfs.Wpf/MathGraph.GdIfs.Wpf.csproj" />
@@ -15,6 +25,15 @@
     <Project Path="Code/MathTest/MathGraph.DiamondFractal.Wpf.Tests/MathGraph.DiamondFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.FiveNodeFractal.Wpf/MathGraph.FiveNodeFractal.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.FiveNodeFractal.Wpf.Tests/MathGraph.FiveNodeFractal.Wpf.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Code/MathTest/TenSixFractal/">
+    <Project Path="Code/MathTest/TenSixFractal/MathGraph.TenSixFractal.Wpf/MathGraph.TenSixFractal.Wpf.csproj" />
+    <Project Path="Code/MathTest/TenSixFractal/MathGraph.TenSixFractal.Tests/MathGraph.TenSixFractal.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Code/MathTest/WidthDrivenLayers/">
+    <Project Path="Code/MathTest/WidthDrivenLayers/MathGraph.WidthDrivenLayers/MathGraph.WidthDrivenLayers.csproj" />
+    <Project Path="Code/MathTest/WidthDrivenLayers/MathGraph.WidthDrivenLayers/Tests/MathGraph.WidthDrivenLayers.Tests.csproj" />
+    <Project Path="Code/MathTest/WidthDrivenLayers/MathGraph.WidthDrivenLayers.Wpf/MathGraph.WidthDrivenLayers.Wpf.csproj" />
   </Folder>
   <Folder Name="/Code/MathTest/ReversibleFractal.Research/FunctionMorphism/">
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Research/FunctionMorphism/Core/MathGraph.FunctionMorphism.csproj" />
