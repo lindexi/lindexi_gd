@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private string _sort = "Bytes";
     private ListSortDirection _direction = ListSortDirection.Descending;
     private bool _refreshing, _sampling, _searchingDrivers;
+    private Task _driverSearch = Task.CompletedTask;
     private string? _searchError;
     private PoolKey? _selectedKey;
 
@@ -34,8 +35,8 @@ public partial class MainWindow : Window
             {
                 await Task.Delay(TimeSpan.FromSeconds(31));
                 Capture("PoolScope.png");
-                DetailsTabs.SelectedIndex = 1;
-                await FindSelectedDriversAsync();
+                DetailsTabs.SelectedItem = DriversTab;
+                await _driverSearch;
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Capture("PoolScope-Drivers.png");
                 Close();
@@ -193,9 +194,12 @@ public partial class MainWindow : Window
     {
         var last = _history[^1].Time;
         var row = Tags.SelectedItem as PoolRow;
-        if (_selectedKey != row?.Key)
+        var tagChanged = _selectedKey?.Tag != row?.Key.Tag;
+        if (tagChanged)
             _searchError = null;
         _selectedKey = row?.Key;
+        if (tagChanged && DriversTab.IsSelected)
+            StartDriverSearch();
         UpdateDrivers();
         if (row is null)
         {
@@ -214,29 +218,40 @@ public partial class MainWindow : Window
         Chart.Update(points, last.ToLocalTime(), _window);
     }
 
-    private async void FindDriversAsync(object sender, RoutedEventArgs e) => await FindSelectedDriversAsync();
+    private void DetailsTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, sender) && DriversTab?.IsSelected == true)
+            StartDriverSearch();
+    }
+
+    private void StartDriverSearch()
+    {
+        if (!_searchingDrivers && _selectedKey is not null)
+            _driverSearch = FindSelectedDriversAsync();
+    }
 
     private async Task FindSelectedDriversAsync()
     {
-        if (_searchingDrivers || _selectedKey is not { } key)
-            return;
-
         _searchingDrivers = true;
         _searchError = null;
-        UpdateDrivers();
         try
         {
-            _driverResults[key.Tag] = await Task.Run(() => PoolData.FindDrivers(key.Tag));
-        }
-        catch (InvalidOperationException ex)
-        {
-            if (_selectedKey?.Tag == key.Tag)
-                _searchError = $"查找失败：{ex.Message}";
-        }
-        catch (System.Security.SecurityException ex)
-        {
-            if (_selectedKey?.Tag == key.Tag)
-                _searchError = $"查找失败：{ex.Message}";
+            while (DriversTab.IsSelected && _selectedKey is { } key)
+            {
+                UpdateDrivers();
+                try
+                {
+                    _driverResults[key.Tag] = await Task.Run(() => PoolData.FindDrivers(key.Tag));
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Security.SecurityException)
+                {
+                    if (_selectedKey?.Tag == key.Tag)
+                        _searchError = $"查找失败：{ex.Message}";
+                }
+
+                if (_selectedKey?.Tag == key.Tag)
+                    break;
+            }
         }
         finally
         {
@@ -250,9 +265,8 @@ public partial class MainWindow : Window
         var tag = _selectedKey?.Tag;
         var results = tag is null ? null : _driverResults.GetValueOrDefault(tag);
         Drivers.ItemsSource = results;
-        DriverButton.IsEnabled = !_searchingDrivers && tag is not null;
-        DriverStatus.Text = _searchingDrivers ? "正在查找候选驱动…" : _searchError ?? (results is null
-            ? tag is null ? "请选择标签" : $"标签：{tag}" : $"标签：{tag} · {results.Count} 个候选");
+        DriverStatus.Text = tag is null ? "请选择标签" : _searchingDrivers ? "查找中…" : _searchError ?? (results is null
+            ? $"标签：{tag}" : $"标签：{tag} · {results.Count} 个候选");
     }
 
     private void Capture(string fileName)

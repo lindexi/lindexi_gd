@@ -14,7 +14,7 @@ namespace PoolScope;
 
 internal readonly record struct PoolKey(string Tag, bool Paged);
 internal readonly record struct PoolValue(long Bytes, uint Allocs, uint Frees);
-internal sealed record DriverCandidate(string Name, string State, string Path);
+internal sealed record DriverCandidate(string Name, string State, string Path, string Description = "");
 
 [SupportedOSPlatform("windows")]
 internal static class PoolData
@@ -100,6 +100,20 @@ internal static class PoolData
             tag[2] > byte.MaxValue || tag[3] > byte.MaxValue)
             throw new ArgumentException("池标签必须恰好包含四个可表示为单字节的字符。", nameof(tag));
 
+        var known = PoolTagCatalog.Find(tag);
+        // 这些标签的字节序列容易误命中，扫描结果不能作为归属线索。
+        if (tag is "File" or "Toke" or "Cont" or "Pool" or "MmCa")
+            return known is null ? [] : [known];
+
+        var result = ScanDrivers(tag);
+        if (known is not null)
+            result.Insert(0, known);
+
+        return result;
+    }
+
+    private static List<DriverCandidate> ScanDrivers(string tag)
+    {
         var result = new List<DriverCandidate>();
         var states = ReadDriverStates();
         var needle = Encoding.Latin1.GetBytes(tag);
