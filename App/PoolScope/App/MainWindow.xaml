@@ -1,0 +1,70 @@
+<Window x:Class="PoolScope.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:PoolScope" Title="PoolScope - Windows 内核池诊断工具" Width="1440" Height="900" MinWidth="830" MinHeight="600" WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI" FontSize="13" Background="#F4F6F8" Foreground="#192638" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Padding" Value="12,5"/><Setter Property="Background" Value="#F2F5F8"/><Setter Property="BorderBrush" Value="#DCE3EA"/><Setter Property="BorderThickness" Value="0,0,1,1"/><Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="Padding" Value="10,0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" /></Border></ControlTemplate></Setter.Value></Setter>
+            <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#CDE5FF"/><Setter Property="Foreground" Value="#12243B"/></Trigger></Style.Triggers>
+        </Style>
+        <Style x:Key="Number" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Right"/><Setter Property="FontFamily" Value="Consolas, Microsoft YaHei UI"/></Style>
+        <Style TargetType="TabItem"><Setter Property="Padding" Value="20,7"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+        <Style TargetType="DataGrid"><Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="IsReadOnly" Value="True"/><Setter Property="HeadersVisibility" Value="Column"/><Setter Property="GridLinesVisibility" Value="All"/><Setter Property="HorizontalGridLinesBrush" Value="#E3E8EE"/><Setter Property="VerticalGridLinesBrush" Value="#E3E8EE"/><Setter Property="AlternatingRowBackground" Value="#F8FAFC"/><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#DCE3EA"/><Setter Property="RowHeight" Value="24"/><Setter Property="SelectionMode" Value="Single"/></Style>
+    </Window.Resources>
+    <Grid x:Name="Root" Margin="8">
+        <Grid.RowDefinitions><RowDefinition Height="46"/><RowDefinition Height="5*" MinHeight="180"/><RowDefinition Height="6"/><RowDefinition Height="3*" MinHeight="220"/></Grid.RowDefinitions>
+        <Border Background="#F9FAFC" BorderBrush="#DCE3EA" BorderThickness="1" CornerRadius="5" Margin="0,0,0,5" Padding="10,0">
+            <DockPanel LastChildFill="True">
+                <TextBlock x:Name="Status" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Text="等待采样…" Foreground="#47586A"/>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton x:Name="Live" IsChecked="True" MinWidth="86" Height="28" Content="实时采样" Click="ToggleLive">
+                        <ToggleButton.Style><Style TargetType="ToggleButton"><Setter Property="Background" Value="#E6EBF0"/><Setter Property="Foreground" Value="#192638"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton"><Border CornerRadius="5" Background="{TemplateBinding Background}" Padding="8,0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter><Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Background" Value="#006AC4"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style></ToggleButton.Style>
+                    </ToggleButton>
+                    <TextBlock Text="采样间隔" VerticalAlignment="Center" Margin="16,0,7,0"/>
+                    <ComboBox x:Name="Interval" SelectedIndex="0" Width="75" Height="28"><ComboBoxItem Content="1 秒"/><ComboBoxItem Content="2 秒"/><ComboBoxItem Content="5 秒"/></ComboBox>
+                    <TextBlock Text="搜索标签" VerticalAlignment="Center" Margin="16,0,7,0"/>
+                    <TextBox x:Name="Search" Width="172" Height="28" VerticalContentAlignment="Center" Padding="6,0" TextChanged="FiltersChanged" AutomationProperties.Name="搜索标签"/>
+                    <TextBlock Text="池类型" VerticalAlignment="Center" Margin="16,0,7,0"/>
+                    <ComboBox x:Name="PoolFilter" SelectedIndex="0" Width="113" Height="28" SelectionChanged="FiltersChanged"><ComboBoxItem Content="全部"/><ComboBoxItem Content="非分页池"/><ComboBoxItem Content="分页池"/></ComboBox>
+                </StackPanel>
+                <Border />
+            </DockPanel>
+        </Border>
+        <DataGrid x:Name="Tags" Grid.Row="1" SelectionChanged="TagChanged" Sorting="SortTags">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="标签" Width="1.05*" SortMemberPath="Tag" Binding="{Binding Key.Tag}"/>
+                <DataGridTextColumn Header="池类型" Width="1*" SortMemberPath="Pool" Binding="{Binding Pool}"/>
+                <DataGridTextColumn Header="当前占用" Width="1.12*" SortMemberPath="Bytes" Binding="{Binding Size}" ElementStyle="{StaticResource Number}"/>
+                <DataGridTextColumn x:Name="DeltaColumn" Header="窗口增量" Width="1.2*" SortMemberPath="Delta" Binding="{Binding DeltaText}" ElementStyle="{StaticResource Number}"/>
+                <DataGridTextColumn x:Name="AllocColumn" Header="分配增量" Width="1.2*" SortMemberPath="Allocs" Binding="{Binding AllocText}" ElementStyle="{StaticResource Number}"/>
+                <DataGridTextColumn x:Name="FreeColumn" Header="释放增量" Width="1.2*" SortMemberPath="Frees" Binding="{Binding FreeText}" ElementStyle="{StaticResource Number}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Rows"/>
+        <TabControl x:Name="DetailsTabs" Grid.Row="3" Background="White" BorderBrush="#DCE3EA">
+            <TabItem Header="趋势">
+                <Grid Margin="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border Background="#F5F8FB" BorderBrush="#DFE6ED" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,14,0">
+                        <StackPanel><TextBlock x:Name="SummaryTitle" Text="未选择标签" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/><TextBlock x:Name="Summary" TextWrapping="Wrap" LineHeight="24" LineStackingStrategy="BlockLineHeight"/></StackPanel>
+                    </Border>
+                    <DockPanel Grid.Column="1">
+                        <DockPanel DockPanel.Dock="Top" Margin="4,0,0,4">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <RadioButton GroupName="Window" Content="30 秒" IsChecked="True" Tag="30" Click="WindowChanged" Padding="4,0"/><RadioButton GroupName="Window" Content="5 分钟" Tag="300" Click="WindowChanged" Margin="12,0" Padding="4,0"/><RadioButton GroupName="Window" Content="30 分钟" Tag="1800" Click="WindowChanged" Padding="4,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="ChartTitle" Text="池占用趋势" FontSize="15" FontWeight="SemiBold"/>
+                        </DockPanel>
+                        <local:TrendChart x:Name="Chart" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="候选驱动">
+                <DockPanel Margin="12">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8"><Button x:Name="DriverButton" Content="查找候选驱动" Padding="12,4" Click="FindDriversAsync"/><TextBlock x:Name="DriverStatus" VerticalAlignment="Center" Margin="12,0" Text="请选择标签"/></StackPanel>
+                    <DataGrid x:Name="Drivers"><DataGrid.Columns><DataGridTextColumn Header="驱动文件" Binding="{Binding Name}" Width="1.3*"/><DataGridTextColumn Header="服务状态" Binding="{Binding State}" Width="1*"/><DataGridTextColumn Header="文件路径" Binding="{Binding Path}" Width="4*"/></DataGrid.Columns></DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>
