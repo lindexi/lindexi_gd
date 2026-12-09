@@ -1,0 +1,22 @@
+<Window x:Class="MathGraph.FeedbackFractal.Wpf.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:MathGraph.FeedbackFractal.Wpf" Title="{StaticResource Title}" Width="1380" Height="900" MinWidth="1000" MinHeight="700" FontFamily="Microsoft YaHei UI" Background="#F2F6FC">
+  <Grid Margin="10">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="250"/></Grid.ColumnDefinitions>
+    <Border Background="White" BorderBrush="#CBD9EB" BorderThickness="1" Margin="0,0,10,0"><Grid>
+      <local:GraphView x:Name="Graph" AutomationProperties.Name="{StaticResource Hint}"/>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="8">
+        <Button Content="{StaticResource ZoomIn}" Click="ZoomInClick"/><Button Content="{StaticResource ZoomOut}" Click="ZoomOutClick"/><Button Content="{StaticResource Fit}" Click="FitClick"/>
+      </StackPanel>
+    </Grid></Border>
+    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,4,0">
+      <Button Content="{StaticResource Reset}" Click="ResetClick"/>
+      <Border Background="#E3EEFC" Padding="8" Margin="0,10"><TextBlock x:Name="Stats" TextWrapping="Wrap"/></Border>
+      <TextBlock Text="{StaticResource Paths}"/>
+      <ComboBox x:Name="Paths" Margin="0,6" AutomationProperties.Name="{StaticResource Paths}"/>
+      <Button x:Name="CollapseButton" Content="{StaticResource Collapse}" Click="CollapseClick" IsEnabled="False"/>
+      <TextBlock x:Name="Selection" TextWrapping="Wrap" Margin="0,8"/>
+      <TextBlock x:Name="Connections" TextWrapping="Wrap"/>
+      <TextBlock Text="{StaticResource Legend}" TextWrapping="Wrap" Margin="0,12,0,4"/>
+      <TextBlock Text="{StaticResource Hint}" TextWrapping="Wrap" Foreground="SlateGray"/>
+    </StackPanel></ScrollViewer>
+  </Grid>
+</Window>

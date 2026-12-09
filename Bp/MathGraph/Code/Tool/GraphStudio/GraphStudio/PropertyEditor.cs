@@ -22,13 +22,49 @@ internal sealed class PropertyEditor(StackPanel panel, GraphCanvas canvas, Actio
             _start = null;
             var vertices = canvas.Selection.Where(canvas.Document.Vertices.ContainsKey).ToArray();
             var edges = canvas.Selection.Where(canvas.Document.Edges.ContainsKey).ToArray();
-            if (vertices.Length + edges.Length == 0)
+            var texts = canvas.Selection.Where(canvas.Document.Texts.ContainsKey).ToArray();
+            if (vertices.Length + edges.Length + texts.Length == 0)
             {
                 AddNaming();
                 return;
             }
 
-            panel.Children.Add(new TextBlock { Text = Strings.Format("Count", vertices.Length, edges.Length), Margin = new(0, 0, 0, 6) });
+            panel.Children.Add(new TextBlock { Text = texts.Length == 0 ? Strings.Format("Count", vertices.Length, edges.Length) :
+                Strings.Format("CountWithText", vertices.Length, edges.Length, texts.Length), Margin = new(0, 0, 0, 6) });
+            if (texts.Length > 0)
+            {
+                var selectedTexts = texts.Select(id => canvas.Document.Texts[id]).ToArray();
+                if (vertices.Length + edges.Length == 0)
+                {
+                    if (selectedTexts is [var single])
+                    {
+                        var edit = new Button { Content = Strings.Get("EditText"), HorizontalAlignment = HorizontalAlignment.Left };
+                        edit.Click += (_, _) => canvas.EditSelectedText(single.Id);
+                        panel.Children.Add(edit);
+                    }
+                    AddColor("TextColor", selectedTexts.Select(t => t.Color).Distinct().ToArray(), color =>
+                        UpdateTexts(t => t with { Color = color }));
+                }
+                AddNumber("FontSize", selectedTexts.Select(t => t.FontSize).Concat(Values(v => v.FontSize, e => e.FontSize)).Distinct().ToArray(),
+                    GraphDocument.ValidFont, "InvalidFont", size =>
+                    {
+                        UpdateTexts(t => t with { FontSize = size }, notify: false);
+                        Update(v => v with { FontSize = size }, e => e with { FontSize = size }, forceNotify: true);
+                    });
+                return;
+            }
+
+            if (vertices is [var convert] && edges.Length == 0 && canvas.Document.Vertices[convert].Container is null)
+            {
+                var button = new Button { Content = Strings.Get("ConvertContainer"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 0, 0, 5) };
+                AutomationProperties.SetAutomationId(button, "ConvertContainer");
+                button.Click += (_, _) =>
+                {
+                    Update(v => v with { Container = new Container(240, 160) }, e => e);
+                    Refresh();
+                };
+                panel.Children.Add(button);
+            }
             AddField("Label", Values(v => v.Text, e => e.Text), text => text, text => Update(v => v with { Text = text }, e => e with { Text = text }));
             AddNumber("FontSize", Values(v => v.FontSize, e => e.FontSize), GraphDocument.ValidFont, "InvalidFont",
                 size => Update(v => v with { FontSize = size }, e => e with { FontSize = size }));
@@ -42,12 +78,14 @@ internal sealed class PropertyEditor(StackPanel panel, GraphCanvas canvas, Actio
                 border.Checked += (_, _) => Update(v => v with { HasBorder = true }, e => e);
                 border.Unchecked += (_, _) => Update(v => v with { HasBorder = false }, e => e);
                 panel.Children.Add(border);
+                AddToggle("DashedBorder", Values(v => v.Dashed, e => e.Dashed), value => Update(v => v with { Dashed = value }, e => e));
                 AddColor("Border", Values(v => v.Border, e => e.Color), color => Update(v => v with { Border = color }, e => e));
                 AddNumber("BorderWidth", Values(v => v.BorderWidth, e => e.Width), GraphDocument.ValidWidth, "InvalidWidth",
                     width => Update(v => v with { BorderWidth = width }, e => e));
             }
             if (vertices.Length == 0)
             {
+                AddToggle("DashedLine", Values(v => v.Dashed, e => e.Dashed), value => Update(v => v, e => e with { Dashed = value }));
                 AddColor("LineColor", Values(v => v.Border, e => e.Color), color => Update(v => v, e => e with { Color = color }));
                 AddNumber("LineWidth", Values(v => v.BorderWidth, e => e.Width), GraphDocument.ValidWidth, "InvalidWidth",
                     width => Update(v => v, e => e with { Width = width }));
@@ -56,19 +94,37 @@ internal sealed class PropertyEditor(StackPanel panel, GraphCanvas canvas, Actio
             T[] Values<T>(Func<Vertex, T> vertex, Func<Edge, T> edge) =>
                 vertices.Select(id => vertex(canvas.Document.Vertices[id])).Concat(edges.Select(id => edge(canvas.Document.Edges[id]))).Distinct().ToArray();
 
-            void Update(Func<Vertex, Vertex> vertex, Func<Edge, Edge> edge)
+            void UpdateTexts(Func<CanvasText, CanvasText> transform, bool notify = true)
             {
                 bool modified = false;
+                foreach (var id in texts) modified |= canvas.Document.Replace(transform(canvas.Document.Texts[id]));
+                if (modified && notify) Notify();
+            }
+
+            void Notify()
+            {
+                changed();
+                canvas.Refresh();
+            }
+
+            void Update(Func<Vertex, Vertex> vertex, Func<Edge, Edge> edge, bool forceNotify = false)
+            {
+                bool modified = forceNotify;
                 foreach (var id in vertices) modified |= canvas.Document.Replace(vertex(canvas.Document.Vertices[id]));
                 foreach (var id in edges) modified |= canvas.Document.Replace(edge(canvas.Document.Edges[id]));
-                if (modified)
-                {
-                    changed();
-                    canvas.Refresh();
-                }
+                if (modified) Notify();
             }
         }
         finally { _refreshing = false; }
+    }
+
+    private void AddToggle(string key, bool[] values, Action<bool> apply)
+    {
+        var toggle = new CheckBox { Content = Strings.Get(key), IsChecked = values.Length == 1 ? values[0] : null, Margin = new(0, 3, 0, 3) };
+        AutomationProperties.SetAutomationId(toggle, key);
+        toggle.Checked += (_, _) => apply(true);
+        toggle.Unchecked += (_, _) => apply(false);
+        panel.Children.Add(toggle);
     }
 
     private void AddNumber(string key, double[] values, Func<double, bool> valid, string error, Action<double> apply) =>

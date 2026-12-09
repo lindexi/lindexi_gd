@@ -12,13 +12,16 @@
         <Border DockPanel.Dock="Right" Width="250" Padding="12,10" BorderThickness="1,0,0,0"
                 BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
             <DockPanel>
-                <UniformGrid x:Name="Tools" DockPanel.Dock="Top" Columns="2" Rows="2" />
+                <UniformGrid x:Name="Tools" DockPanel.Dock="Top" Columns="2" />
                 <Separator DockPanel.Dock="Top" Margin="0,9,0,9" />
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel x:Name="PropertiesPanel" />
                 </ScrollViewer>
             </DockPanel>
         </Border>
-        <Border x:Name="CanvasHost" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+        <Grid ClipToBounds="True">
+            <Border x:Name="CanvasHost" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+            <Canvas x:Name="TextOverlay" />
+        </Grid>
     </DockPanel>
 </Window>

@@ -9,7 +9,7 @@ internal static class VertexAlignment
     internal readonly record struct Result(Point Anchor, Vector Shift, Vertex? XReference, Vertex? YReference);
 
     internal static Result Resolve(Vertex anchor, Vector freeShift, IReadOnlyDictionary<Guid, Vertex> moving,
-        GraphDocument document, Viewport view, Size surface, bool bypass)
+        GraphDocument document, Viewport view, Size surface, bool bypass, GraphProjection? projection = null)
     {
         var free = anchor.Position + freeShift;
         var area = new Rect(surface);
@@ -18,7 +18,7 @@ internal static class VertexAlignment
         Vertex? xReference = null;
         Vertex? yReference = null;
         double bestX = Tolerance, bestY = Tolerance;
-        foreach (var candidate in document.Vertices.Values)
+        foreach (var candidate in (projection ?? new GraphProjection(document)).Visible)
         {
             if (moving.ContainsKey(candidate.Id) || !area.Contains(view.ToScreen(candidate.Position))) continue;
 
