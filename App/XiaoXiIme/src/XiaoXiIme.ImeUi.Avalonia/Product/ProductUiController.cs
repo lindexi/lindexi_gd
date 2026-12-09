@@ -1,4 +1,8 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -14,6 +18,7 @@ internal sealed class ProductUiController : IDisposable
     private readonly XiaoXiImeIpcClient _client;
     private readonly bool _controlsDemandStart;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _modeTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly StatusBarWindow _bar;
     private readonly TrayIcon _tray;
     private ImeProductSettingsResponse? _state;
@@ -57,6 +62,18 @@ internal sealed class ProductUiController : IDisposable
                 return Task.CompletedTask;
             }
         );
+        if (CanForceExit)
+        {
+            AddMenu
+            (
+                menu, "ForceExit", () =>
+                {
+                    ForceExit();
+                    return Task.CompletedTask;
+                }
+            );
+        }
+
         using var bitmap = new global::Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(32, 32));
         using (var drawing = bitmap.CreateDrawingContext())
         {
@@ -70,8 +87,11 @@ internal sealed class ProductUiController : IDisposable
         _tray.Clicked += OnTrayClicked;
         _timer.Tick += OnTick;
         _timer.Start();
+        _modeTimer.Tick += (_, _) => UpdateInputMode();
+        _modeTimer.Start();
         _bar.ApplyPosition(null);
         _bar.Show();
+        UpdateInputMode();
     }
 
     private static void AddMenu(NativeMenu menu, string key, Func<Task> action)
@@ -224,7 +244,6 @@ internal sealed class ProductUiController : IDisposable
 
     private void UpdateDisplay()
     {
-        _bar.Status.Text = ProductResources.Scheme(_connected ? _state?.CurrentInputScheme : null) + " · " + Summary;
         if (_aboutText is not null)
         {
             _aboutText.Text = Diagnostics();
@@ -245,6 +264,48 @@ internal sealed class ProductUiController : IDisposable
             ProductResources.Text((_state?.LoadError ?? ImeProductSettingsError.None).ToString())
         );
     }
+
+    internal void UpdateInputMode(bool toggle = false)
+    {
+        if (!_disposed && _bar.IsVisible && OperatingSystem.IsWindows())
+        {
+            var (mode, canToggle) = ForegroundInputMode.Read(toggle);
+            _bar.SetInputMode(mode, canToggle);
+        }
+    }
+
+    internal bool CanForceExit => OperatingSystem.IsWindows() && _controlsDemandStart;
+
+    internal void ForceExit()
+    {
+        if (!OperatingSystem.IsWindows() || !_controlsDemandStart || _disposed)
+        {
+            return;
+        }
+
+        var owner = _bar.TryGetPlatformHandle()?.Handle ?? 0;
+        if (MessageBox(owner, ProductResources.Text("ForceExitConfirm"), ProductResources.Text("ForceExit"), 0x124) != 6)
+        {
+            return;
+        }
+
+        try
+        {
+            ImeHostActivationSettings.SetSuppressed(true);
+            // The installed UI and engine share this process. Applications loading the IME DLL do not.
+            using var process = Process.GetCurrentProcess();
+            process.Kill();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException
+                                      or Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceError("Force exit: {0}", error);
+            MessageBox(owner, ProductResources.Text("ForceExitFailed"), ProductResources.Text("ForceExit"), 0x10);
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "MessageBoxW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int MessageBox(nint owner, string text, string caption, uint type);
 
     internal void Exit()
     {
@@ -420,7 +481,7 @@ internal sealed class ProductUiController : IDisposable
         {
             _temporaryVisible = true;
             _bar.Show();
-            _bar.Status.Text = ProductResources.Text("Temporary");
+            UpdateInputMode();
         }
 
         if (_state is { } state)
@@ -451,6 +512,7 @@ internal sealed class ProductUiController : IDisposable
 
         _disposed = true;
         _timer.Stop();
+        _modeTimer.Stop();
         _timer.Tick -= OnTick;
         _tray.Clicked -= OnTrayClicked;
         _tray.Dispose();

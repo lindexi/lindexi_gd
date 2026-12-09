@@ -29,10 +29,7 @@ internal static class IntegrationTestRunner
             }
         }
 
-        if (File.Exists(distribution.TestHost))
-        {
-            diagnostics.Add(new SystemTestCommand("integration-tests", distribution.TestHost, []));
-        }
+        diagnostics.Add(new SystemTestCommand("integration-tests", distribution.TestHost, []));
 
         var missing = distribution.MissingInstallFile()
             ?? diagnostics.SelectMany(command => command.Arguments.Skip(1).Prepend(command.FileName))
@@ -40,6 +37,12 @@ internal static class IntegrationTestRunner
         if (missing is not null)
         {
             log.Error("distribution", $"MissingFile={missing}");
+            return 4;
+        }
+
+        if (VerifyHostDictionaryPackages(root) is { } dictionaryError)
+        {
+            log.Error("distribution", dictionaryError);
             return 4;
         }
 
@@ -190,14 +193,15 @@ internal static class IntegrationTestRunner
 
             using var hostProcess = new ImeHostProcessManager();
             var hostStart = hostProcess.Start(distribution.Launcher);
+            var hostReady = hostStart.Succeeded && IsProductionHostReady(hostStart.HostStatus);
             results.Add
             (
                 new IntegrationStageResult
                 (
                     "start-ime-host",
-                    hostStart.Succeeded,
-                    hostStart.Succeeded ? 0 : 1,
-                    hostStart.Message,
+                    hostReady,
+                    hostReady ? 0 : 1,
+                    hostStart.Succeeded && !hostReady ? "Launched Host did not load the production dictionary." : hostStart.Message,
                     hostStart.StandardOutput,
                     hostStart.StandardError,
                     new
@@ -213,7 +217,7 @@ internal static class IntegrationTestRunner
                 )
             );
             LogResult(log, results[^1]);
-            if (!hostStart.Succeeded)
+            if (!hostReady)
             {
                 return await CompleteAsync(16, reportPath, results, log, installer, installed, keepInstalled: false);
             }
@@ -244,22 +248,42 @@ internal static class IntegrationTestRunner
         }
     }
 
+    internal static bool IsProductionHostReady(XiaoXiIme.ImeIpc.ImeHostStatus? status) =>
+        status is { IsRunning: true, IsUsingFallbackDictionary: false } &&
+        string.IsNullOrEmpty(status.DictionaryLoadError) && string.IsNullOrEmpty(status.LastError);
+
     internal static string? VerifyHostDictionaryPackages(string hostDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostDirectory);
 
         var expectedSchemes = PhoneticSchemeCatalog.All.Where(item => item.ProductScheme.HasValue).Select
             (item => item.SchemeId).ToArray();
-        var packages = expectedSchemes.Select
-                (scheme => Path.Combine(hostDirectory, DictionaryPackageLocations.GetRelativePackageDirectory(scheme)))
-            .ToArray();
-        for (var index = 0; index < packages.Length; index++)
+        var packageDirectory = DictionaryPackageLocations.GetDistributionPackageDirectory(hostDirectory);
+        try
         {
-            var packageDirectory = packages[index];
-            var expectedScheme = expectedSchemes[index];
+            DictionaryPackageLoader.ValidateDistribution(hostDirectory);
+            var xiaohe = DictionaryPackageLoader.Load(packageDirectory, DictionaryPackageLocations.XiaoheDoublePinyinInputScheme);
+            var shape = xiaohe.GetLexicon().ShapeEntries.First(entry => entry.Text == "你" && entry.ShapeCode.Length >= 2);
+            var probe = "ni" + shape.ShapeCode[..2].ToUpperInvariant();
+            var context = new XiaoXiIme.ImeCore.ImeContext(xiaohe);
+            var candidates = context.QueryInterpretations(probe).Candidates;
+            if (!candidates.Any(candidate => candidate.Candidate.Text == "你" && candidate.Interpretations.Any(path =>
+                    path.Kind == XiaoXiIme.ImeCore.ImeInterpretationKind.Complete && path.Evidence.Any(evidence =>
+                        evidence.Kind == XiaoXiIme.ImeCore.ImeEvidenceKind.PerCharacterShape))))
+            {
+                return $"Dictionary verification failed: {packageDirectory}. The Moqi phonetic-shape probe did not match.";
+            }
+        }
+        catch (DictionaryPackageException exception)
+        {
+            return exception.Message;
+        }
+
+        foreach (var expectedScheme in expectedSchemes)
+        {
             try
             {
-                var dictionary = DictionaryPackageLoader.Load(packageDirectory);
+                var dictionary = DictionaryPackageLoader.Load(packageDirectory, expectedScheme);
                 if (!string.Equals(dictionary.InputScheme, expectedScheme, StringComparison.Ordinal))
                 {
                     return
@@ -278,7 +302,8 @@ internal static class IntegrationTestRunner
                         };
                 foreach (var (probe, expectedText) in probes)
                 {
-                    var candidates = dictionary.Query(new ImeDictionaryQuery(probe));
+                    var context = new XiaoXiIme.ImeCore.ImeContext(dictionary);
+                    var candidates = context.SetComposition(probe).Snapshot.Candidates;
                     if (candidates.Count == 0)
                     {
                         return

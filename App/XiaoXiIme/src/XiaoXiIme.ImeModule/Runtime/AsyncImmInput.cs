@@ -18,8 +18,12 @@ internal static class AsyncImmInput
     private static readonly Task Sender = Task.Run(SendAsync);
     [ThreadStatic] private static nint t_dispatchWindow;
 
-    internal static bool HasPending(HImc context) =>
-        Sessions.TryGetValue(ImeInputIdentity.Resolve(context), out var session) && Volatile.Read(ref session.Sent) != session.Applied;
+    internal static bool HasPending(HImc context) => HasPending(ImeInputIdentity.Resolve(context));
+
+    internal static bool HasPending(ImeSessionId id) =>
+        Sessions.TryGetValue(id, out var session) && Volatile.Read(ref session.Sent) != session.Applied;
+
+    internal static bool IsSuspended(ImeSessionId id) => SuspendedGenerations.ContainsKey(id);
 
     internal static void Invalidate(ImeSessionId id, bool suspend = false)
     {
@@ -38,7 +42,10 @@ internal static class AsyncImmInput
         }
     }
 
-    internal static bool Enqueue(HImc context, ImeKey key)
+    internal static bool IsSwitchingToEnglish(ImeSessionId id) =>
+        Sessions.TryGetValue(id, out var session) && session.SwitchToEnglishSequence != 0;
+
+    internal static bool Enqueue(HImc context, ImeKey key, bool switchToEnglish = false)
     {
         if (!ImeIpcCircuit.Shared.TryEnter(out var circuitGeneration))
         {
@@ -63,13 +70,17 @@ internal static class AsyncImmInput
 
         var dispatchWindow = t_dispatchWindow;
         var session = Sessions.GetOrAdd(id, _ => new Session(context, (nint)anchor.WindowHandle, dispatchWindow, circuitGeneration));
-        if (session.CircuitGeneration != circuitGeneration || session.Failed)
+        if (session.CircuitGeneration != circuitGeneration || session.Failed || session.SwitchToEnglishSequence != 0)
         {
             return false;
         }
         SuspendedGenerations.TryRemove(id, out var resumeGeneration);
         var request = new ImeProcessKeyRequest
             (key, id, session.Generation, Interlocked.Increment(ref session.Sent), anchor, resumeGeneration);
+        if (switchToEnglish)
+        {
+            session.SwitchToEnglishSequence = request.SequenceNumber;
+        }
         if (Input.Writer.TryWrite(new ImeInputEvent(ReplyPipe, request)))
         {
             return true;
@@ -297,7 +308,16 @@ internal static class AsyncImmInput
                     $"apply sequence={result.ProcessedThroughSequence} commit={result.Result.CommitText?.Length ?? 0} failed={item.Failed}");
                 try
                 {
-                    ImeExports.ApplyAsyncInputResult(session.Context, id, result);
+                    var applied = ImeExports.ApplyAsyncInputResult(session.Context, id, result);
+                    if (result.ProcessedThroughSequence == session.SwitchToEnglishSequence &&
+                        session.SwitchToEnglishSequence != 0)
+                    {
+                        session.SwitchToEnglishSequence = 0;
+                        if (applied && !item.Failed && IsCurrentContext(session, id))
+                        {
+                            ImeExports.CompleteSwitchToEnglish(session.Context);
+                        }
+                    }
                 }
                 catch (Exception error)
                 {
@@ -355,6 +375,7 @@ internal static class AsyncImmInput
         internal long Sent;
         internal long Applied;
         internal long Received;
+        internal long SwitchToEnglishSequence;
         internal long CircuitGeneration { get; } = circuitGeneration;
         internal volatile bool Failed;
         internal ConcurrentQueue<(ImeProcessKeyResponse Result, bool Failed)> Results { get; } = new();

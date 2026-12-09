@@ -18,11 +18,17 @@
  <data name="Hint" xml:space="preserve"><value>保存后下次启动输入服务生效，当前输入不受影响。</value></data>
  <data name="Current" xml:space="preserve"><value>当前运行：{0}；已保存：{1}</value></data>
  <data name="Override" xml:space="preserve"><value>启动覆盖来源：{0}。保存设置不会覆盖该来源。</value></data>
- <data name="explicitPath" xml:space="preserve"><value>显式词库路径</value></data>
  <data name="explicitParameter" xml:space="preserve"><value>显式方案参数</value></data>
  <data name="environment" xml:space="preserve"><value>环境变量</value></data>
  <data name="Visible" xml:space="preserve"><value>显示状态栏</value></data>
  <data name="Exit" xml:space="preserve"><value>退出</value></data>
+ <data name="ForceExit" xml:space="preserve"><value>强行结束退出</value></data>
+ <data name="ForceExitConfirm" xml:space="preserve"><value>立即结束小希输入法并禁止自动启动？未提交的输入可能丢失，其他应用不会被关闭。可手动启动小希输入法恢复。</value></data>
+ <data name="ForceExitFailed" xml:space="preserve"><value>未能完成强行退出。请查看诊断日志。</value></data>
+ <data name="ModeChinese" xml:space="preserve"><value>中文输入</value></data>
+ <data name="ModeEnglish" xml:space="preserve"><value>英文输入</value></data>
+ <data name="ModeUppercase" xml:space="preserve"><value>大写锁定（Caps Lock）</value></data>
+ <data name="ModeToggle" xml:space="preserve"><value>当前：{0}；点击切换中英文</value></data>
  <data name="Hide" xml:space="preserve"><value>隐藏状态栏</value></data>
  <data name="Position" xml:space="preserve"><value>恢复默认位置（应用后生效）</value></data>
  <data name="Defaults" xml:space="preserve"><value>恢复默认</value></data>

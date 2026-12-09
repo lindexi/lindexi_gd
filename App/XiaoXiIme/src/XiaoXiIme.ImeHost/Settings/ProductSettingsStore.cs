@@ -180,7 +180,7 @@ public sealed class ProductSettingsStore : IDisposable
                     (() => DictionaryPackageLoader.Load
                         (
                             DictionaryPackageLocations.ResolvePackageDirectory
-                                (inputScheme: target, baseDirectory: hostBaseDirectory)
+                                (baseDirectory: hostBaseDirectory), target
                         )
                     ).ConfigureAwait(false);
                     if (package.InputScheme != target)

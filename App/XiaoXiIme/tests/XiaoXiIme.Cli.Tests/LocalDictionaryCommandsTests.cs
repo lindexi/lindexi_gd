@@ -6,67 +6,6 @@ namespace XiaoXiIme.Cli.Tests;
 public class LocalDictionaryCommandsTests
 {
     [Fact]
-    public void Update_WhenSourcesAreValidThenCreatesPackage()
-    {
-        var root = CreateRoot();
-        var sourceDirectory = Path.Combine(root, "sources");
-        Directory.CreateDirectory(sourceDirectory);
-        File.WriteAllText(Path.Combine(sourceDirectory, "custom.phonetic.tsv"), "你好\tni hao\t100");
-        var packageDirectory = Path.Combine(root, "package");
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-
-        var exitCode = LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions
-            {
-                SourceDirectory = sourceDirectory,
-                PackageDirectory = packageDirectory,
-                Scheme = "xiaoheDoublePinyin",
-            },
-            output,
-            error
-        );
-
-        Assert.Equal(0, exitCode);
-        Assert.Contains("Dictionary package updated:", output.ToString());
-        Assert.Equal
-        (
-            "你好",
-            Assert.Single(DictionaryPackageLoader.Load(packageDirectory).Query(new ImeDictionaryQuery("nihc"))).Text
-        );
-    }
-
-    [Fact]
-    public void Update_WhenSourcesAreUnchangedThenReusesPackage()
-    {
-        var root = CreateRoot();
-        var sourceDirectory = Path.Combine(root, "sources");
-        Directory.CreateDirectory(sourceDirectory);
-        File.WriteAllText(Path.Combine(sourceDirectory, "custom.phonetic.tsv"), "你好\tni hao\t100");
-        var packageDirectory = Path.Combine(root, "package");
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions { SourceDirectory = sourceDirectory, PackageDirectory = packageDirectory },
-            output,
-            error
-        );
-
-        var exitCode = LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions { SourceDirectory = sourceDirectory, PackageDirectory = packageDirectory },
-            output,
-            error
-        );
-
-        Assert.Equal(0, exitCode);
-        Assert.Contains("Dictionary package reused:", output.ToString());
-        Assert.False(Directory.Exists($"{packageDirectory}.previous"));
-    }
-
-    [Fact]
     public void Inspect_WhenPackageIsValidThenReportsCounts()
     {
         var root = CreateRoot();
@@ -76,12 +15,7 @@ public class LocalDictionaryCommandsTests
         var packageDirectory = Path.Combine(root, "package");
         using var output = new StringWriter();
         using var error = new StringWriter();
-        LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions { SourceDirectory = sourceDirectory, PackageDirectory = packageDirectory },
-            output,
-            error
-        );
+        DictionaryPackageCompiler.Compile([new("你好", "ni hao", 100)], packageDirectory);
 
         var exitCode = LocalDictionaryCommands.Inspect
         (
@@ -93,7 +27,7 @@ public class LocalDictionaryCommandsTests
         Assert.Equal(0, exitCode);
         Assert.Contains("Validation: passed", output.ToString());
         Assert.Contains("Candidates: 1", output.ToString());
-        Assert.Contains("Compiler version: 1", output.ToString());
+        Assert.Contains($"Compiler version: {DictionaryPackageManifest.CurrentCompilerVersion}", output.ToString());
         Assert.Contains("Attribution: SeWZC", output.ToString());
         Assert.Contains(DictionaryAttribution.Notice, output.ToString());
     }
@@ -108,12 +42,7 @@ public class LocalDictionaryCommandsTests
         var packageDirectory = Path.Combine(root, "package");
         using var output = new StringWriter();
         using var error = new StringWriter();
-        LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions { SourceDirectory = sourceDirectory, PackageDirectory = packageDirectory },
-            output,
-            error
-        );
+        DictionaryPackageCompiler.Compile([new("你好", "ni hao", 100)], packageDirectory);
 
         var exitCode = LocalDictionaryCommands.Inspect
         (
@@ -142,62 +71,6 @@ public class LocalDictionaryCommandsTests
         );
 
         Assert.Equal(4, exitCode);
-    }
-
-    [Fact]
-    public void Rollback_WhenPreviousPackageExistsThenRestoresIt()
-    {
-        var root = CreateRoot();
-        var sourceDirectory = Path.Combine(root, "sources");
-        Directory.CreateDirectory(sourceDirectory);
-        var sourcePath = Path.Combine(sourceDirectory, "custom.phonetic.tsv");
-        File.WriteAllText(sourcePath, "你\tni\t100");
-        var packageDirectory = Path.Combine(root, "package");
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions { SourceDirectory = sourceDirectory, PackageDirectory = packageDirectory },
-            output,
-            error
-        );
-        File.WriteAllText(sourcePath, "好\thao\t200");
-        LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions { SourceDirectory = sourceDirectory, PackageDirectory = packageDirectory },
-            output,
-            error
-        );
-
-        var exitCode = LocalDictionaryCommands.Rollback
-        (
-            new DictionaryRollbackOptions { PackageDirectory = packageDirectory },
-            output,
-            error
-        );
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal
-        (
-            "你", Assert.Single(DictionaryPackageLoader.Load(packageDirectory).Query(new ImeDictionaryQuery("ni"))).Text
-        );
-    }
-
-    [Fact]
-    public void Update_WhenPhoneticSourceIsMissingThenReturnsFailure()
-    {
-        var root = CreateRoot();
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-
-        var exitCode = LocalDictionaryCommands.Update
-        (
-            new DictionaryUpdateOptions { SourceDirectory = root, PackageDirectory = Path.Combine(root, "package") },
-            output,
-            error
-        );
-
-        Assert.Equal(3, exitCode);
     }
 
     [Fact]
@@ -277,18 +150,9 @@ public class LocalDictionaryCommandsTests
         );
 
         Assert.Equal(0, exitCode);
-        Assert.Contains("Dictionary packages built:", output.ToString());
-        var fullPinyin = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.FullPinyinPackageDirectoryName));
-        var xiaohe = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.XiaoheDoublePinyinPackageRelativePath));
-        Assert.Equal("你好", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("nihao"))).Text);
-        Assert.Equal("你好", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("nihc"))).Text);
-        Assert.Equal("IME", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("aimuyi"))).Text);
-        Assert.Equal("IME", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("aimuyi"))).Text);
-        Assert.Equal("XiaoXiIme", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("xiaoxiaimuyi"))).Text);
-        Assert.Equal("XiaoXiIme", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("xnxiaimuyi"))).Text);
-        Assert.Empty(xiaohe.Query(new ImeDictionaryQuery("xiaoxiaimuyi")));
+        var path = DictionaryPackageLocations.GetDistributionPackageDirectory(hostOutputDirectory);
+        Assert.Contains(path, output.ToString());
+        Assert.Equal("你好", Assert.Single(DictionaryPackageLoader.Load(path).Query(new("ni hao"))).Text);
     }
 
     [Fact]
@@ -310,18 +174,8 @@ public class LocalDictionaryCommandsTests
         Assert.Equal(0, exitCode);
         var hostOutputDirectory = Path.Combine(root, "host");
         DefaultDictionaryPackageBuilder.Build(targetDirectory, hostOutputDirectory);
-        var fullPinyin = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.FullPinyinPackageDirectoryName));
-        var xiaohe = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.XiaoheDoublePinyinPackageRelativePath));
-        Assert.Equal("小希", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("xiaoxi"))).Text);
-        Assert.Equal("小希", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("xnxi"))).Text);
-        Assert.Equal("均订", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("jydk"))).Text);
-        Assert.Equal("IME", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("aimuyi"))).Text);
-        Assert.Equal("XiaoXiIme", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("xiaoxiaimuyi"))).Text);
-        Assert.Equal("IME", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("aimuyi"))).Text);
-        Assert.Equal("XiaoXiIme", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("xnxiaimuyi"))).Text);
-        Assert.Empty(xiaohe.Query(new ImeDictionaryQuery("xiaoxiaimuyi")));
+        var dictionary = DictionaryPackageLoader.Load(DictionaryPackageLocations.GetDistributionPackageDirectory(hostOutputDirectory));
+        Assert.Equal("均订", Assert.Single(dictionary.Query(new("jun ding"))).Text);
     }
 
     [Fact]

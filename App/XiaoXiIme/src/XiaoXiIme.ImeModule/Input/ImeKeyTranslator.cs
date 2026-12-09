@@ -66,7 +66,7 @@ public static class ImeKeyTranslator
     /// <summary>Resolves printable input against the calling thread's active Windows keyboard layout without changing dead-key state.</summary>
     public static unsafe ImeKey TranslateNative(ushort virtualKey, uint scanCode, byte* keyState, uint modifiers)
     {
-        if (!OperatingSystem.IsWindows() || keyState is null)
+        if (keyState is null)
         {
             return Translate(virtualKey, modifiers);
         }

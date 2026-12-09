@@ -41,8 +41,8 @@ public sealed class ImeHostService : IDisposable
     private ImeSessionId _lastActiveSessionId = ImeSessionId.Default;
 
     /// <param name="hostBaseDirectory">
-    /// Optional installed host directory used to resolve the default full Pinyin or Xiaohe package layout.
-    /// Explicit <paramref name="dictionaryPackagePath"/> values still take precedence.
+    /// Optional release root used to resolve the shared dictionary. An explicit
+    /// <paramref name="dictionaryPackagePath"/> overrides the location, not the input scheme.
     /// </param>
     public ImeHostService
     (
@@ -81,8 +81,7 @@ public sealed class ImeHostService : IDisposable
         var rules = GetRules(settings.Settings.FuzzyRuleMask);
         _userDictionary?.EnableBackgroundPublication(lexicon => ImeContext.PrepareLexicon(lexicon, rules));
         _hostBaseDirectory = hostBaseDirectory;
-        _inputSchemeSource = !string.IsNullOrWhiteSpace(packagePath) ? "explicitPath" :
-            !string.IsNullOrWhiteSpace(inputScheme) ? "explicitParameter" :
+        _inputSchemeSource = !string.IsNullOrWhiteSpace(inputScheme) ? "explicitParameter" :
             settings.Settings.Revision > 0 ? "userSettings" : "default";
     }
 
@@ -848,7 +847,6 @@ public sealed class ImeHostService : IDisposable
         var packagePath = DictionaryPackageLocations.ResolvePackageDirectory
         (
             dictionaryPackagePath,
-            requestedScheme,
             hostBaseDirectory
         );
         var resolvedUserDictionaryPath = Path.GetFullPath
@@ -857,7 +855,7 @@ public sealed class ImeHostService : IDisposable
 
         try
         {
-            var dictionary = DictionaryPackageLoader.Load(packagePath);
+            var dictionary = DictionaryPackageLoader.Load(packagePath, requestedScheme);
             return new RuntimeDictionary
             (
                 dictionary,

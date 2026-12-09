@@ -19,9 +19,6 @@ return await CommandLine.Parse(args)
         (options, Console.Out, Console.Error, static () => new WindowsImeInstaller())
     )
     .AddHandler<NativeImeLoadProbeOptions>(options => NativeImeLoadProbe.Run(options, Console.Out, Console.Error))
-    .AddHandler<DictionaryUpdateOptions>(options => LocalDictionaryCommands.Update(options, Console.Out, Console.Error))
-    .AddHandler<DictionaryRollbackOptions>
-        (options => LocalDictionaryCommands.Rollback(options, Console.Out, Console.Error))
     .AddHandler<DictionaryConvertSeWzcOptions>
         (options => LocalDictionaryCommands.ConvertSeWzc(options, Console.Out, Console.Error))
     .AddHandler<DictionaryBuildPackagesOptions>
@@ -48,6 +45,13 @@ static int InstallCore(InstallOptions options, InstallationLog log)
     {
         log.Write($"[Install][LocateFiles] MissingFile={missing}");
         Console.Error.WriteLine($"[Install][LocateFiles] MissingFile={missing}");
+        return 4;
+    }
+
+    if (IntegrationTestRunner.VerifyHostDictionaryPackages(distribution.Root) is { } dictionaryError)
+    {
+        log.Write(dictionaryError);
+        Console.Error.WriteLine(dictionaryError);
         return 4;
     }
 

@@ -14,7 +14,7 @@ public class LegacyFuzzySettingsTests
         DictionaryPackageCompiler.Compile
         (
             [new PhoneticDictionaryEntry("张", "zhang", 123)],
-            Path.Combine(root, DictionaryPackageLocations.FullPinyinPackageDirectoryName)
+            DictionaryPackageLocations.GetDistributionPackageDirectory(root)
         );
         var path = Path.Combine(root, "settings.json");
         using (var host = Create(root, path))
@@ -48,7 +48,7 @@ public class LegacyFuzzySettingsTests
         DictionaryPackageCompiler.Compile
         (
             [new PhoneticDictionaryEntry("张", "zhang", 123)],
-            Path.Combine(root, DictionaryPackageLocations.FullPinyinPackageDirectoryName)
+            DictionaryPackageLocations.GetDistributionPackageDirectory(root)
         );
         var path = Path.Combine(root, "settings.json");
         using var host = Create(root, path);

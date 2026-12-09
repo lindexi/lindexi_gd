@@ -4,476 +4,257 @@ using XiaoXiIme.Foundation;
 
 namespace XiaoXiIme.Dictionary;
 
-/// <summary>
-/// Validates and loads a XiaoXiIme runtime dictionary package into memory.
-/// </summary>
+/// <summary>Loads shared release data and creates a view for the selected input projection.</summary>
 public static class DictionaryPackageLoader
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly Dictionary<string, WeakReference<CompiledImeDictionary>> Shared = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Loads a package from a directory. No package files are accessed after this method returns.
-    /// </summary>
-    public static CompiledImeDictionary Load(string packageDirectory)
+    /// <summary>Loads the canonical dictionary and selects the requested input projection.</summary>
+    public static CompiledImeDictionary Load(string packageDirectory, string? inputScheme = null)
     {
-        if (string.IsNullOrWhiteSpace(packageDirectory))
+        var path = Path.GetFullPath(packageDirectory);
+        var scheme = DictionaryPackageLocations.ResolveInputScheme(inputScheme);
+        CompiledImeDictionary shared;
+        lock (Shared)
         {
-            throw new ArgumentException(nameof(packageDirectory), nameof(packageDirectory));
+            if (!Shared.TryGetValue(path, out var reference) || !reference.TryGetTarget(out var existing))
+            {
+                shared = Guard(path, () => ReadShared(ReadInspection(path)));
+                Shared[path] = new(shared);
+            }
+            else
+            {
+                shared = existing;
+            }
         }
 
-        try
+        if (scheme == DictionaryPackageLocations.FullPinyinInputScheme)
         {
-            var (manifest, shards) = ReadAndValidatePackage(Path.GetFullPath(packageDirectory));
-            return LoadValidatedPackage(manifest, shards);
+            return shared;
         }
-        catch (DictionaryPackageException)
+
+        var shapePath = DictionaryPackageLocations.GetMoqiDirectory(path);
+        var shape = Directory.Exists(shapePath) ? LoadShape(shapePath) : [];
+        return shared.WithProjection(ImeProjectionDefinition.ForScheme(scheme), shape);
+    }
+
+    /// <summary>Validates the mandatory shared and Moqi files of a complete release.</summary>
+    public static void ValidateDistribution(string distributionRoot)
+    {
+        var sharedPath = DictionaryPackageLocations.GetDistributionPackageDirectory(distributionRoot);
+        var dictionary = Guard(sharedPath, () => ReadShared(ReadInspection(sharedPath)));
+        var shapePath = DictionaryPackageLocations.GetMoqiDirectory(sharedPath);
+        var shapes = LoadShape(shapePath);
+        if (!dictionary.Query(new("ni", int.MaxValue)).Any(candidate => candidate.Text == "你") ||
+            !shapes.Any(shape => shape.Text == "你" && shape.ShapeCode.Length >= 2))
         {
-            throw;
+            throw new DictionaryPackageException(distributionRoot, DictionaryResources.InvalidReleaseDictionaryProbe);
         }
-        catch (IOException exception)
+
+        lock (Shared)
         {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (JsonException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (InvalidDataException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
+            Shared[sharedPath] = new(dictionary);
         }
     }
 
-    /// <summary>
-    /// Validates a package directory and returns its manifest without keeping shard files open.
-    /// </summary>
-    public static DictionaryPackageInspection Inspect(string packageDirectory)
+    /// <summary>Validates the current shared format without retaining package files.</summary>
+    public static DictionaryPackageInspection Inspect(string packageDirectory) => Guard(packageDirectory, () =>
     {
-        if (string.IsNullOrWhiteSpace(packageDirectory))
+        var inspection = ReadInspection(Path.GetFullPath(packageDirectory));
+        _ = ReadShared(inspection);
+        return inspection;
+    });
+
+    /// <summary>Loads an independent shape scheme without reading phonetic data.</summary>
+    public static IReadOnlyList<ShapeDictionaryEntry> LoadShape(string directory) => Guard(directory, () =>
+    {
+        using var reader = Open(Path.Combine(directory, DictionaryPackageFormat.ShapeFileName), DictionaryPackageFormat.ShapeMagic);
+        var entries = new ShapeDictionaryEntry[ReadCount(reader, DictionaryPackageFormat.MaxCandidates)];
+        for (var i = 0; i < entries.Length; i++)
         {
-            throw new ArgumentException(nameof(packageDirectory), nameof(packageDirectory));
+            var text = ReadString(reader);
+            var code = ReadString(reader);
+            var decomposition = ReadString(reader);
+            if (code.Any(c => c is < 'a' or > 'z'))
+            {
+                throw new InvalidDataException(DictionaryResources.InvalidShapeCode);
+            }
+
+            entries[i] = new(text, code, decomposition);
         }
 
-        try
-        {
-            var rootPath = Path.GetFullPath(packageDirectory);
-            var (manifest, shards) = ReadAndValidatePackage(rootPath);
-            return new DictionaryPackageInspection(rootPath, manifest, shards);
-        }
-        catch (DictionaryPackageException)
-        {
-            throw;
-        }
-        catch (IOException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (JsonException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (InvalidDataException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new DictionaryPackageException(packageDirectory, exception.Message);
-        }
-    }
+        EnsureEnd(reader);
+        return Array.AsReadOnly(entries);
+    });
 
-    private static (DictionaryPackageManifest Manifest, Dictionary<string, string> Shards) ReadAndValidatePackage
-        (string rootPath)
+    private static DictionaryPackageInspection ReadInspection(string path)
     {
-        var manifestPath = Path.Combine(rootPath, DictionaryPackageFormat.ManifestFileName);
-        var manifestInfo = new FileInfo(manifestPath);
-        if (!manifestInfo.Exists || manifestInfo.Length > DictionaryPackageFormat.MaxManifestBytes)
+        var manifestPath = Path.Combine(path, DictionaryPackageFormat.ManifestFileName);
+        using var stream = File.OpenRead(manifestPath);
+        if (stream.Length > DictionaryPackageFormat.MaxManifestBytes)
         {
             throw new InvalidDataException(DictionaryResources.InvalidManifestLength);
         }
 
-        DictionaryPackageManifest manifest;
-        using (var stream = File.OpenRead(manifestPath))
-        {
-            manifest = JsonSerializer.Deserialize<DictionaryPackageManifest>(stream, JsonOptions)
-                       ?? throw new InvalidDataException(DictionaryResources.InvalidManifest);
-        }
-
-        ValidateManifest(manifest);
-        return (manifest, ValidateShards(rootPath, manifest.Shards));
-    }
-
-    private static CompiledImeDictionary LoadValidatedPackage
-    (
-        DictionaryPackageManifest manifest,
-        IReadOnlyDictionary<string, string> shards
-    )
-    {
-        var candidates = ReadCandidates(shards[DictionaryPackageFormat.CandidatesRole], manifest.Counts.Candidates);
-        var exactIndex = ReadIndex
-        (
-            shards[DictionaryPackageFormat.ExactIndexRole],
-            DictionaryPackageFormat.ExactIndexMagic,
-            manifest.Counts.ExactKeys,
-            candidates.Length
-        );
-        var prefixIndex = ReadIndex
-        (
-            shards[DictionaryPackageFormat.PrefixIndexRole],
-            DictionaryPackageFormat.PrefixIndexMagic,
-            manifest.Counts.PrefixKeys,
-            candidates.Length
-        );
-        var shapeEntries = ReadShapeEntries
-        (
-            shards[DictionaryPackageFormat.ShapeIndexRole],
-            manifest.Counts.ShapeEntries
-        );
-        var symbols = ReadSymbolEntries
-        (
-            shards[DictionaryPackageFormat.SymbolsRole],
-            manifest.Counts.SymbolInputs
-        );
-        ImeLexicon? lexicon = null;
-        if (manifest.FormatVersion == 2)
-        {
-            if (!shards.TryGetValue("lexicon", out var lexiconPath))
-            {
-                throw new InvalidDataException(DictionaryResources.InvalidManifest);
-            }
-
-            using var stream = File.OpenRead(lexiconPath);
-            var data = JsonSerializer.Deserialize<ImeLexicon>(stream, JsonOptions)
-                       ?? throw new InvalidDataException(DictionaryResources.InvalidManifest);
-            lexicon = new InMemoryImeDictionary(data).GetLexicon();
-        }
-
-        return new CompiledImeDictionary
-        (
-            candidates,
-            exactIndex,
-            prefixIndex,
-            shapeEntries,
-            symbols,
-            manifest.Parameters.InputScheme, lexicon
-        );
-    }
-
-    private static void ValidateManifest(DictionaryPackageManifest manifest)
-    {
-        if (manifest.FormatVersion != DictionaryPackageManifest.CurrentFormatVersion && manifest.FormatVersion != 2)
+        var manifest = JsonSerializer.Deserialize<DictionaryPackageManifest>(stream, DictionaryPackageFormat.JsonOptions);
+        if (manifest is null || manifest.FormatVersion != DictionaryPackageManifest.CurrentFormatVersion ||
+            manifest.PackageKind != DictionaryPackageManifest.ExpectedPackageKind)
         {
             throw new InvalidDataException(DictionaryResources.UnsupportedPackageVersion);
         }
 
-        if (!string.Equals
-                (manifest.PackageKind, DictionaryPackageManifest.ExpectedPackageKind, StringComparison.Ordinal))
+        if (manifest.Shards is not { Count: 2 } || manifest.Counts is null)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidPackageKind);
+            throw new InvalidDataException(DictionaryResources.InvalidManifest);
         }
 
-        if ((!string.IsNullOrEmpty(manifest.CompilerVersion)
-             && !string.Equals
-                 (manifest.CompilerVersion, DictionaryPackageManifest.CurrentCompilerVersion, StringComparison.Ordinal))
-            || !PhoneticSchemeCatalog.All.Any
-            (item => item.SchemeId == manifest.Parameters.InputScheme &&
-                     (item.Layout?.ZeroInitialCodes is not null || item.SchemeId == "fullPinyin")
-            )
-            || manifest.Parameters.MaxPrefixCandidatesPerKey <= 0
-            || manifest.Parameters.MaxPrefixCandidatesPerKey > DictionaryPackageFormat.MaxCandidatesPerKey)
-        {
-            throw new InvalidDataException(DictionaryResources.InvalidCompilerParameters);
-        }
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        Add("lexicon", DictionaryPackageFormat.LexiconFileName);
+        Add("symbols", DictionaryPackageFormat.SymbolsFileName);
+        return new(path, manifest, files);
 
-        var definition = PhoneticSchemeCatalog.All.Single(item => item.SchemeId == manifest.Parameters.InputScheme);
-        var requiresIdentity = manifest.Parameters.InputScheme is not ("fullPinyin" or "xiaoheDoublePinyin");
-        if ((requiresIdentity || manifest.Parameters.ProjectionVersion is not null) &&
-            (manifest.Parameters.ProjectionVersion != definition.ProjectionVersion ||
-             manifest.Parameters.RulesSha256 != definition.ContentSha256))
+        void Add(string role, string file)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidCompilerParameters);
-        }
-
-        if (manifest.Sources.Count > DictionaryPackageFormat.MaxManifestItems
-            || manifest.Shards.Count > DictionaryPackageFormat.MaxManifestItems)
-        {
-            throw new InvalidDataException(DictionaryResources.PackageCountTooLarge);
-        }
-
-        if (manifest.Counts.Candidates is < 0 or > DictionaryPackageFormat.MaxCandidates
-            || manifest.Counts.ExactKeys is < 0 or > DictionaryPackageFormat.MaxIndexKeys
-            || manifest.Counts.PrefixKeys is < 0 or > DictionaryPackageFormat.MaxIndexKeys
-            || manifest.Counts.ShapeEntries is < 0 or > DictionaryPackageFormat.MaxCandidates
-            || manifest.Counts.SymbolInputs is < 0 or > DictionaryPackageFormat.MaxIndexKeys)
-        {
-            throw new InvalidDataException(DictionaryResources.PackageCountTooLarge);
-        }
-    }
-
-    private static Dictionary<string, string> ValidateShards
-    (
-        string rootPath,
-        IReadOnlyList<DictionaryPackageShard> shards
-    )
-    {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        long totalLength = 0;
-        foreach (var shard in shards)
-        {
-            if (string.IsNullOrWhiteSpace(shard.Role) || !IsSafeRelativePath(shard.Path))
+            var shard = manifest.Shards.FirstOrDefault(item => item is not null && item.Role == role);
+            if (shard is null || shard.Path != file)
             {
-                throw new InvalidDataException(DictionaryResources.InvalidShardPath);
+                throw new InvalidDataException(DictionaryResources.InvalidShardSet);
             }
 
-            var fullPath = Path.GetFullPath(Path.Combine(rootPath, shard.Path));
-            if (!Path.IsPathFullyQualified(rootPath)
-                || !fullPath.StartsWith(rootPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException(DictionaryResources.InvalidShardPath);
-            }
-
-            var fileInfo = new FileInfo(fullPath);
-            if (!fileInfo.Exists || shard.Length < 0 || shard.Length > DictionaryPackageFormat.MaxShardBytes ||
-                fileInfo.Length != shard.Length)
+            var filePath = Path.Combine(path, file);
+            if (shard.Length < 0 || shard.Length > DictionaryPackageFormat.MaxShardBytes ||
+                new FileInfo(filePath).Length != shard.Length)
             {
                 throw new InvalidDataException(DictionaryResources.InvalidShardLength);
             }
 
-            totalLength = checked(totalLength + shard.Length);
-            if (totalLength > DictionaryPackageFormat.MaxTotalShardBytes || !result.TryAdd(shard.Role, fullPath))
-            {
-                throw new InvalidDataException(DictionaryResources.InvalidShardSet);
-            }
+            files.Add(role, filePath);
         }
-
-        foreach (var requiredRole in new[]
-                 {
-                     DictionaryPackageFormat.CandidatesRole,
-                     DictionaryPackageFormat.ExactIndexRole,
-                     DictionaryPackageFormat.PrefixIndexRole,
-                     DictionaryPackageFormat.ShapeIndexRole,
-                     DictionaryPackageFormat.SymbolsRole,
-                 })
-        {
-            if (!result.ContainsKey(requiredRole))
-            {
-                throw new InvalidDataException(DictionaryResources.InvalidShardSet);
-            }
-        }
-
-        return result;
     }
 
-    private static ImeCandidate[] ReadCandidates(string path, int expectedCount)
+    private static CompiledImeDictionary ReadShared(DictionaryPackageInspection inspection)
     {
-        using var stream = File.OpenRead(path);
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
-        ValidateHeader(reader, DictionaryPackageFormat.CandidatesMagic);
-        var count = ReadBoundedCount(reader, DictionaryPackageFormat.MaxCandidates);
-        if (count != expectedCount)
+        using var reader = Open(inspection.ShardPaths["lexicon"], DictionaryPackageFormat.LexiconMagic);
+        var entries = new ImePhoneticEntry[ReadCount(reader, DictionaryPackageFormat.MaxCandidates)];
+        if (entries.Length == 0 || entries.Length != inspection.Manifest.Counts.Candidates)
         {
             throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
         }
 
-        var candidates = new ImeCandidate[count];
-        for (var index = 0; index < candidates.Length; index++)
+        var previous = string.Empty;
+        for (var i = 0; i < entries.Length; i++)
         {
             var text = ReadString(reader);
             var reading = ReadString(reader);
             var frequency = reader.ReadInt32();
-            if (text.Length == 0 || reading.Length == 0 || frequency < 0)
+            if (frequency < 0 || !ImeLexiconValidator.IsReading(reading) || string.CompareOrdinal(previous, reading) > 0)
             {
                 throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
             }
 
-            candidates[index] = new ImeCandidate(text, reading, frequency);
+            entries[i] = new(text, reading, frequency);
+            previous = reading;
         }
 
-        EnsureEndOfStream(stream);
-        return candidates;
-    }
-
-    private static Dictionary<string, int[]> ReadIndex
-    (
-        string path,
-        ReadOnlySpan<byte> magic,
-        int expectedCount,
-        int candidateCount
-    )
-    {
-        using var stream = File.OpenRead(path);
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
-        ValidateHeader(reader, magic);
-        var count = ReadBoundedCount(reader, DictionaryPackageFormat.MaxIndexKeys);
-        if (count != expectedCount)
+        var aliases = new ImeLookupAlias[ReadCount(reader, DictionaryPackageFormat.MaxCandidates)];
+        var readings = CanonicalReadingRanges.ForEntries(entries);
+        for (var i = 0; i < aliases.Length; i++)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
-        }
-
-        var index = new Dictionary<string, int[]>(count, StringComparer.Ordinal);
-        for (var keyIndex = 0; keyIndex < count; keyIndex++)
-        {
-            var key = ReadString(reader);
-            var candidateIdCount = ReadBoundedCount(reader, DictionaryPackageFormat.MaxCandidatesPerKey);
-            var candidateIds = new int[candidateIdCount];
-            for (var candidateIndex = 0; candidateIndex < candidateIds.Length; candidateIndex++)
-            {
-                var candidateId = reader.ReadInt32();
-                if ((uint)candidateId >= (uint)candidateCount)
-                {
-                    throw new InvalidDataException(DictionaryResources.InvalidCandidateId);
-                }
-
-                candidateIds[candidateIndex] = candidateId;
-            }
-
-            if (key.Length == 0 || !index.TryAdd(key, candidateIds))
-            {
-                throw new InvalidDataException(DictionaryResources.InvalidIndexData);
-            }
-        }
-
-        EnsureEndOfStream(stream);
-        return index;
-    }
-
-    private static ShapeDictionaryEntry[] ReadShapeEntries(string path, int expectedCount)
-    {
-        using var stream = File.OpenRead(path);
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
-        ValidateHeader(reader, DictionaryPackageFormat.ShapeIndexMagic);
-        var count = ReadBoundedCount(reader, DictionaryPackageFormat.MaxCandidates);
-        if (count != expectedCount)
-        {
-            throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
-        }
-
-        var entries = new ShapeDictionaryEntry[count];
-        for (var index = 0; index < entries.Length; index++)
-        {
-            var text = ReadString(reader);
-            var shapeCode = ReadString(reader);
-            var decomposition = ReadString(reader);
-            if (text.Length == 0 || shapeCode.Length == 0 || decomposition.Length == 0)
+            var alias = new ImeLookupAlias(ReadString(reader), ReadString(reader), ReadString(reader));
+            if (alias.Input.Any(c => c is < 'a' or > 'z') || !readings.Find(alias.CanonicalReading, false)
+                    .Any(index => entries[index].Text == alias.Text))
             {
                 throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
             }
 
-            entries[index] = new ShapeDictionaryEntry(text, shapeCode, decomposition);
+            aliases[i] = alias;
         }
 
-        EnsureEndOfStream(stream);
-        return entries;
-    }
-
-    private static Dictionary<string, IReadOnlyList<ImeCandidate>> ReadSymbolEntries(string path, int expectedCount)
-    {
-        using var stream = File.OpenRead(path);
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
-        ValidateHeader(reader, DictionaryPackageFormat.SymbolsMagic);
-        var count = ReadBoundedCount(reader, DictionaryPackageFormat.MaxIndexKeys);
-        if (count != expectedCount)
+        EnsureEnd(reader);
+        using var symbolReader = Open(inspection.ShardPaths["symbols"], DictionaryPackageFormat.SymbolsMagic);
+        var symbolCount = ReadCount(symbolReader, DictionaryPackageFormat.MaxCandidates);
+        if (symbolCount != inspection.Manifest.Counts.SymbolInputs)
         {
             throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
         }
 
-        var entries = new Dictionary<string, IReadOnlyList<ImeCandidate>>(count, StringComparer.Ordinal);
-        for (var index = 0; index < count; index++)
+        var symbols = new Dictionary<string, IReadOnlyList<ImeCandidate>>(symbolCount, StringComparer.Ordinal);
+        for (var i = 0; i < symbolCount; i++)
         {
-            var input = ReadString(reader);
-            var candidateCount = ReadBoundedCount(reader, DictionaryPackageFormat.MaxCandidatesPerKey);
-            if (input.Length == 0 || candidateCount == 0)
+            var input = ReadString(symbolReader);
+            var candidates = new ImeCandidate[ReadCount(symbolReader, DictionaryPackageFormat.MaxCandidatesPerKey)];
+            for (var j = 0; j < candidates.Length; j++)
+            {
+                candidates[j] = new(ReadString(symbolReader), input, candidates.Length - j);
+            }
+
+            if (candidates.Length == 0 || !symbols.TryAdd(input, candidates))
             {
                 throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
             }
-
-            var candidates = new ImeCandidate[candidateCount];
-            for (var candidateIndex = 0; candidateIndex < candidateCount; candidateIndex++)
-            {
-                var text = ReadString(reader);
-                if (text.Length == 0)
-                {
-                    throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
-                }
-
-                candidates[candidateIndex] = new ImeCandidate(text, input, candidateCount - candidateIndex);
-            }
-
-            if (!entries.TryAdd(input, candidates))
-            {
-                throw new InvalidDataException(DictionaryResources.InvalidIndexData);
-            }
         }
 
-        EnsureEndOfStream(stream);
-        return entries;
+        EnsureEnd(symbolReader);
+        return new(new(Array.AsReadOnly(entries), [], ImeProjectionDefinition.FullPinyin, 0)
+            { LookupAliases = Array.AsReadOnly(aliases) }, symbols);
     }
 
-    private static void ValidateHeader(BinaryReader reader, ReadOnlySpan<byte> expectedMagic)
+    private static T Guard<T>(string directory, Func<T> read)
     {
-        var magic = reader.ReadBytes(expectedMagic.Length);
-        if (!magic.AsSpan().SequenceEqual(expectedMagic))
+        try
         {
-            throw new InvalidDataException(DictionaryResources.InvalidShardMagic);
+            return read();
         }
-
-        if (reader.ReadInt32() != DictionaryPackageFormat.ShardVersion)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
-            throw new InvalidDataException(DictionaryResources.UnsupportedShardVersion);
+            throw new DictionaryPackageException(directory, error.Message);
         }
     }
 
-    private static int ReadBoundedCount(BinaryReader reader, int maximum)
+    private static BinaryReader Open(string path, ReadOnlySpan<byte> magic)
+    {
+        var reader = new BinaryReader(File.OpenRead(path), Encoding.UTF8);
+        try
+        {
+            if (reader.BaseStream.Length > DictionaryPackageFormat.MaxShardBytes ||
+                !reader.ReadBytes(magic.Length).AsSpan().SequenceEqual(magic) ||
+                reader.ReadInt32() != DictionaryPackageFormat.ShardVersion)
+            {
+                throw new InvalidDataException(DictionaryResources.InvalidShardMagic);
+            }
+
+            return reader;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException)
+        {
+            reader.Dispose();
+            throw;
+        }
+    }
+
+    private static int ReadCount(BinaryReader reader, int maximum)
     {
         var count = reader.ReadInt32();
-        if (count < 0 || count > maximum)
-        {
-            throw new InvalidDataException(DictionaryResources.PackageCountTooLarge);
-        }
-
-        return count;
+        return count >= 0 && count <= maximum ? count : throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
     }
 
     private static string ReadString(BinaryReader reader)
     {
-        var byteCount = ReadBoundedCount(reader, DictionaryPackageFormat.MaxStringUtf8Bytes);
-        var bytes = reader.ReadBytes(byteCount);
-        if (bytes.Length != byteCount)
+        var count = ReadCount(reader, DictionaryPackageFormat.MaxStringUtf8Bytes);
+        var bytes = reader.ReadBytes(count);
+        if (bytes.Length != count || count == 0)
         {
-            throw new EndOfStreamException();
+            throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
         }
 
         return new UTF8Encoding(false, true).GetString(bytes);
     }
 
-    private static void EnsureEndOfStream(Stream stream)
+    private static void EnsureEnd(BinaryReader reader)
     {
-        if (stream.Position != stream.Length)
+        if (reader.BaseStream.Position != reader.BaseStream.Length)
         {
             throw new InvalidDataException(DictionaryResources.InvalidShardLength);
         }
-    }
-
-    private static bool IsSafeRelativePath(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || Path.IsPathFullyQualified(path))
-        {
-            return false;
-        }
-
-        return !path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            .Any(segment => segment is "" or "." or "..");
     }
 }

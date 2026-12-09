@@ -34,7 +34,7 @@
 
 **当前/历史边界：** 下文“待真实验收”“失活即取消”是该增量轮次的原始事实，不是当前实现结论。[自动化增量验证记录的 run-05 最终归档](./IMM32-Automation-Validation-Report.md#2026-10-13-run-05-最终归档历史批次结论)已记录后续修复：临时 `ImeSetActiveContext(active=0)` 保留组合与 Host 会话，取消/清理仍由 Escape、NotifyIME CPS_CANCEL、deselect 等各自处理；真实单 HIMC 取消/重组/提交及双 EDIT/不同 HIMC 交错、回切均 PASS。第二轮候选定位归档另记载单屏96 DPI的定位/移动/边缘局部 PASS。这里只回读现有文档归档，未重新读取这些原始报告或执行真实验收；原始报告未收录在本仓库不表示没有实现，也不将旧局部 PASS 扩大为全发布签收。
 
-当前仍缺真正销毁/句柄复用世代、活动身份与激活传播、同 HWND 多 HIMC、新激活无缓存锚点等闭环；双 EDIT/不同 HWND 的通过不能替代同 HWND 多 HIMC 验证。最新 FdwInit/样式最小修复与15/15、模块227/227、CandidateAnchorTests19/19及模块Release零警告/零错误见[候选定位专门计划](../src/XiaoXiIme.ImeIpc/Docs/Win32InputTargetAndCandidateAnchorDevelopmentPlan.md#本次源码调查与最小修复g02-仍开放)；全Integration超时、真实IMM32未重跑，G02仍开放。正式词典内容、全拼/小鹤两包及Host/IPC处理已存在，G01剩余固定含原生模块发布负载的双方案真实IMM32端到端验收；不要求重新实现词典。
+当前仍缺真正销毁/句柄复用世代、活动身份与激活传播、同 HWND 多 HIMC、新激活无缓存锚点等闭环；双 EDIT/不同 HWND 的通过不能替代同 HWND 多 HIMC 验证。历史 FdwInit/样式最小修复与15/15、模块227/227、CandidateAnchorTests19/19及模块Release零警告/零错误见[候选定位专门计划](../src/XiaoXiIme.ImeIpc/Docs/Win32InputTargetAndCandidateAnchorDevelopmentPlan.md#历史源码调查与最小修复g02-仍开放)；全Integration超时、真实IMM32未重跑，G02仍开放。正式词典内容、全拼/小鹤两包及Host/IPC处理已存在，G01剩余固定含原生模块发布负载的双方案真实IMM32端到端验收；不要求重新实现词典。
 
 独立宿主已追加 `real-ime-multi-himc-isolation`，沿用既有顺序在单 HIMC 生命周期之后执行。同一窗口两个 EDIT 分别关联显式创建的不同 HIMC，SendInput 交错组合 `ni`，第二取消、重组、提交时严格检查第一真实组合与 Host 会话隔离，最后第一提交；检查每个上下文的消息生命周期、精确结果、稳定期、原生调用计数及资源清理。没有新增应用依赖或修改产品模块。
 
@@ -42,31 +42,7 @@
 
 ## 固定验证命令
 
-先在开发环境构建完整负载：
-
-```powershell
-dotnet run --project .\src\XiaoXiIme.Cli\XiaoXiIme.Cli.csproj -- payload-build --output .\artifacts\integration-payload
-```
-
-如果已经按项目发布清单生成 `artifacts\integration-publish`，可只重新组织负载：
-
-```powershell
-.\artifacts\integration-publish\app\cli\XiaoXiIme.Cli.exe payload-build --no-build --output .\artifacts\integration-payload
-```
-
-在管理员沙箱或可还原 VM 中执行传统 IMM32 验收：
-
-```powershell
-.\app\cli\XiaoXiIme.Cli.exe integration-run . --confirm I-UNDERSTAND-THIS-MODIFIES-WINDOWS --skip-tsf --report .\results\integration.json
-```
-
-`payload-build` 支持 `--output`、`--no-build`、`--dictionary-source` 和 `--staging-directory`，不会直接运行集成测试。构建负载与执行 `integration-run` 是两个独立生命周期。
-
-若只需保留安装供人工体验：
-
-```powershell
-.\app\cli\XiaoXiIme.Cli.exe install . --confirm I-UNDERSTAND-THIS-MODIFIES-WINDOWS
-```
+使用 Builder 生成完整发行包，再按 [CLI 操作说明](../src/XiaoXiIme.Cli/README.md) 在管理员权限的可还原 VM 上验证。只验证传统 IMM32 时传入 `--skip-tsf`；`integration-run` 执行测试并尝试卸载，不是保留安装的命令。旧批次使用的 `payload-build`、`app/cli` 布局和 `integration-run --confirm` 不适用于当前构建。
 
 ## 必须保留的实现约束
 

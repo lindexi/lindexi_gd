@@ -94,8 +94,8 @@ TSF 相关标识定义在 `src/XiaoXiIme.TsfModule/TsfRegistration.cs`：
 建议按以下顺序验证：
 
 1. 卸载旧版本，并确认旧键盘布局注册项已清理；
-2. 重新构建并发布 `.ime` 与 CLI；
-3. 使用管理员权限安装新版本；
+2. 用 Builder 重新生成完整发行包，不要仅替换 `.ime` 或 CLI；
+3. 将整包复制到 VM 的持久目录，按 [CLI 操作说明](../src/XiaoXiIme.Cli/README.md) 以管理员权限安装；
 4. 注销并重新登录；必要时重启 Windows；
 5. 在“设置 > 时间和语言 > 语言和区域”中检查输入法名称；
 6. 使用 `Win+Space` 检查切换列表中的名称；

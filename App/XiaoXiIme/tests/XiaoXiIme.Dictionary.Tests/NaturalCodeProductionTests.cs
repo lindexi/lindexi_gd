@@ -53,62 +53,19 @@ public class NaturalCodeProductionTests
     [InlineData("zhong", "vs")]
     [InlineData("chi", "ii")]
     [InlineData("shi", "ui")]
-    public void SpecialSpellingSurvivesCompileLoad(string reading, string code)
+    public void SpecialSpellingProjectsToExpectedNaturalCode(string reading, string code)
     {
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme-natural", Guid.NewGuid().ToString("N"));
-        DictionaryPackageCompiler.Compile
-        (
-            [new PhoneticDictionaryEntry("fixture", reading, 1)], path,
-            new DictionaryPackageParameters { InputScheme = "naturalCodeDoublePinyin" }
-        );
-        Assert.Equal
-            ("fixture", Assert.Single(DictionaryPackageLoader.Load(path).Query(new ImeDictionaryQuery(code))).Text);
+        Assert.Contains(ImeProjectionDefinition.ForScheme("naturalCodeDoublePinyin").Entries, entry =>
+            entry.Initial + entry.Final == PhoneticDictionarySourceParser.CanonicalizeReading(reading) && entry.Input == code);
     }
 
     [Fact]
-    public void CollidingSyllablesBothSurviveCompileLoad()
+    public void CollidingSyllablesAreBothRepresentedInProjection()
     {
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme-natural", Guid.NewGuid().ToString("N"));
-        DictionaryPackageCompiler.Compile
-        (
-            [new PhoneticDictionaryEntry("咯", "lo", 2), new PhoneticDictionaryEntry("罗", "luo", 1)], path,
-            new DictionaryPackageParameters { InputScheme = "naturalCodeDoublePinyin" }
-        );
-        Assert.Equal
-        (
-            new[] { "咯", "罗" },
-            DictionaryPackageLoader.Load(path).Query(new ImeDictionaryQuery("lo")).Select(c => c.Text).Order
-                (StringComparer.Ordinal)
-        );
-    }
+        var projection = ImeProjectionDefinition.ForScheme("naturalCodeDoublePinyin");
 
-    [Theory]
-    [InlineData("projectionVersion", null)]
-    [InlineData("projectionVersion", "tampered")]
-    [InlineData("rulesSha256", null)]
-    [InlineData("rulesSha256", "tampered")]
-    public void WhenRequiredPackageIdentityIsRemovedOrChangedThenLoadRejectsIt(string field, string? value)
-    {
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme-natural", Guid.NewGuid().ToString("N"));
-        DictionaryPackageCompiler.Compile
-        (
-            [new PhoneticDictionaryEntry("fixture", "er", 1)], path,
-            new DictionaryPackageParameters { InputScheme = "naturalCodeDoublePinyin" }
-        );
-        var manifestPath = Path.Combine(path, "manifest.json");
-        var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifestPath))!;
-        var parameters = manifest["parameters"]!.AsObject();
-        if (value is null)
-        {
-            parameters.Remove(field);
-        }
-        else
-        {
-            parameters[field] = value;
-        }
-
-        File.WriteAllText(manifestPath, manifest.ToJsonString());
-        Assert.Throws<DictionaryPackageException>(() => DictionaryPackageLoader.Load(path));
+        Assert.Equal(new[] { "lo", "luo" }, projection.Entries.Where(item => item.Input == "lo")
+            .Select(item => item.Initial + item.Final).Distinct().Order(StringComparer.Ordinal));
     }
 
     [Theory]

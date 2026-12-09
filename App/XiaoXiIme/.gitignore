@@ -1,0 +1,12 @@
+# These are C# source directories, not NuGet package caches.
+!/src/XiaoXiIme.Dictionary/Packages/
+!/src/XiaoXiIme.Dictionary/Packages/DictionaryAttribution.cs
+!/src/XiaoXiIme.Dictionary/Packages/DictionaryPackageCounts.cs
+!/src/XiaoXiIme.Dictionary/Packages/DictionaryPackageException.cs
+!/src/XiaoXiIme.Dictionary/Packages/DictionaryPackageFormat.cs
+!/src/XiaoXiIme.Dictionary/Packages/DictionaryPackageInspection.cs
+!/src/XiaoXiIme.Dictionary/Packages/DictionaryPackageManifest.cs
+!/src/XiaoXiIme.Dictionary/Packages/DictionaryPackageShard.cs
+!/tests/XiaoXiIme.Dictionary.Tests/Packages/
+!/tests/XiaoXiIme.Dictionary.Tests/Packages/DictionaryPackageLocationsTests.cs
+!/tests/XiaoXiIme.Dictionary.Tests/Packages/DictionaryPackageTests.cs

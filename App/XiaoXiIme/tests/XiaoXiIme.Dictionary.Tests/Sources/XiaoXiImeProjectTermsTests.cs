@@ -21,28 +21,17 @@ public class XiaoXiImeProjectTermsTests
     }
 
     [Fact]
-    public void CompileAndLoad_WhenCanonicalTermsAreCompiledThenXiaoheUsesProjectedLookupKeys()
+    public void SharedPackageQueriesProjectTermsIndependentlyOfProjection()
     {
         var entries = XiaoXiImeProjectTerms.Parse();
         var root = Path.Combine(Path.GetTempPath(), "XiaoXiIme.Dictionary.Tests", Guid.NewGuid().ToString("N"));
-        var fullPinyinPath = Path.Combine(root, "fullPinyin");
-        var xiaohePath = Path.Combine(root, "xiaoheDoublePinyin");
-        DictionaryPackageCompiler.Compile(entries, fullPinyinPath);
-        DictionaryPackageCompiler.Compile
-        (
-            entries,
-            xiaohePath,
-            new DictionaryPackageParameters { InputScheme = DictionaryPackageLocations.XiaoheDoublePinyinInputScheme }
-        );
-        var fullPinyin = DictionaryPackageLoader.Load(fullPinyinPath);
-        var xiaohe = DictionaryPackageLoader.Load(xiaohePath);
+        var path = DictionaryPackageLocations.GetDistributionPackageDirectory(root);
+        DictionaryPackageCompiler.Compile(entries, path);
+        var fullPinyin = DictionaryPackageLoader.Load(path);
+        var xiaohe = DictionaryPackageLoader.Load(path, DictionaryPackageLocations.XiaoheDoublePinyinInputScheme);
 
-        Assert.Equal("XiaoXiIme", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("xiaoxiaimuyi"))).Text);
-        Assert.Equal("XiaoXiIme", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("xnxiaimuyi"))).Text);
-        Assert.Empty(xiaohe.Query(new ImeDictionaryQuery("xiaoxiaimuyi")));
-        Assert.Equal("小希", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("xiaoxi"))).Text);
-        Assert.Equal("小希", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("xnxi"))).Text);
-        Assert.Equal("IME", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("aimuyi"))).Text);
+        var query = new ImeDictionaryQuery("xiao xi ai mu yi");
+        Assert.Equal(Assert.Single(fullPinyin.Query(query)), Assert.Single(xiaohe.Query(query)));
     }
 
     [Fact]

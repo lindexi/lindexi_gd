@@ -6,6 +6,7 @@
 
 | 问题 | 原报告记录的状态 |
 | --- | --- |
+| [第三方课件编辑器退出文字编辑后候选窗仍可见](./IMM32-Automation-Validation/Courseware-Editor-Candidate-Stays-Visible.md) | 候选窗行为未改；焦点诊断版本因启动崩溃已回滚，待修复后重新取证。 |
 | [WPF 一次选词重复上屏](./IMM32-Automation-Validation/Wpf-Duplicate-Commit.md) | 已修复，最终 x86 产物通过两种控件的定向实测。 |
 | [`-` / `=` 候选翻页按键路由](./IMM32-Automation-Validation/Candidate-Paging-Keys.md) | 已修复，保留托管回归；该轮未重做 VM 交互实测。 |
 | [自然码 `dd` 双声母回退](./IMM32-Automation-Validation/Natural-Code-DD-Fallback.md) | 保留既有回退和托管覆盖；该轮未重做真实窗口取词实测。 |

@@ -146,15 +146,35 @@ public static class ImeModuleRuntime
         ShouldProcessTranslatedKey(ImeKeyTranslator.Translate(virtualKey, modifiers), inputContext);
 
     /// <summary>Checks ownership of already layout-resolved input using the shared core contract.</summary>
-    public static bool ShouldProcessTranslatedKey(ImeKey key, HImc inputContext)
+    public static bool ShouldProcessTranslatedKey(ImeKey key, HImc inputContext) =>
+        ShouldProcessTranslatedKey(key, inputContext, out _);
+
+    internal static bool ShouldProcessTranslatedKey(ImeKey key, HImc inputContext, out KeyRoute route)
     {
-        if (!ImeIpcCircuit.Shared.TryEnter(out _) || key.Kind == ImeKeyKind.Other ||
-            !s_compositionContextReader.IsReceivingChinese(inputContext))
+        if (!ImeIpcCircuit.Shared.TryEnter(out _))
         {
+            route = new("circuit-open");
+            return false;
+        }
+
+        if (key.Kind == ImeKeyKind.Other)
+        {
+            route = new("untranslated-or-shortcut");
+            return false;
+        }
+
+        if (!s_compositionContextReader.IsReceivingChinese(inputContext))
+        {
+            route = new("not-receiving-chinese");
             return false;
         }
 
         var sessionId = ImeInputIdentity.Resolve(inputContext);
+        if (ImeInputIdentity.UsesNativeContext && AsyncImmInput.IsSwitchingToEnglish(sessionId))
+        {
+            route = new("switching-to-english", sessionId);
+            return false;
+        }
         ImeSessionSnapshot snapshot;
         lock (SyncRoot)
         {
@@ -170,12 +190,28 @@ public static class ImeModuleRuntime
             }
         }
 
-        if (inputContext.Value != 0 && ImeInputIdentity.UsesNativeContext && AsyncImmInput.HasPending(inputContext))
+        var localComposing = snapshot.IsComposing;
+        var pending = inputContext.Value != 0 && ImeInputIdentity.UsesNativeContext && AsyncImmInput.HasPending(inputContext);
+        if (pending)
         {
             snapshot = snapshot with { IsComposing = true };
         }
 
-        return XiaoXiIme.ImeCore.ImeContext.ShouldProcessKey(key, snapshot);
+        var handled = XiaoXiIme.ImeCore.ImeContext.ShouldProcessKey(key, snapshot);
+        route = new(handled ? "core-accepted" : snapshot.IsComposing ? "core-declined" : "core-declined-idle",
+            sessionId, localComposing, pending);
+        return handled;
+    }
+
+    internal readonly record struct KeyRoute(string Reason, ImeSessionId Session = default,
+        bool? LocalComposing = null, bool? Pending = null);
+
+    internal static bool GetLocalComposing(ImeSessionId session)
+    {
+        lock (SyncRoot)
+        {
+            return s_snapshots.TryGetValue(session, out var snapshot) && snapshot.IsComposing;
+        }
     }
 
     internal static bool IsComposing(HImc inputContext)
@@ -188,7 +224,7 @@ public static class ImeModuleRuntime
 
     internal static void ActivateSelectedContext(HImc inputContext)
     {
-        if (!OperatingSystem.IsWindows() || inputContext.Value == 0 || !ImeInputIdentity.UsesNativeContext)
+        if (inputContext.Value == 0 || !ImeInputIdentity.UsesNativeContext)
         {
             return;
         }
@@ -211,8 +247,13 @@ public static class ImeModuleRuntime
 
     private static void UpdateActiveContext(HImc inputContext, bool active, bool refreshOnly)
     {
-        if (!OperatingSystem.IsWindows() || inputContext.Value == 0 || !ImeInputIdentity.UsesNativeContext)
+        if (!ImeInputIdentity.UsesNativeContext)
         {
+            return;
+        }
+        if (inputContext.Value == 0)
+        {
+            ImeFocusDiagnostics.Record("target-skipped", $"himc=0x0 active={active} refresh={refreshOnly} reason=no-context");
             return;
         }
 
@@ -220,6 +261,7 @@ public static class ImeModuleRuntime
         {
             if (refreshOnly && !s_activeContexts.Contains(inputContext))
             {
+                ImeFocusDiagnostics.Record("target-skipped", $"himc=0x{inputContext.Value:X} active={active} refresh=True reason=inactive-context");
                 return;
             }
             if (active)

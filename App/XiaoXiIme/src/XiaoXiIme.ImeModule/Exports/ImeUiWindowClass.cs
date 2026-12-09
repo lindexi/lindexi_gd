@@ -42,6 +42,7 @@ internal static unsafe class ImeUiWindowClass
             if (message == 0x0281)
             {
                 var context = nint.Size == 4 ? GetWindowLong(window, 0) : GetWindowLongPtr(window, 0);
+                ImeLifecycleDiagnostics.RecordFocusEvent("wm-ime-setcontext", $"ui=0x{window:X} himc=0x{context:X} active={wParam != 0}");
                 if (context != 0)
                 {
                     ImeExports.ImeSetActiveContextManaged(context, wParam != 0 ? 1 : 0);

@@ -2,9 +2,9 @@
 
 ## 结论
 
-在 Windows 沙箱的故障现场，某应用的 UI 线程执行 `SetFocus` 时，Windows 在同一线程上调用了输入法的 `ImeSetActiveContext`。完整用户态转储结合与部署版本匹配的 x86 私有符号，确认该线程在输入法的 [`ImeHostBridge.UpdateInputTarget`](../src/XiaoXiIme.ImeModule/Runtime/ImeHostBridge.cs#L65) 中同步等待宿主 IPC。**已确认的缺陷是：输入法在应用的焦点回调中等待后台应答，导致焦点操作不能及时返回。**
+在 Windows 沙箱的故障现场，某应用的 UI 线程执行 `SetFocus` 时，Windows 在同一线程上调用了输入法的 `ImeSetActiveContext`。完整用户态转储结合与部署版本匹配的 x86 私有符号，确认该线程在当时版本的 `ImeHostBridge.UpdateInputTarget` 中同步等待宿主 IPC。**已确认的缺陷是：输入法在应用的焦点回调中等待后台应答，导致焦点操作不能及时返回。**
 
-同一现场还确认，目标 UI 线程无法接收新的异步窗口消息，Windows 返回 `1816`（`ERROR_NOT_ENOUGH_QUOTA`）。单份转储不能确定等待时长，也没有提供完整的消息队列和发送者记录。**不能据此认定输入法填满了队列，或断言这次等待构成了永久死锁。** 本文只记录调查及修复建议，不代表已修复或部署。
+同一现场还确认，目标 UI 线程无法接收新的异步窗口消息，Windows 返回 `1816`（`ERROR_NOT_ENOUGH_QUOTA`）。单份转储不能确定等待时长，也没有提供完整的消息队列和发送者记录。**不能据此认定输入法填满了队列，或断言这次等待构成了永久死锁。** 本文记录历史调查；当前源码已改为排队更新，但不代表该应用已完成实机复验或部署。
 
 ## 故障现象与目标定位
 
@@ -39,7 +39,7 @@
   → CoWaitForMultipleHandles
 ```
 
-[`ImeSetActiveContextManaged`](../src/XiaoXiIme.ImeModule/Exports/ImeExports.cs#L380) 通过 [`UpdateActiveContext`](../src/XiaoXiIme.ImeModule/Runtime/ImeModuleRuntime.cs#L212) 更新输入目标，随后在 [`UpdateInputTarget`](../src/XiaoXiIme.ImeModule/Runtime/ImeHostBridge.cs#L65) 中用 `GetAwaiter().GetResult()` 等待异步 IPC。`ConfigureAwait(false)` 不会让发起同步等待的 UI 线程立即返回。即使 IPC 有超时预算，也不能消除焦点回调对宿主应答的同步依赖。
+故障版本曾在 `UpdateInputTarget` 中用 `GetAwaiter().GetResult()` 等待异步 IPC。`ConfigureAwait(false)` 和 IPC 超时预算都不能消除焦点回调对宿主应答的同步依赖。当前源码中，[`ImeSetActiveContextManaged`](../src/XiaoXiIme.ImeModule/Exports/ImeExports.cs#L381) 经 [`UpdateActiveContext`](../src/XiaoXiIme.ImeModule/Runtime/ImeModuleRuntime.cs#L212) 调用 [`QueueInputTargetUpdate`](../src/XiaoXiIme.ImeModule/Runtime/ImeHostBridge.cs#L65)，这一调用只排队，不在焦点回调内等待宿主应答。
 
 在捕获转储时，课件 UI 线程不是处于操作系统挂起状态，而是在上述回调中等待。回调未返回时，外层 `SetFocus` 和当前 WPF Dispatcher 操作都未完成。STA 等待可能仍允许部分同步消息被处理，这与现场同步探测成功并不矛盾。
 
@@ -59,4 +59,4 @@
 
 ## 证据保留范围
 
-本文不附原始转储、截图、日志或其路径。原始材料可能包含可识别的应用信息、文档内容和会话数据，应只在受控环境中查看。
+原始转储、截图和日志未收录。

@@ -6,7 +6,7 @@
 
 后续确认根因是将 `ImeSetActiveContext(active=0)` 的临时焦点失活误当作 HIMC 逻辑会话结束，主动取消并删除第一会话。修复于 `ImeExports.cs:332–348` 保留组合与 Host 会话；真正取消和清理由 Escape、NotifyIME CPS_CANCEL、ImeSelect(select=0)、ImeDestroy 各自负责，不重建第一组合、不跳过焦点切换或放宽断言。
 
-run-04 的三个场景通过，历史证据摘要第 214、246、279 行分别记录通过结果，安装源 SHA 在摘要第 31 行；已读取的 run-04 展开没有实际加载路径/SHA 闭环，不替代 [run-05](./Run-05-Validation-Evidence.md)。run-05 和 [G02 第二轮](./G02-Validation-Evidence.md) 均记录该 x64 双 EDIT 场景通过；不同应用、不同线程/进程、多架构仍未完成验收。
+run-04 的三个场景通过，但只核对了安装源，未核对运行时实际加载的模块与哈希。原始材料未收录，该结果不替代 [run-05](./Run-05-Validation-Evidence.md)。run-05 和 [G02 第二轮](./G02-Validation-Evidence.md) 均记录该 x64 双 EDIT 场景通过；不同应用、不同线程/进程、多架构仍未完成验收。
 
 ## 历史自动化覆盖
 

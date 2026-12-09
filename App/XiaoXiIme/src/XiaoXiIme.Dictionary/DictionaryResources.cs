@@ -30,10 +30,11 @@ internal static class DictionaryResources
     internal static string ReadingTooLong => GetString(nameof(ReadingTooLong));
     internal static string TextTooLong => GetString(nameof(TextTooLong));
     internal static string InvalidCandidateData => GetString(nameof(InvalidCandidateData));
-    internal static string InvalidCandidateId => GetString(nameof(InvalidCandidateId));
+    internal static string MissingReleaseDictionarySource => GetString(nameof(MissingReleaseDictionarySource));
+    internal static string InvalidReleaseDictionaryProbe => GetString(nameof(InvalidReleaseDictionaryProbe));
+    internal static string DictionaryOutputMustBeEmpty => GetString(nameof(DictionaryOutputMustBeEmpty));
     internal static string InvalidCompilerEntry => GetString(nameof(InvalidCompilerEntry));
-    internal static string UnsupportedInputSchemeReading => GetString(nameof(UnsupportedInputSchemeReading));
-    internal static string InvalidCompilerParameters => GetString(nameof(InvalidCompilerParameters));
+
     internal static string InvalidDictionaryPackage => GetString(nameof(InvalidDictionaryPackage));
     internal static string InvalidIndexData => GetString(nameof(InvalidIndexData));
     internal static string InvalidManifest => GetString(nameof(InvalidManifest));

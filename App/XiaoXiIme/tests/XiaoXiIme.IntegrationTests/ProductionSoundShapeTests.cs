@@ -12,11 +12,6 @@ public class ProductionSoundShapeTests : IClassFixture<RealSoundShapePackageFixt
 
     public static IEnumerable<object[]> ShapeCases()
     {
-        foreach (var scheme in new[]
-                 {
-                     DictionaryPackageLocations.FullPinyinInputScheme,
-                     DictionaryPackageLocations.XiaoheDoublePinyinInputScheme
-                 })
         foreach (var policy in Enum.GetValues<ImeShapeCasePolicy>())
         foreach (var placement in Enum.GetValues<ImeShapePlacement>())
         foreach (var length in Enum.GetValues<ImeShapeLengthPolicy>())
@@ -32,7 +27,7 @@ public class ProductionSoundShapeTests : IClassFixture<RealSoundShapePackageFixt
                 shape = shape.ToUpperInvariant();
             }
 
-            yield return [scheme, policy, placement, length, "ni" + shape];
+            yield return [policy, placement, length, "ni" + shape];
         }
     }
 
@@ -40,10 +35,10 @@ public class ProductionSoundShapeTests : IClassFixture<RealSoundShapePackageFixt
     [MemberData(nameof(ShapeCases))]
     public void RealMoqiShapeRespectsEveryLegalCasePlacementAndLength
     (
-        string scheme, ImeShapeCasePolicy policy, ImeShapePlacement placement, ImeShapeLengthPolicy length, string input
+        ImeShapeCasePolicy policy, ImeShapePlacement placement, ImeShapeLengthPolicy length, string input
     )
     {
-        var context = Create(scheme, policy, placement, length);
+        var context = Create(DictionaryPackageLocations.XiaoheDoublePinyinInputScheme, policy, placement, length);
         var page = context.QueryInterpretations(input);
 
         Assert.Contains
@@ -62,9 +57,7 @@ public class ProductionSoundShapeTests : IClassFixture<RealSoundShapePackageFixt
     [Theory]
     [InlineData("fullPinyin", "nihao", "你好", "ni hao")]
     [InlineData("xiaoheDoublePinyin", "nihc", "你好", "ni hao")]
-    [InlineData("fullPinyin", "niRXhaoNZ", "你好", "ni hao")]
     [InlineData("xiaoheDoublePinyin", "niRXhcNZ", "你好", "ni hao")]
-    [InlineData("fullPinyin", "nihaoRN", "你好", "ni hao")]
     [InlineData("xiaoheDoublePinyin", "nihcRN", "你好", "ni hao")]
     public void RealWordHasCompleteCanonicalInterpretation(string scheme, string input, string text, string reading)
     {
@@ -83,7 +76,18 @@ public class ProductionSoundShapeTests : IClassFixture<RealSoundShapePackageFixt
     }
 
     [Theory]
-    [InlineData("fullPinyin", "niRXhaoNZ", "niRX")]
+    [InlineData("niRXhaoNZ")]
+    [InlineData("nihaoRN")]
+    public void FullPinyinDoesNotProduceShapeEvidence(string input)
+    {
+        var context = Create("fullPinyin", ImeShapeCasePolicy.UppercaseOnly, ImeShapePlacement.Both,
+            ImeShapeLengthPolicy.OptionalOneOrTwo);
+
+        Assert.DoesNotContain(context.QueryInterpretations(input).Candidates.SelectMany(candidate => candidate.Interpretations)
+            .SelectMany(path => path.Evidence), item => item.Kind is ImeEvidenceKind.PerCharacterShape or ImeEvidenceKind.AfterWordShape);
+    }
+
+    [Theory]
     [InlineData("xiaoheDoublePinyin", "niRXhcNZ", "niRX")]
     public void SelectingRealPartialCandidateConsumesOnlyItsEvidence(string scheme, string input, string consumed)
     {
@@ -177,10 +181,10 @@ public class ProductionSoundShapeTests : IClassFixture<RealSoundShapePackageFixt
     )
     {
         var package = DictionaryPackageLocations.ResolvePackageDirectory
-            (inputScheme: scheme, baseDirectory: fixture.HostRoot);
+            (baseDirectory: fixture.HostRoot);
         return new
         (
-            DictionaryPackageLoader.Load(package), new ImeInputOptions
+            DictionaryPackageLoader.Load(package, scheme), new ImeInputOptions
             {
                 CasePolicy = policy, Placement = placement, LengthPolicy = length,
             }, null

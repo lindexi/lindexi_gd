@@ -23,13 +23,8 @@ public class CompiledDictionaryCandidateSelectionTests
         var entries = Enumerable.Range(0, 12)
             .Select(index => new PhoneticDictionaryEntry($"候选{index:00}", "ni hao", 100))
             .Append(new PhoneticDictionaryEntry("高频前缀", "ni hao a", 1000));
-        DictionaryPackageCompiler.Compile
-        (
-            entries,
-            packagePath,
-            new DictionaryPackageParameters { InputScheme = inputScheme }
-        );
-        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath));
+        DictionaryPackageCompiler.Compile(entries, packagePath);
+        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath, inputScheme));
 
         ImeProcessResult inputResult = default!;
         foreach (var character in input)

@@ -94,6 +94,6 @@ public class ProductionSchemeLifecycleTests(ProductionDictionaryFixture fixture)
 
     private IImeDictionary Load(string scheme) => DictionaryPackageLoader.Load
     (
-        DictionaryPackageLocations.ResolvePackageDirectory(inputScheme: scheme, baseDirectory: fixture.HostRoot)
+        DictionaryPackageLocations.ResolvePackageDirectory(baseDirectory: fixture.HostRoot), scheme
     );
 }
