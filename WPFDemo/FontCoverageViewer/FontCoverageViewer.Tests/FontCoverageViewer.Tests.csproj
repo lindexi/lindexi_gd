@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="14.4.0.100" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <Compile Include="../FontCoverageViewer/DirectWriteFont.cs" Link="DirectWriteFont.cs" />
+    <Compile Include="../FontCoverageViewer/Gb2312Repertoire.cs" Link="Gb2312Repertoire.cs" />
+    <Compile Include="../FontCoverageViewer/TrueTypeCharacterMap.cs" Link="TrueTypeCharacterMap.cs" />
+    <Compile Include="../FontCoverageViewer/FontSubsetExporter.cs" Link="FontSubsetExporter.cs" />
+    <Compile Include="../FontCoverageViewer/VariableFontSubset.cs" Link="VariableFontSubset.cs" />
+  </ItemGroup>
+</Project>

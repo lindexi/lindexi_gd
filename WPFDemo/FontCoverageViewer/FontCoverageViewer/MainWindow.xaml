@@ -1,0 +1,87 @@
+<Window x:Class="FontCoverageViewer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TTF 字符覆盖查看器" Width="1000" Height="730" MinWidth="700" MinHeight="580">
+    <Window.Resources>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="EnableRowVirtualization" Value="True" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="3*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,12" LastChildFill="True">
+            <Button x:Name="OpenFontButton" Content="打开 TTF…" Padding="12,5" Margin="0,0,12,0" Click="OpenFont_ClickAsync" />
+            <Button x:Name="ExportSubsetButton" Content="裁剪为 GB2312 子集…" Padding="12,5" Margin="0,0,12,0"
+                    IsEnabled="False" Click="ExportSubset_ClickAsync"
+                    ToolTip="保留 GB2312 一级、二级汉字以及 ASCII 可打印字符和常用中文标点" />
+            <TextBlock x:Name="FontStatus" VerticalAlignment="Center" TextWrapping="Wrap" Text="请选择一个 TrueType 字体文件。" />
+        </DockPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <GroupBox Header="支持的 Unicode 范围">
+                <DataGrid x:Name="RangeGrid" SelectionMode="Single" SelectionChanged="RangeGrid_SelectionChanged">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="起始码位" Binding="{Binding FirstCodePoint}" Width="*" />
+                        <DataGridTextColumn Header="结束码位" Binding="{Binding LastCodePoint}" Width="*" />
+                        <DataGridTextColumn Header="字符数" Binding="{Binding Count}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </GroupBox>
+            <GroupBox Grid.Column="2" Header="所选范围的字符（系统字体显示）">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button x:Name="PreviousPageButton" Content="上一页" Padding="8,2" IsEnabled="False" Click="PreviousPage_Click" />
+                        <TextBlock x:Name="PageStatus" Margin="8,0" VerticalAlignment="Center" />
+                        <Button x:Name="NextPageButton" Content="下一页" Padding="8,2" IsEnabled="False" Click="NextPage_Click" />
+                    </StackPanel>
+                    <DataGrid x:Name="CharacterGrid">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="字符" Binding="{Binding Character}" Width="*" />
+                            <DataGridTextColumn Header="码位" Binding="{Binding CodePoint}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </GroupBox>
+        </Grid>
+        <StackPanel Grid.Row="2" Margin="0,12,0,8">
+            <Label Content="输入要检查的字符串（按码位检查，不判断组合字形）" Target="{Binding ElementName=SampleText}" Padding="0,0,0,4" />
+            <TextBox x:Name="SampleText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="64" TextChanged="SampleText_TextChanged" />
+        </StackPanel>
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <GroupBox Header="支持的字符">
+                <DataGrid x:Name="SupportedGrid">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="字符" Binding="{Binding Character}" Width="*" />
+                        <DataGridTextColumn Header="码位" Binding="{Binding CodePoint}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </GroupBox>
+            <GroupBox Grid.Column="2" Header="不支持的字符">
+                <DataGrid x:Name="UnsupportedGrid">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="字符" Binding="{Binding Character}" Width="*" />
+                        <DataGridTextColumn Header="码位" Binding="{Binding CodePoint}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </GroupBox>
+        </Grid>
+    </Grid>
+</Window>
