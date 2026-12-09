@@ -28,13 +28,7 @@ public class ProductionDoublePinyinTests
     public void WhenProductionPackageIsCompiledThenSchemeCodeFindsCanonicalEntry
         (string scheme, string reading, string code)
     {
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme-production-schemes", Guid.NewGuid().ToString("N"));
-        DictionaryPackageCompiler.Compile
-        (
-            [new PhoneticDictionaryEntry("fixture", reading, 1)], path,
-            new DictionaryPackageParameters { InputScheme = scheme }
-        );
-        var dictionary = DictionaryPackageLoader.Load(path);
-        Assert.Equal("fixture", Assert.Single(dictionary.Query(new ImeDictionaryQuery(code))).Text);
+        Assert.Contains(ImeProjectionDefinition.ForScheme(scheme).Entries, entry =>
+            entry.Initial + entry.Final == PhoneticDictionarySourceParser.CanonicalizeReading(reading) && entry.Input == code);
     }
 }

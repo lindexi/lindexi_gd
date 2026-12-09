@@ -89,7 +89,7 @@ public class SemicolonRoutingTests
         {
             Assert.Equal
             (
-                open && native && !shifted && scheme is ("sogouDoublePinyin" or "microsoftDoublePinyin"),
+                open && native,
                 ImeModuleRuntime.ShouldProcessVirtualKey(0xBA, shifted ? ImeKeyTranslator.ShiftModifier : 0, target)
             );
         }

@@ -87,8 +87,7 @@ public class UnifiedCoreContractTests
             {
                 CasePolicy = ImeShapeCasePolicy.UppercaseOnly,
                 Placement = ImeShapePlacement.Both,
-                LengthPolicy = ImeShapeLengthPolicy.OptionalOneOrTwo,
-                EnableStandaloneShape = true
+                LengthPolicy = ImeShapeLengthPolicy.OptionalOneOrTwo
             }, explicitLearning.Add
         );
         ordinary.SetComposition("nihao");

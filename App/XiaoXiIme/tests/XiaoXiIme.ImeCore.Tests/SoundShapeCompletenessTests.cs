@@ -161,15 +161,17 @@ public class SoundShapeCompletenessTests
     }
 
     [Theory]
-    [InlineData("F", "niRhcN")]
-    [InlineData("X", "nihkr")]
+    [InlineData("Xiaohe", "niRhcN")]
+    [InlineData("Xiaohe", "nihc")]
     public void CompileLexicon_RealRoundtripPreservesQuerySemantics(string projection, string input)
     {
         var lexicon = InventedSoundShapeFixture.Lexicon("ABC", projection);
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme.SoundShape", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "XiaoXiIme.SoundShape", Guid.NewGuid().ToString("N"));
+        var path = DictionaryPackageLocations.GetDistributionPackageDirectory(root);
         DictionaryPackageCompiler.CompileLexicon(lexicon, path);
+        DictionaryPackageCompiler.CompileShape(lexicon.ShapeEntries, Path.Combine(root, "Dictionaries", "Shape", "Moqi"));
         var memory = new ImeContext(new InMemoryImeDictionary(lexicon), InventedSoundShapeFixture.Options(), null);
-        var compiled = new ImeContext(DictionaryPackageLoader.Load(path), InventedSoundShapeFixture.Options(), null);
+        var compiled = new ImeContext(DictionaryPackageLoader.Load(path, DictionaryPackageLocations.XiaoheDoublePinyinInputScheme), InventedSoundShapeFixture.Options(), null);
 
         Assert.Equal(Semantics(memory.QueryInterpretations(input)), Semantics(compiled.QueryInterpretations(input)));
     }
@@ -185,7 +187,7 @@ public class SoundShapeCompletenessTests
         var options = InventedSoundShapeFixture.Options
             (rules: [ImeFuzzyRule.ZhZ, ImeFuzzyRule.ShS, ImeFuzzyRule.EngEn, ImeFuzzyRule.UanUang]);
         var memory = new ImeContext(new InMemoryImeDictionary(lexicon), options, null);
-        var compiled = new ImeContext(DictionaryPackageLoader.Load(path), options, null);
+        var compiled = new ImeContext(DictionaryPackageLoader.Load(path, projection == "Xiaohe" ? DictionaryPackageLocations.XiaoheDoublePinyinInputScheme : null), options, null);
 
         Assert.Equal(Semantics(memory.QueryInterpretations(input)), Semantics(compiled.QueryInterpretations(input)));
     }

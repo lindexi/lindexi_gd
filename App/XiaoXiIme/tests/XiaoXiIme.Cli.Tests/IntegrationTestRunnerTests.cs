@@ -5,6 +5,21 @@ namespace XiaoXiIme.Cli.Tests;
 
 public sealed class IntegrationTestRunnerTests
 {
+    [Theory]
+    [InlineData(true, false, null, null, true)]
+    [InlineData(false, false, null, null, false)]
+    [InlineData(true, true, null, null, false)]
+    [InlineData(true, false, "load failed", null, false)]
+    [InlineData(true, false, null, "host error", false)]
+    public void IntegrationRequiresHealthyProductionHost(bool running, bool fallback, string? loadError,
+        string? hostError, bool expected)
+    {
+        var status = new ImeHostStatus(running, LastError: hostError, IsUsingFallbackDictionary: fallback,
+            DictionaryLoadError: loadError);
+
+        Assert.Equal(expected, IntegrationTestRunner.IsProductionHostReady(status));
+    }
+
     [Fact]
     public void StructuredConsoleWritesChineseCharactersWithoutEscaping()
     {

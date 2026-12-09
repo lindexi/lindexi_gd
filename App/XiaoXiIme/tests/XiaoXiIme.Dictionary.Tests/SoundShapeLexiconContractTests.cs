@@ -20,7 +20,7 @@ public class SoundShapeLexiconContractTests
     [Theory]
     [InlineData("F")]
     [InlineData("X")]
-    public void CompileLexicon_LoadRestoresCustomProjection(string name)
+    public void CompileLexicon_DoesNotPersistCustomProjection(string name)
     {
         var lexicon = Create(name);
         var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme.Dictionary.SoundShape", Guid.NewGuid().ToString("N"));
@@ -28,15 +28,11 @@ public class SoundShapeLexiconContractTests
 
         var loaded = DictionaryPackageLoader.Load(path).GetLexicon();
 
-        Assert.Equal
-        (
-            (lexicon.Projection.Name, string.Join('|', lexicon.Projection.Entries), true),
-            (loaded.Projection.Name, string.Join('|', loaded.Projection.Entries), loaded.Projection.IsFixedTwoKey)
-        );
+        Assert.Same(ImeProjectionDefinition.FullPinyin, loaded.Projection);
     }
 
     [Fact]
-    public void CompileLexicon_LoadRestoresCanonicalEntriesShapesAndAliases()
+    public void CompileLexicon_RestoresCanonicalEntriesAndAliasesWithoutShapes()
     {
         var lexicon = Create("F");
         var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme.Dictionary.SoundShape", Guid.NewGuid().ToString("N"));
@@ -46,7 +42,7 @@ public class SoundShapeLexiconContractTests
 
         Assert.Equal
         (
-            (string.Join('|', lexicon.Entries), string.Join('|', lexicon.ShapeEntries),
+            (string.Join('|', lexicon.Entries), string.Empty,
                 string.Join('|', lexicon.LookupAliases)),
             (string.Join('|', loaded.Entries), string.Join('|', loaded.ShapeEntries),
                 string.Join('|', loaded.LookupAliases))

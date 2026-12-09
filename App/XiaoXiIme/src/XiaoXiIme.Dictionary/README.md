@@ -1,7 +1,9 @@
-# XiaoXiIme.Dictionary 小希输入法词库与候选服务项目。职责：承载词库算法适配，提供候选查询、排序和反馈学习能力，通过接口接入核心流程。
+# XiaoXiIme.Dictionary
 
-三类 TSV 均支持可选 `---` … `...` YAML 元数据头部，无头部文件保持兼容。`ParseDocument` 返回 `Metadata` 和 `Entries`；`Metadata` 提供 `Name`、`Version`、`Description`、`Sort`，`Fields` 保留包括扩展字段在内的 YAML 映射。`sort` 仅支持 `by_weight` 或省略，不改变现有排序。`Parse` 保持返回词条的原有接口。元数据只用于源文件层，不写入运行时 package。
+发布只构建一份 `Dictionaries/Shared`：`lexicon.bin` 保存按规范读音排序的词条、文本、基础频率和显式词条别名，`symbols.bin` 保存符号，`manifest.json` 用于校验与诊断。不存储各方案的编码键、精确表或前缀表。Moqi 形码单独位于 `Dictionaries/Shape/Moqi/shapes.bin`，供双拼方案共用；全拼不加载也不使用形码。
 
-音码源 reading 会规范化为小写全拼音节，并用单个空格分隔。粘连全拼（如 `junding`）在可唯一编码为音节时会被切开。无法投影为小鹤音节的单 token 缩写会保留原 lookup key。项目术语由 `data/dictionaries/phonetic/xiaoxiime-project-terms.phonetic.tsv` 统一提供，词典项目直接嵌入该文件，转换时单独输出，不并入 SeWZC 的音码源。候选 shard 仍保留规范全拼 reading；全拼 package 用去掉空格的 lookup key 查询，小鹤 package 用编译期投影键查询，例如 `xiao xi ai mu yi` 对应全拼 `xiaoxiaimuyi`、小鹤 `xnxiaimuyi`。
+全拼与六种双拼只切换输入投影。Core 按位置解码、扩展模糊音，将得到的规范音节集合交给有序读音范围查询。候选保留原始输入消费范围；形码在音匹配后按字过滤。基础词频随发布词库保存；用户选词次数、个人词条和学习状态保存在独立用户词典，不写回发布文件。运行时根据基础频率、用户频率和匹配证据排序。
 
-查询先构造内部 `DictionaryCandidate`（来源、匹配类型、系统频率、用户频率），按用户精确、系统精确、系统前缀、回退分层排序后再映射为 `ImeCandidate`。同层再按频率降序、更短 lookup key、更短文本，最后用 `Ordinal` 文本决胜。`QueryByText` 按精确文本反查 reading，优先更长规范读音，再映射为 `ImeCandidate`。宿主按输入方案解析安装目录：默认 `XiaoXiIme.DictionaryPackage` 为全拼，`XiaoXiIme.DictionaryPackages/xiaoheDoublePinyin` 为小鹤；可用显式路径、`hostBaseDirectory` 或 `XIAOXIIME_INPUT_SCHEME` 选择。`dictionary-inspect` 报告版本、路径、计数和 SeWZC 署名，不进入按键查询路径。本机 `dictionary-update` 在格式版本、编译器版本、源路径/长度/最后修改时间和编译参数全部一致时复用现有 package。
+三类 TSV 支持可选的 `---` … `...` YAML 元数据头部；`ParseDocument` 返回元数据及词条，元数据不写入运行时词库。项目术语源为 `data/dictionaries/phonetic/xiaoxiime-project-terms.phonetic.tsv`。
+
+离线构建使用 CLI 的 `dictionary-build-packages <source-directory> <release-output-directory>`；`dictionary-inspect <release-output-directory>/Dictionaries/Shared` 验证并显示共享包计数及 SeWZC 署名。将输出作为完整发布负载替换，不在现有安装内混装或单独更新词库。

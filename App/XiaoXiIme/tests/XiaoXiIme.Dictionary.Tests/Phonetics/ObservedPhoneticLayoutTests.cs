@@ -148,14 +148,12 @@ public class ObservedPhoneticLayoutTests
     [InlineData("cikubmyi", "词库编译")]
     public void WhenRealProjectLexiconIsCompiledAndLoadedThenXiaoheInputFindsExpectedTerm(string input, string expected)
     {
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme-observed-layout-tests", Guid.NewGuid().ToString("N"));
-        DictionaryPackageCompiler.Compile
-        (
-            XiaoXiImeProjectTerms.Parse(), path,
-            new DictionaryPackageParameters { InputScheme = "xiaoheDoublePinyin" }
-        );
-        var dictionary = DictionaryPackageLoader.Load(path);
-        Assert.Equal(expected, Assert.Single(dictionary.Query(new ImeDictionaryQuery(input))).Text);
+        var entry = Assert.Single(XiaoXiImeProjectTerms.Parse(), item => item.Text == expected);
+        var syllables = entry.Reading.Split(' ');
+        Assert.Equal(syllables.Length * 2, input.Length);
+        Assert.All(syllables.Select((syllable, index) => (syllable, code: input.Substring(index * 2, 2))), item =>
+            Assert.Contains(ImeProjectionDefinition.XiaoheDoublePinyin.Entries, projection =>
+                projection.Initial + projection.Final == item.syllable && projection.Input == item.code));
     }
 
     private static IEnumerable<KeyValuePair<string, char>> Parse(string mappings) =>

@@ -9,7 +9,7 @@ public class InMemoryImeDictionaryTests
     {
         var dictionary = InMemoryImeDictionary.CreateMinimalFallback();
 
-        Assert.Equal("小希", Assert.Single(dictionary.Query("xiaoxi")).Text);
+        Assert.Equal("小希", Assert.Single(dictionary.Query("xiao xi")).Text);
     }
 
     [Fact]

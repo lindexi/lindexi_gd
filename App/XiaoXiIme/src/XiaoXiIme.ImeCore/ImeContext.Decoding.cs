@@ -5,8 +5,11 @@ namespace XiaoXiIme.ImeCore;
 
 public sealed partial class ImeContext
 {
+    private static bool IsFullPinyin(ImeProjectionDefinition projection) =>
+        string.Equals(projection.Name, ImeProjectionDefinition.FullPinyin.Name, StringComparison.OrdinalIgnoreCase);
+
     private static bool SupportsSyllableSeparator(ImeProjectionDefinition projection) =>
-        projection.Name == ImeProjectionDefinition.FullPinyin.Name || projection.SupportsInitialShorthand;
+        IsFullPinyin(projection) || projection.SupportsInitialShorthand;
 
     private sealed record DecodedPath
     (
@@ -27,6 +30,11 @@ public sealed partial class ImeContext
     private ImeInputOptions? _decodedOptions;
     private IReadOnlyList<ImeFuzzyRule>? _decodedRules;
     private long _decodedRevision = -1;
+    private Dictionary<string, List<ImeProjectionEntry>>?[] _phoneticBranches = [];
+    private int[]?[] _readingStarts = [];
+    private Dictionary<(int Position, string Reading), ReadingTransition[]> _readingTransitions = [];
+
+    private readonly record struct ReadingTransition(string Reading, int Length, bool Incomplete);
 
     private List<ImeConversionCandidate> Decode(string input)
     {
@@ -42,7 +50,8 @@ public sealed partial class ImeContext
         }
 
         var options = _options;
-        var fullPinyin = lexicon.Projection.Name == ImeProjectionDefinition.FullPinyin.Name;
+        var fullPinyin = IsFullPinyin(lexicon.Projection);
+        var useShape = !fullPinyin && lexicon.ShapeEntries.Count > 0;
         _decodingIndex = GetDecodingIndex(lexicon, rules, _decodingIndex);
         var indexData = _decodingIndex;
         var separated = SupportsSyllableSeparator(lexicon.Projection);
@@ -60,7 +69,209 @@ public sealed partial class ImeContext
         }
 
         var edges = new Dictionary<int, List<DecodedPath>>();
-        long entryVisits = 0, syllableVisits = 0;
+        long entryVisits = 0, syllableVisits = 0, readingTransitionBuilds = 0, readingTransitionReuses = 0;
+
+        var phonetics = new Dictionary<string, List<ImeProjectionEntry>>?[input.Length];
+        var readingStarts = new int[]?[input.Length];
+        var readingTransitions = new Dictionary<(int Position, string Reading), ReadingTransition[]>();
+        var stableLength = 0;
+        if (_decodedInput is { } previousInput && ReferenceEquals(_decodedLexicon, lexicon) &&
+            ReferenceEquals(_decodedOptions, options) && ReferenceEquals(_decodedRules, rules))
+        {
+            var commonLength = 0;
+            while (commonLength < Math.Min(previousInput.Length, input.Length) && previousInput[commonLength] == input[commonLength])
+            {
+                commonLength++;
+            }
+
+            // At the edit boundary a partial key can become a complete code or alias.
+            stableLength = Math.Max(0, commonLength - indexData.InputWindow + 1);
+            Array.Copy(_phoneticBranches, phonetics, stableLength);
+            Array.Copy(_readingStarts, readingStarts, stableLength);
+        }
+
+        Dictionary<string, List<ImeProjectionEntry>> PhoneticsAt(int position)
+        {
+            if (phonetics[position] is { } cached)
+            {
+                return cached;
+            }
+
+            var result = new Dictionary<string, List<ImeProjectionEntry>>(StringComparer.Ordinal);
+            phonetics[position] = result;
+            var available = input.Length - position;
+            var first = char.ToLowerInvariant(input[position]);
+            if (indexData.InputPrefixes.TryGetValue(first, out var longerCodes))
+            {
+                foreach (var item in longerCodes)
+                {
+                    var projected = item.Projection;
+                    var length = Math.Min(available, projected.Input.Length);
+                    if (Matches(position, projected.Input[..length], false) ||
+                        (!fullPinyin && Matches(position, projected.Input[..1], false)))
+                    {
+                        Add(item);
+                    }
+                }
+            }
+
+            var oneKey = first.ToString();
+            if (Matches(position, oneKey, false) && indexData.InputCodes.TryGetValue(oneKey, out var oneKeyCodes))
+            {
+                foreach (var item in oneKeyCodes)
+                {
+                    Add(item);
+                }
+            }
+
+            return result;
+
+            void Add((string Syllable, ImeProjectionEntry Projection) item)
+            {
+                if (!result.TryGetValue(item.Syllable, out var alternatives))
+                {
+                    result.Add(item.Syllable, alternatives = []);
+                }
+
+                alternatives.Add(item.Projection);
+            }
+        }
+
+        bool CanNarrowReadings(int start)
+        {
+            if (input.AsSpan(start).Contains('\'') ||
+                useShape && (options.LengthPolicy == ImeShapeLengthPolicy.RequiredTwo ||
+                    options.CasePolicy != ImeShapeCasePolicy.UppercaseOnly))
+            {
+                return false;
+            }
+
+            if (fullPinyin)
+            {
+                return true;
+            }
+
+            // If a pair is not complete, shorthand can change the boundary. Retain
+            // the complete entry matcher for that input instead of guessing a split.
+            if (!shorthand || !layoutProjection.IsFixedTwoKey)
+            {
+                return false;
+            }
+
+            for (var position = start; position < input.Length;)
+            {
+                if (options.CasePolicy != ImeShapeCasePolicy.LowercaseOnly && char.IsUpper(input[position]))
+                {
+                    position++;
+                    continue;
+                }
+
+                if (position + 1 == input.Length)
+                {
+                    break;
+                }
+
+                if (!completeSyllables[position])
+                {
+                    return false;
+                }
+
+                position += 2;
+            }
+
+            return true;
+        }
+
+        int[] NarrowReadings(int start)
+        {
+            var matches = new HashSet<int>();
+            var visited = new HashSet<(int Position, string Reading)>();
+            Visit(start, string.Empty);
+            AddAliases(start, matches);
+            return matches.Order().ToArray();
+
+            void Visit(int position, string head)
+            {
+                if (!visited.Add((position, head)))
+                {
+                    return;
+                }
+
+                var key = (position, head);
+                if (!readingTransitions.TryGetValue(key, out var transitions))
+                {
+                    if (position < stableLength && _readingTransitions.TryGetValue(key, out transitions))
+                    {
+                        readingTransitionReuses++;
+                    }
+                    else
+                    {
+                        transitions = BuildTransitions(position, head).ToArray();
+                        readingTransitionBuilds++;
+                    }
+
+                    readingTransitions.Add(key, transitions);
+                }
+
+                foreach (var transition in transitions)
+                {
+                    matches.UnionWith(indexData.Readings.Find(transition.Reading, false));
+                    var next = position + transition.Length;
+                    if (transition.Incomplete || next >= input.Length || !indexData.Readings.HasContinuation(transition.Reading))
+                    {
+                        continue;
+                    }
+
+                    Visit(next, transition.Reading);
+                    if (useShape && options.Placement is ImeShapePlacement.PerCharacter or ImeShapePlacement.Both)
+                    {
+                        // This is an over-approximation: only the entry matcher can verify the text's shape alias.
+                        for (var length = 1; length <= 2 && next + length < input.Length && char.IsUpper(input[next + length - 1]); length++)
+                        {
+                            var permitsLength = length == 1 ? options.LengthPolicy != ImeShapeLengthPolicy.OptionalTwo
+                                : options.LengthPolicy != ImeShapeLengthPolicy.OptionalOne;
+                            if (permitsLength)
+                            {
+                                Visit(next + length, transition.Reading);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        IEnumerable<ReadingTransition> BuildTransitions(int position, string head)
+        {
+            var remaining = input.Length - position;
+            foreach (var (syllable, alternatives) in PhoneticsAt(position))
+            {
+                var reading = head.Length == 0 ? syllable : head + ' ' + syllable;
+                foreach (var length in alternatives.Select(item => item.Input.Length).Distinct())
+                {
+                    if (length > remaining)
+                    {
+                        yield return new(reading, remaining, true);
+                        continue;
+                    }
+
+                    if (alternatives.Any(item => item.Input.Length == length && Matches(position, item.Input, false)))
+                    {
+                        yield return new(reading, length, false);
+                    }
+                }
+            }
+        }
+
+        void AddAliases(int start, HashSet<int> matches)
+        {
+            foreach (var (alias, entries) in indexData.AliasStarts)
+            {
+                if (Matches(start, alias, false))
+                {
+                    matches.UnionWith(entries);
+                }
+            }
+        }
 
         List<DecodedPath> Edges(int start)
         {
@@ -71,26 +282,31 @@ public sealed partial class ImeContext
 
             var result = new List<DecodedPath>();
             edges.Add(start, result);
-            var indices = new HashSet<int>();
-            foreach (var pair in indexData.Starts)
+            var indices = CanNarrowReadings(start) ? NarrowReadings(start) : GetStartingEntries(start);
+            foreach (var entryIndex in indices)
             {
+                MatchEntry(entryIndex);
+            }
+
+            int[] GetStartingEntries(int start)
+            {
+                if (readingStarts[start] is { } cachedStarts)
+                {
+                    return cachedStarts;
+                }
+
                 var available = input.Length - start;
-                if (Matches(start, pair.Key[..Math.Min(available, pair.Key.Length)], false))
-                {
-                    indices.UnionWith(pair.Value);
-                }
+                var allowed = PhoneticsAt(start).Where(pair => pair.Value.Any(projected =>
+                    Matches(start, projected.Input[..Math.Min(available, projected.Input.Length)], false) ||
+                    shorthand && !completeSyllables[start] && projected.Initial.Length > 0 &&
+                    layoutProjection.IsInitialKey(projected.Input[0])))
+                    .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+                var matched = indexData.Readings.FindStarts(allowed).ToHashSet();
+                AddAliases(start, matched);
+                return readingStarts[start] = matched.Order().ToArray();
             }
 
-            if (indexData.InitialStarts is { } initialStarts && !completeSyllables[start])
-            {
-                var key = char.ToLowerInvariant(input[start]).ToString();
-                if (initialStarts.TryGetValue(key, out var initialIndices) && Matches(start, key, false))
-                {
-                    indices.UnionWith(initialIndices);
-                }
-            }
-
-            foreach (var entryIndex in indices.Order())
+            void MatchEntry(int entryIndex)
             {
                 var topologyEntry = lexicon.Entries[entryIndex];
                 var entry = lexicon.UserFrequencies.TryGetValue
@@ -167,7 +383,7 @@ public sealed partial class ImeContext
                     if (syllableIndex == syllables.Length)
                     {
                         Finish(position, evidence, missing);
-                        if (options?.Placement is ImeShapePlacement.AfterWord or ImeShapePlacement.Both)
+                        if (useShape && options?.Placement is ImeShapePlacement.AfterWord or ImeShapePlacement.Both)
                         {
                             foreach (var alias in WordShapes(entry.Text))
                             {
@@ -188,7 +404,12 @@ public sealed partial class ImeContext
                     }
 
                     var syllable = syllables[syllableIndex];
-                    foreach (var projection in indexData.Projections[syllable])
+                    if (!PhoneticsAt(position).TryGetValue(syllable, out var alternatives))
+                    {
+                        return;
+                    }
+
+                    foreach (var projection in alternatives)
                     {
                         if (Matches(position, projection.Input, false))
                         {
@@ -256,14 +477,7 @@ public sealed partial class ImeContext
                                             ).ToArray();
                                         }
 
-                                        if (options?.LengthPolicy == ImeShapeLengthPolicy.RequiredTwo)
-                                        {
-                                            Pending(phonetic, missing + projection.Input.Length - length);
-                                        }
-                                        else
-                                        {
-                                            Finish(input.Length, phonetic, missing + projection.Input.Length - length);
-                                        }
+                                        Finish(input.Length, phonetic, missing + projection.Input.Length - length);
                                     }
                                 }
                                 else
@@ -303,7 +517,7 @@ public sealed partial class ImeContext
                                 MatchSyllable(syllableIndex + 1, next, phonetic, missing + absent);
                             }
 
-                            if (options?.Placement is ImeShapePlacement.PerCharacter or ImeShapePlacement.Both &&
+                            if (useShape && options?.Placement is ImeShapePlacement.PerCharacter or ImeShapePlacement.Both &&
                                 syllableIndex < entry.Text.Length)
                             {
                                 foreach (var alias in indexData.CharacterShapes(entry.Text[syllableIndex].ToString()))
@@ -376,31 +590,6 @@ public sealed partial class ImeContext
         var states = new Dictionary<(int Source, bool Shape), DecodedPath>[input.Length + 1];
         DecodedPath? bestSentence = null;
         var paths = input.Length == 0 ? [] : Edges(0).ToList();
-        if (options.EnableStandaloneShape && input.Length > 0 && input.All(char.IsUpper))
-        {
-            foreach (var shape in lexicon.ShapeEntries.Where
-                         (s => s.ShapeCode.StartsWith(input.ToLowerInvariant(), StringComparison.Ordinal)))
-            {
-                paths.Add
-                (
-                    new
-                    (
-                        shape.Text, shape.ShapeCode, 0, 0,
-                        new
-                        (
-                            ImeInterpretationKind.Complete, input.Length, new(0, input.Length), "", [],
-                            [
-                                new
-                                (
-                                    ImeEvidenceKind.PerCharacterShape, new(0, input.Length), 0, input, "",
-                                    shape.ShapeCode
-                                )
-                            ]
-                        ), 0, 0
-                    )
-                );
-            }
-        }
 
         for (var start = 0; start < input.Length; start++)
         {
@@ -469,7 +658,10 @@ public sealed partial class ImeContext
         }
 
         _lastDecodeMetrics =
-            $"positions={edges.Count}; entryVisits={entryVisits}; syllableVisits={syllableVisits}; paths={paths.Count}; candidates={results.Count}";
+            $"positions={edges.Count}; entryVisits={entryVisits}; syllableVisits={syllableVisits}; paths={paths.Count}; candidates={results.Count}; readingTransitionBuilds={readingTransitionBuilds}; readingTransitionReuses={readingTransitionReuses};";
+        _phoneticBranches = phonetics;
+        _readingStarts = readingStarts;
+        _readingTransitions = readingTransitions;
         _decodedInput = input;
         _decodedLexicon = lexicon;
         _decodedOptions = _options;

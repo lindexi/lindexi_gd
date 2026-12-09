@@ -198,7 +198,7 @@ internal sealed class ProductSettingsWindow : Window
             "Current", ProductResources.Scheme(state.CurrentInputScheme),
             ProductResources.Text(state.Settings.InputScheme == ImeProductInputScheme.FullPinyin ? "Full" : "Double")
         );
-        if (state.InputSchemeSource is "explicitPath" or "explicitParameter" or "environment")
+        if (state.InputSchemeSource == "explicitParameter")
         {
             _current.Text += "\n" + ProductResources.Format("Override", ProductResources.Text(state.InputSchemeSource));
         }

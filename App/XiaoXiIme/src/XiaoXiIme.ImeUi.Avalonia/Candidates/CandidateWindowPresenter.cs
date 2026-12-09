@@ -7,6 +7,7 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 
 internal sealed class CandidateWindowPresenter : IDisposable
 {
+    private const uint GetRootAncestor = 2;
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(50);
     private readonly XiaoXiImeIpcClient? _client;
     private readonly XiaoXiIme.ImeHost.ImeHostService? _host;
@@ -15,6 +16,8 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private readonly string? _statusFilePath;
     private readonly CandidateWindow _window;
     private Task? _refreshTask;
+    private CandidateWindowViewState? _displayedState;
+    private string _visibilityTransition = "none";
 
     public CandidateWindowPresenter(CandidateWindow window, XiaoXiImeIpcClient client, string? statusFilePath = null)
     {
@@ -136,19 +139,27 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
 
         _window.DataContext = state;
-        if (!PositionWindow(state, out var usedFallback))
+        if (!PositionWindow(state, out var usedFallback, out var targetRoot))
         {
             HideWindow();
             return;
         }
 
-        if (!_window.IsVisible)
+        var wasVisible = _window.IsVisible;
+        if (!wasVisible)
         {
             _window.Show();
         }
+        _window.RaiseAboveTopmostTarget(targetRoot);
 
         if (_statusFilePath is not null)
         {
+            _displayedState = state;
+            if (!wasVisible && _window.IsVisible)
+            {
+                CaptureTransition("shown", state);
+            }
+
             var visibility = usedFallback ? "visible-fallback-no-valid-anchor" : "visible";
             Dispatcher.UIThread.Post(() =>
             {
@@ -161,9 +172,10 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
     }
 
-    private bool PositionWindow(CandidateWindowViewState state, out bool usedFallback)
+    private bool PositionWindow(CandidateWindowViewState state, out bool usedFallback, out nint targetRoot)
     {
         usedFallback = false;
+        targetRoot = 0;
         var point = new PixelPoint(state.AnchorX, state.AnchorY);
         var top = point.Y;
         PixelRect? exclusion = null;
@@ -191,9 +203,10 @@ internal sealed class CandidateWindowPresenter : IDisposable
                 }
             }
             var gui = new GuiThreadInfo { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
+            targetRoot = GetAncestor(window, GetRootAncestor);
             // Attached input queues can report an active top-level window owned by a different thread.
-            if (!InputTargetMethods.GetGUIThreadInfo(0, ref gui) || gui.Focus != window || gui.Active == 0 ||
-                GetAncestor(gui.Active, 2) != GetAncestor(window, 2))
+            if (targetRoot == 0 || !InputTargetMethods.GetGUIThreadInfo(0, ref gui) || gui.Focus != window || gui.Active == 0 ||
+                GetAncestor(gui.Active, GetRootAncestor) != targetRoot)
             {
                 WriteStatus($"anchor-focus-mismatch focus=0x{gui.Focus:X} active=0x{gui.Active:X}", state);
                 return false;
@@ -257,8 +270,19 @@ internal sealed class CandidateWindowPresenter : IDisposable
         if (_window.IsVisible)
         {
             _window.Hide();
+            if (_statusFilePath is not null && _displayedState is { } displayedState)
+            {
+                CaptureTransition("hidden", displayedState);
+                _displayedState = null;
+            }
             WriteStatus("hidden", CandidateWindowViewState.Hidden);
         }
+    }
+
+    private void CaptureTransition(string transition, CandidateWindowViewState state)
+    {
+        var focus = GetFocusRequest().FocusWindowHandle;
+        _visibilityTransition = $"{transition}|transitionUtc={DateTimeOffset.UtcNow:O}|transitionSession={state.SessionId.Value ?? "unknown"}|transitionRevision={state.CandidateRevision}|transitionFocus=0x{focus:X}";
     }
 
     private void WriteStatus(string visibility, CandidateWindowViewState state)
@@ -280,7 +304,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
             File.WriteAllText
             (
                 temporary,
-                $"{visibility}|{state.CompositionText}|{state.Candidates.Count}|{state.Selection}|{DateTimeOffset.UtcNow:O}|session={state.SessionId}|source={state.Anchor?.Source}|failure={state.Anchor?.Failure}|anchor={state.Anchor}|position={_window.Position}|scaling={_window.RenderScaling}|firstCandidate={_window.GetFirstCandidateCenter()}"
+                $"{visibility}|{state.CompositionText}|{state.Candidates.Count}|{state.Selection}|{DateTimeOffset.UtcNow:O}|session={state.SessionId}|source={state.Anchor?.Source}|failure={state.Anchor?.Failure}|anchor={state.Anchor}|position={_window.Position}|scaling={_window.RenderScaling}|firstCandidate={_window.GetFirstCandidateCenter()}|revision={state.CandidateRevision}|transition={_visibilityTransition}"
             );
             File.Move(temporary, _statusFilePath, true);
         }

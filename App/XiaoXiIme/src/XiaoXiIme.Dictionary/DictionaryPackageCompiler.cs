@@ -3,395 +3,171 @@ using System.Text.Json;
 
 namespace XiaoXiIme.Dictionary;
 
-/// <summary>
-/// Compiles normalized phonetic entries into a XiaoXiIme runtime dictionary package.
-/// </summary>
+/// <summary>Builds the canonical dictionary and independent shape data for a release.</summary>
 public static class DictionaryPackageCompiler
 {
-    /// <summary>Compiles complete canonical lexicon data into a runtime package.</summary>
-    public static DictionaryPackageManifest CompileLexicon
-    (
-        ImeLexicon lexicon, string outputDirectory,
-        IReadOnlyList<DictionaryPackageSource>? sources = null
-    )
+    /// <summary>Builds and validates the production dictionaries from local sources.</summary>
+    public static void BuildDistribution(string sourceRoot, string distributionRoot)
     {
-        ArgumentNullException.ThrowIfNull(lexicon);
-        var normalized = new InMemoryImeDictionary(lexicon).GetLexicon();
-        var manifest = Compile
-        (
-            normalized.Entries.Select
-            (e =>
-                new PhoneticDictionaryEntry(e.Text, e.CanonicalReading, e.BaseFrequency)
-            ), outputDirectory,
-            sources: sources, shapeEntries: normalized.ShapeEntries
-        );
-        var path = Path.Combine(outputDirectory, "lexicon.json");
-        File.WriteAllText(path, JsonSerializer.Serialize(normalized, JsonOptions), new UTF8Encoding(false));
-        manifest = manifest with
+        RequireSource("phonetic/sewzc-default.phonetic.tsv");
+        RequireSource(XiaoXiImeProjectTerms.OutputRelativePath);
+        RequireSource("symbols/sewzc-default.symbols.tsv");
+        var shapePath = RequireSource("shape/sewzc-moqi.shape.tsv");
+        var phoneticPaths = Directory.GetFiles(sourceRoot, "*.phonetic.tsv", SearchOption.AllDirectories);
+        var symbolPaths = Directory.GetFiles(sourceRoot, "*.symbols.tsv", SearchOption.AllDirectories);
+        var shared = DictionaryPackageLocations.GetDistributionPackageDirectory(distributionRoot);
+        var shape = DictionaryPackageLocations.GetMoqiDirectory(shared);
+        var dictionaries = Path.GetDirectoryName(shared)!;
+        if (Directory.Exists(dictionaries) && Directory.EnumerateFileSystemEntries(dictionaries).Any())
         {
-            FormatVersion = 2,
-            Shards = manifest.Shards.Append(CreateShard("lexicon", path)).ToArray(),
-        };
-        File.WriteAllText
-        (
-            Path.Combine(outputDirectory, DictionaryPackageFormat.ManifestFileName),
-            JsonSerializer.Serialize(manifest, JsonOptions), new UTF8Encoding(false)
-        );
-        return manifest;
+            throw new IOException(DictionaryResources.DictionaryOutputMustBeEmpty);
+        }
+
+        Compile(phoneticPaths.Order(StringComparer.Ordinal).SelectMany(path => Parse(path, PhoneticDictionarySourceParser.Parse)),
+            shared, symbolEntries: symbolPaths.Order(StringComparer.Ordinal).SelectMany(path => Parse(path, SymbolDictionarySourceParser.Parse)));
+        CompileShape(Parse(shapePath, ShapeDictionarySourceParser.Parse), shape);
+        DictionaryPackageLoader.ValidateDistribution(distributionRoot);
+
+        string RequireSource(string relativePath)
+        {
+            var path = Path.Combine(sourceRoot, relativePath);
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException(DictionaryResources.MissingReleaseDictionarySource, path);
+            }
+
+            return path;
+        }
+
+        static IReadOnlyList<T> Parse<T>(string path, Func<TextReader, string, IReadOnlyList<T>> parse)
+        {
+            using var reader = File.OpenText(path);
+            return parse(reader, path);
+        }
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    /// <summary>Writes one ordered canonical lexicon, including explicit word aliases.</summary>
+    public static DictionaryPackageManifest CompileLexicon(ImeLexicon lexicon, string outputDirectory)
     {
-        WriteIndented = true,
-    };
+        ImeLexiconValidator.Validate(lexicon);
+        return WriteShared(lexicon.Entries, lexicon.LookupAliases, [], outputDirectory);
+    }
 
-    /// <summary>
-    /// Compiles entries into a package directory and returns the written manifest.
-    /// </summary>
-    public static DictionaryPackageManifest Compile
-    (
-        IEnumerable<PhoneticDictionaryEntry> entries,
-        string outputDirectory,
-        DictionaryPackageParameters? parameters = null,
-        IReadOnlyList<DictionaryPackageSource>? sources = null,
-        IEnumerable<ShapeDictionaryEntry>? shapeEntries = null,
-        IEnumerable<SymbolDictionaryEntry>? symbolEntries = null
-    )
+    /// <summary>Compiles phonetic and symbol sources into the shared release directory.</summary>
+    public static DictionaryPackageManifest Compile(IEnumerable<PhoneticDictionaryEntry> entries, string outputDirectory,
+        IEnumerable<SymbolDictionaryEntry>? symbolEntries = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        if (string.IsNullOrWhiteSpace(outputDirectory))
-        {
-            throw new ArgumentException(nameof(outputDirectory), nameof(outputDirectory));
-        }
+        return WriteShared(entries.Select(entry => new ImePhoneticEntry(entry.Text.Trim(),
+            PhoneticInputProjection.CanonicalizeReading(entry.Reading), entry.Frequency)), [], symbolEntries ?? [], outputDirectory);
+    }
 
-        parameters ??= new DictionaryPackageParameters();
-        ValidateParameters(parameters);
-        var definition = PhoneticSchemeCatalog.All.Single(item => item.SchemeId == parameters.InputScheme);
-        parameters = parameters with
-        {
-            ProjectionVersion = definition.ProjectionVersion, RulesSha256 = definition.ContentSha256
-        };
-        var normalizedEntries = NormalizeEntries(entries);
-        var lookupKeys = BuildLookupKeys(normalizedEntries, parameters.InputScheme);
-        var exactIndex = BuildExactIndex(lookupKeys);
-        var prefixIndex = parameters.EnablePrefixIndex
-            ? BuildPrefixIndex(normalizedEntries, lookupKeys, parameters.MaxPrefixCandidatesPerKey)
-            : new SortedDictionary<string, int[]>(StringComparer.Ordinal);
-        var normalizedShapeEntries = NormalizeShapeEntries(shapeEntries ?? []);
-        var normalizedSymbolEntries = NormalizeSymbolEntries(symbolEntries ?? []);
-
+    /// <summary>Compiles one shape scheme without copying phonetic data.</summary>
+    public static void CompileShape(IEnumerable<ShapeDictionaryEntry> entries, string outputDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var shapes = entries.DistinctBy(entry => (entry.Text, entry.ShapeCode)).OrderBy(entry => entry.ShapeCode, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Text, StringComparer.Ordinal).ToArray();
         Directory.CreateDirectory(outputDirectory);
-        var candidatesPath = Path.Combine(outputDirectory, DictionaryPackageFormat.CandidatesFileName);
-        var exactIndexPath = Path.Combine(outputDirectory, DictionaryPackageFormat.ExactIndexFileName);
-        var prefixIndexPath = Path.Combine(outputDirectory, DictionaryPackageFormat.PrefixIndexFileName);
-        var shapeIndexPath = Path.Combine(outputDirectory, DictionaryPackageFormat.ShapeIndexFileName);
-        var symbolsPath = Path.Combine(outputDirectory, DictionaryPackageFormat.SymbolsFileName);
-
-        WriteCandidates(candidatesPath, normalizedEntries);
-        WriteIndex(exactIndexPath, DictionaryPackageFormat.ExactIndexMagic, exactIndex);
-        WriteIndex(prefixIndexPath, DictionaryPackageFormat.PrefixIndexMagic, prefixIndex);
-        WriteShapeEntries(shapeIndexPath, normalizedShapeEntries);
-        WriteSymbolEntries(symbolsPath, normalizedSymbolEntries);
-
-        var shards = new[]
+        using var writer = CreateWriter(outputDirectory, DictionaryPackageFormat.ShapeFileName, DictionaryPackageFormat.ShapeMagic);
+        writer.Write(shapes.Length);
+        foreach (var entry in shapes)
         {
-            CreateShard(DictionaryPackageFormat.CandidatesRole, candidatesPath),
-            CreateShard(DictionaryPackageFormat.ExactIndexRole, exactIndexPath),
-            CreateShard(DictionaryPackageFormat.PrefixIndexRole, prefixIndexPath),
-            CreateShard(DictionaryPackageFormat.ShapeIndexRole, shapeIndexPath),
-            CreateShard(DictionaryPackageFormat.SymbolsRole, symbolsPath),
-        };
-        var manifest = new DictionaryPackageManifest
-        {
-            CreatedBy = "XiaoXiIme.DictionaryCompiler",
-            CompilerVersion = DictionaryPackageManifest.CurrentCompilerVersion,
-            Sources = sources ?? [],
-            Parameters = parameters,
-            Shards = shards,
-            Counts = new DictionaryPackageCounts
-            {
-                Candidates = normalizedEntries.Count,
-                ExactKeys = exactIndex.Count,
-                PrefixKeys = prefixIndex.Count,
-                ShapeEntries = normalizedShapeEntries.Count,
-                SymbolInputs = normalizedSymbolEntries.Count,
-            },
-        };
-
-        var manifestJson = JsonSerializer.Serialize(manifest, JsonOptions);
-        File.WriteAllText
-        (
-            Path.Combine(outputDirectory, DictionaryPackageFormat.ManifestFileName),
-            manifestJson,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
-        );
-        return manifest;
+            WriteStrings(writer, entry.Text, entry.ShapeCode, entry.Decomposition);
+        }
     }
 
-    private static IReadOnlyList<PhoneticDictionaryEntry> NormalizeEntries(IEnumerable<PhoneticDictionaryEntry> entries)
+    private static DictionaryPackageManifest WriteShared(IEnumerable<ImePhoneticEntry> entries,
+        IReadOnlyList<ImeLookupAlias> aliases, IEnumerable<SymbolDictionaryEntry> symbols, string outputDirectory)
     {
-        var mergedEntries = new Dictionary<(string Text, string Reading), int>();
-        foreach (var entry in entries)
+        var ordered = entries.GroupBy(entry => (entry.Text, entry.CanonicalReading))
+            .Select(group => group.OrderByDescending(entry => entry.BaseFrequency).First())
+            .OrderBy(entry => entry.CanonicalReading, StringComparer.Ordinal).ThenBy(entry => entry.Text, StringComparer.Ordinal).ToArray();
+        if (ordered.Length is 0 or > DictionaryPackageFormat.MaxCandidates)
         {
-            ArgumentNullException.ThrowIfNull(entry);
-            if (string.IsNullOrWhiteSpace(entry.Text) || string.IsNullOrWhiteSpace
-                    (entry.Reading) || entry.Frequency < 0)
-            {
-                throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(entries));
-            }
-
-            var text = entry.Text.Trim();
-            var reading = DictionaryPackageFormat.NormalizeInput(entry.Reading);
-            if (Encoding.UTF8.GetByteCount(text) > DictionaryPackageFormat.MaxStringUtf8Bytes
-                || Encoding.UTF8.GetByteCount(reading) > DictionaryPackageFormat.MaxStringUtf8Bytes)
-            {
-                throw new ArgumentException(DictionaryResources.PackageStringTooLong, nameof(entries));
-            }
-
-            var key = (text, reading);
-            if (!mergedEntries.TryGetValue(key, out var frequency) || entry.Frequency > frequency)
-            {
-                mergedEntries[key] = entry.Frequency;
-            }
+            throw new ArgumentException(DictionaryResources.InvalidPackageCount, nameof(entries));
         }
 
-        if (mergedEntries.Count > DictionaryPackageFormat.MaxCandidates)
+        var symbolGroups = symbols.GroupBy(entry => entry.Input.Trim().ToLowerInvariant(), StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new SymbolDictionaryEntry(group.Key, group.SelectMany(item => item.Candidates)
+                .Select(text => text.Trim()).Distinct(StringComparer.Ordinal).ToArray())).ToArray();
+        Directory.CreateDirectory(outputDirectory);
+        using (var writer = CreateWriter(outputDirectory, DictionaryPackageFormat.LexiconFileName, DictionaryPackageFormat.LexiconMagic))
         {
-            throw new ArgumentException(DictionaryResources.PackageCountTooLarge, nameof(entries));
-        }
-
-        return mergedEntries
-            .Select(item => new PhoneticDictionaryEntry(item.Key.Text, item.Key.Reading, item.Value))
-            .OrderBy(item => item.Reading, StringComparer.Ordinal)
-            .ThenByDescending(item => item.Frequency)
-            .ThenBy(item => item.Text, StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static string[] BuildLookupKeys
-    (
-        IReadOnlyList<PhoneticDictionaryEntry> entries,
-        string inputScheme
-    )
-    {
-        var lookupKeys = new string[entries.Count];
-        for (var id = 0; id < entries.Count; id++)
-        {
-            if (!PhoneticInputProjection.TryProjectReading(entries[id].Reading, inputScheme, out lookupKeys[id]))
+            writer.Write(ordered.Length);
+            foreach (var entry in ordered)
             {
-                throw new ArgumentException
-                (
-                    string.Format
-                    (
-                        System.Globalization.CultureInfo.CurrentCulture,
-                        DictionaryResources.UnsupportedInputSchemeReading,
-                        entries[id].Reading,
-                        inputScheme
-                    ),
-                    nameof(entries)
-                );
-            }
-        }
-
-        return lookupKeys;
-    }
-
-    private static SortedDictionary<string, int[]> BuildExactIndex(IReadOnlyList<string> lookupKeys)
-    {
-        return new SortedDictionary<string, int[]>
-        (
-            lookupKeys.Select((lookupKey, id) => (lookupKey, id))
-                .GroupBy(item => item.lookupKey, StringComparer.Ordinal)
-                .ToDictionary
-                    (group => group.Key, group => group.Select(item => item.id).ToArray(), StringComparer.Ordinal),
-            StringComparer.Ordinal
-        );
-    }
-
-    private static SortedDictionary<string, int[]> BuildPrefixIndex
-    (
-        IReadOnlyList<PhoneticDictionaryEntry> entries,
-        IReadOnlyList<string> lookupKeys,
-        int maxCandidatesPerKey
-    )
-    {
-        var prefixes = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        for (var id = 0; id < entries.Count; id++)
-        {
-            var reading = lookupKeys[id];
-            for (var length = 1; length < reading.Length; length++)
-            {
-                var prefix = reading[..length];
-
-                if (!prefixes.TryGetValue(prefix, out var candidateIds))
-                {
-                    candidateIds = [];
-                    prefixes.Add(prefix, candidateIds);
-                }
-
-                candidateIds.Add(id);
-            }
-        }
-
-        return new SortedDictionary<string, int[]>
-        (
-            prefixes.ToDictionary
-            (
-                item => item.Key,
-                item => item.Value
-                    .OrderByDescending(id => entries[id].Frequency)
-                    .ThenBy(id => lookupKeys[id].Length)
-                    .ThenBy(id => entries[id].Text.Length)
-                    .ThenBy(id => entries[id].Text, StringComparer.Ordinal)
-                    .Take(maxCandidatesPerKey)
-                    .ToArray(),
-                StringComparer.Ordinal
-            ),
-            StringComparer.Ordinal
-        );
-    }
-
-    private static IReadOnlyList<ShapeDictionaryEntry> NormalizeShapeEntries(IEnumerable<ShapeDictionaryEntry> entries)
-    {
-        var normalized = new Dictionary<(string Text, string ShapeCode), string>();
-        foreach (var entry in entries)
-        {
-            ArgumentNullException.ThrowIfNull(entry);
-            var text = entry.Text.Trim();
-            var shapeCode = entry.ShapeCode.Trim().ToLowerInvariant();
-            var decomposition = entry.Decomposition.Trim();
-            if (text.Length == 0 || shapeCode.Length == 0 || decomposition.Length == 0)
-            {
-                throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(entries));
-            }
-
-            normalized[(text, shapeCode)] = decomposition;
-        }
-
-        return normalized
-            .Select(item => new ShapeDictionaryEntry(item.Key.Text, item.Key.ShapeCode, item.Value))
-            .OrderBy(item => item.ShapeCode, StringComparer.Ordinal)
-            .ThenBy(item => item.Text, StringComparer.Ordinal)
-            .ThenBy(item => item.Decomposition, StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static IReadOnlyList<SymbolDictionaryEntry> NormalizeSymbolEntries
-        (IEnumerable<SymbolDictionaryEntry> entries)
-    {
-        var normalized = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var entry in entries)
-        {
-            ArgumentNullException.ThrowIfNull(entry);
-            var input = entry.Input.Trim().ToLowerInvariant();
-            if (input.Length == 0 || entry.Candidates.Count == 0)
-            {
-                throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(entries));
-            }
-
-            if (!normalized.TryGetValue(input, out var candidates))
-            {
-                candidates = [];
-                normalized.Add(input, candidates);
-            }
-
-            foreach (var candidate in entry.Candidates.Select(candidate => candidate.Trim()))
-            {
-                if (candidate.Length == 0)
+                if (entry.BaseFrequency < 0 || !ImeLexiconValidator.IsReading(entry.CanonicalReading))
                 {
                     throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(entries));
                 }
 
-                if (!candidates.Contains(candidate, StringComparer.Ordinal))
+                WriteStrings(writer, entry.Text, entry.CanonicalReading);
+                writer.Write(entry.BaseFrequency);
+            }
+
+            var orderedAliases = aliases.Distinct().OrderBy(item => item.Input, StringComparer.Ordinal)
+                .ThenBy(item => item.CanonicalReading, StringComparer.Ordinal).ThenBy(item => item.Text, StringComparer.Ordinal).ToArray();
+            writer.Write(orderedAliases.Length);
+            foreach (var alias in orderedAliases)
+            {
+                WriteStrings(writer, alias.Text, alias.CanonicalReading, alias.Input);
+            }
+        }
+
+        using (var writer = CreateWriter(outputDirectory, DictionaryPackageFormat.SymbolsFileName, DictionaryPackageFormat.SymbolsMagic))
+        {
+            writer.Write(symbolGroups.Length);
+            foreach (var symbol in symbolGroups)
+            {
+                WriteStrings(writer, symbol.Input);
+                writer.Write(symbol.Candidates.Count);
+                foreach (var text in symbol.Candidates)
                 {
-                    candidates.Add(candidate);
+                    WriteStrings(writer, text);
                 }
             }
         }
 
-        return normalized
-            .OrderBy(item => item.Key, StringComparer.Ordinal)
-            .Select(item => new SymbolDictionaryEntry(item.Key, item.Value.ToArray()))
-            .ToArray();
+        var manifest = new DictionaryPackageManifest
+        {
+            CreatedBy = "XiaoXiIme.DictionaryCompiler",
+            Shards = [Shard("lexicon", DictionaryPackageFormat.LexiconFileName), Shard("symbols", DictionaryPackageFormat.SymbolsFileName)],
+            Counts = new() { Candidates = ordered.Length, SymbolInputs = symbolGroups.Length }
+        };
+        using var stream = File.Create(Path.Combine(outputDirectory, DictionaryPackageFormat.ManifestFileName));
+        JsonSerializer.Serialize(stream, manifest, DictionaryPackageFormat.JsonOptions);
+        return manifest;
+
+        DictionaryPackageShard Shard(string role, string file) => new(role, file, new FileInfo(Path.Combine(outputDirectory, file)).Length);
     }
 
-    private static void WriteCandidates(string path, IReadOnlyList<PhoneticDictionaryEntry> entries)
+    private static BinaryWriter CreateWriter(string directory, string file, ReadOnlySpan<byte> magic)
     {
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: false);
-        DictionaryPackageFormat.WriteHeader(writer, DictionaryPackageFormat.CandidatesMagic);
-        writer.Write(entries.Count);
-        foreach (var entry in entries)
+        var writer = new BinaryWriter(File.Create(Path.Combine(directory, file)), Encoding.UTF8);
+        try
         {
-            DictionaryPackageFormat.WriteString(writer, entry.Text);
-            DictionaryPackageFormat.WriteString(writer, entry.Reading);
-            writer.Write(entry.Frequency);
+            DictionaryPackageFormat.WriteHeader(writer, magic);
+            return writer;
+        }
+        catch (IOException)
+        {
+            writer.Dispose();
+            throw;
         }
     }
 
-    private static void WriteIndex(string path, ReadOnlySpan<byte> magic, IReadOnlyDictionary<string, int[]> index)
+    private static void WriteStrings(BinaryWriter writer, params ReadOnlySpan<string> values)
     {
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: false);
-        DictionaryPackageFormat.WriteHeader(writer, magic);
-        writer.Write(index.Count);
-        foreach (var item in index)
+        foreach (var value in values)
         {
-            DictionaryPackageFormat.WriteString(writer, item.Key);
-            writer.Write(item.Value.Length);
-            foreach (var candidateId in item.Value)
+            if (string.IsNullOrWhiteSpace(value))
             {
-                writer.Write(candidateId);
+                throw new InvalidDataException(DictionaryResources.InvalidCompilerEntry);
             }
-        }
-    }
 
-    private static void WriteShapeEntries(string path, IReadOnlyList<ShapeDictionaryEntry> entries)
-    {
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: false);
-        DictionaryPackageFormat.WriteHeader(writer, DictionaryPackageFormat.ShapeIndexMagic);
-        writer.Write(entries.Count);
-        foreach (var entry in entries)
-        {
-            DictionaryPackageFormat.WriteString(writer, entry.Text);
-            DictionaryPackageFormat.WriteString(writer, entry.ShapeCode);
-            DictionaryPackageFormat.WriteString(writer, entry.Decomposition);
-        }
-    }
-
-    private static void WriteSymbolEntries(string path, IReadOnlyList<SymbolDictionaryEntry> entries)
-    {
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: false);
-        DictionaryPackageFormat.WriteHeader(writer, DictionaryPackageFormat.SymbolsMagic);
-        writer.Write(entries.Count);
-        foreach (var entry in entries)
-        {
-            DictionaryPackageFormat.WriteString(writer, entry.Input);
-            writer.Write(entry.Candidates.Count);
-            foreach (var candidate in entry.Candidates)
-            {
-                DictionaryPackageFormat.WriteString(writer, candidate);
-            }
-        }
-    }
-
-    private static DictionaryPackageShard CreateShard(string role, string path)
-    {
-        return new DictionaryPackageShard(role, Path.GetFileName(path), new FileInfo(path).Length);
-    }
-
-    private static void ValidateParameters(DictionaryPackageParameters parameters)
-    {
-        if (!PhoneticSchemeCatalog.All.Any
-            (item => item.SchemeId == parameters.InputScheme && item.Layout?.ZeroInitialCodes is not null ||
-                     item.SchemeId == parameters.InputScheme && item.SchemeId == "fullPinyin"
-            )
-            || parameters.MaxPrefixCandidatesPerKey <= 0
-            || parameters.MaxPrefixCandidatesPerKey > DictionaryPackageFormat.MaxCandidatesPerKey)
-        {
-            throw new ArgumentException(DictionaryResources.InvalidCompilerParameters, nameof(parameters));
+            DictionaryPackageFormat.WriteString(writer, value);
         }
     }
 }

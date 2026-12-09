@@ -29,25 +29,7 @@ public sealed class RealSoundShapePackageFixture
         (string Text, string Code)[] expectedShapes = [("你", "rx"), ("好", "nz"), ("张", "gi"), ("转", "iv"), ("身", "zc")];
         var selectedShapes = expectedShapes.Select
             (e => shapes.Single(actual => actual.Text == e.Text && actual.ShapeCode == e.Code)).ToArray();
-        foreach (var scheme in new[]
-                 {
-                     DictionaryPackageLocations.FullPinyinInputScheme,
-                     DictionaryPackageLocations.XiaoheDoublePinyinInputScheme
-                 })
-        {
-            var projection = scheme == DictionaryPackageLocations.FullPinyinInputScheme
-                ? ImeProjectionDefinition.FullPinyin
-                : ImeProjectionDefinition.XiaoheDoublePinyin;
-            var lexicon = new ImeLexicon
-            (
-                selected.Select(e => new ImePhoneticEntry(e.Text, e.Reading, e.Frequency)).ToArray(),
-                selectedShapes, projection, 1
-            );
-            DictionaryPackageCompiler.CompileLexicon
-            (
-                lexicon,
-                DictionaryPackageLocations.ResolvePackageDirectory(inputScheme: scheme, baseDirectory: HostRoot)
-            );
-        }
+        DictionaryPackageCompiler.Compile(selected, DictionaryPackageLocations.GetDistributionPackageDirectory(HostRoot));
+        DictionaryPackageCompiler.CompileShape(selectedShapes, Path.Combine(HostRoot, "Dictionaries", "Shape", "Moqi"));
     }
 }

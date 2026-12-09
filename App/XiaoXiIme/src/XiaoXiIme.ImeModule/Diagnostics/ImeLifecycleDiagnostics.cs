@@ -48,6 +48,24 @@ internal static unsafe class ImeLifecycleDiagnostics
         ImeFocusDiagnostics.Record(stage, $"{fields} focus=0x{GetFocus():X} foreground=0x{GetForegroundWindow():X}");
     }
 
+    internal static void RecordDigitRoute(HImc himc, string classification, bool handled, ImeModuleRuntime.KeyRoute route)
+    {
+        try
+        {
+            var session = route.Session.IsUnspecified ? ImeInputIdentity.ReadExisting(himc) : route.Session;
+            var localComposing = route.LocalComposing ?? (session.IsUnspecified ? (bool?)null : ImeModuleRuntime.GetLocalComposing(session));
+            var pending = route.Pending ?? (session.IsUnspecified ? (bool?)null : AsyncImmInput.HasPending(session));
+            bool? suspended = session.IsUnspecified ? null : AsyncImmInput.IsSuspended(session);
+            RecordFocusEvent("ime-process-key-digit",
+                $"himc=0x{himc.Value:X} session={session.Value ?? "unknown"} localComposing={localComposing?.ToString() ?? "unknown"} pending={pending?.ToString() ?? "unknown"} suspended={suspended?.ToString() ?? "unknown"} classification={classification} reason={route.Reason} handled={handled}");
+        }
+        catch (Exception exception)
+        {
+            // Diagnostics must not change the native return value.
+            System.Diagnostics.Debug.WriteLine($"IME digit route diagnostic failed: {exception.GetType().Name}");
+        }
+    }
+
     internal static void Record(string source, nint himc, int parameter, string phase)
     {
         try

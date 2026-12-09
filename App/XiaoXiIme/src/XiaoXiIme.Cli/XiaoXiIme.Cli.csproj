@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\XiaoXiIme.Dictionary\XiaoXiIme.Dictionary.csproj" />
     <ProjectReference Include="..\XiaoXiIme.ImeIpc\XiaoXiIme.ImeIpc.csproj" />
+    <ProjectReference Include="..\XiaoXiIme.ImeCore\XiaoXiIme.ImeCore.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(IncludeDictionarySources)' == 'true'">

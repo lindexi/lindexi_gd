@@ -10,6 +10,7 @@ public static unsafe class ImeExports
 {
     private static ImeCompositionContextWriter s_compositionContextWriter = new(ImmContextAccessor.Instance);
     private static RegisterWordEnumProc? s_registerWordEnumProcForTesting;
+    [ThreadStatic] private static ShiftTapGesture t_shiftTap;
 
     internal unsafe delegate int RegisterWordEnumProc(char* reading, uint style, char* value, void* data);
 
@@ -194,10 +195,31 @@ public static unsafe class ImeExports
     {
         var normalizedVirtualKey = (ushort)virtualKey;
         const uint keyTransitionState = 0x80000000;
+        var traceDigit = normalizedVirtualKey is >= 0x30 and <= 0x39 or >= 0x60 and <= 0x69;
+        var classification = "unclassified";
         try
         {
-            if ((unchecked((uint)keyData) & keyTransitionState) != 0)
+            var modifiers = GetModifiers(keyState);
+            var isKeyUp = (unchecked((uint)keyData) & keyTransitionState) != 0;
+            var isRepeat = (unchecked((uint)keyData) & 0x40000000) != 0;
+            var capsLock = IsCapsLockOn(keyState);
+            if (t_shiftTap.Observe(inputContext, normalizedVirtualKey, isKeyUp, isRepeat, modifiers, capsLock) &&
+                ImeInputIdentity.UsesNativeContext)
             {
+                ToggleInputMode(new HImc(inputContext));
+            }
+
+            if (capsLock)
+            {
+                return false;
+            }
+
+            if (isKeyUp)
+            {
+                if (traceDigit)
+                {
+                    ImeLifecycleDiagnostics.RecordDigitRoute(new HImc(inputContext), classification, false, new("key-up"));
+                }
                 ImeKeystrokeDiagnostics.RecordImeProcessKey(normalizedVirtualKey, false);
                 return false;
             }
@@ -205,9 +227,20 @@ public static unsafe class ImeExports
             var key = ImeKeyTranslator.TranslateNative
             (
                 normalizedVirtualKey,
-                (uint)((unchecked((ulong)keyData) >> 16) & 0xFF), keyState, GetModifiers(keyState)
+                (uint)((unchecked((ulong)keyData) >> 16) & 0xFF), keyState, modifiers
             );
-            var handled = ImeModuleRuntime.ShouldProcessTranslatedKey(key, new HImc(inputContext));
+            var himc = new HImc(inputContext);
+            if (traceDigit)
+            {
+                classification = key.Kind == ImeKeyKind.Character
+                    ? char.IsAsciiDigit(key.Character) ? "digit-character" : "other-character"
+                    : key.Kind.ToString();
+            }
+            var handled = ImeModuleRuntime.ShouldProcessTranslatedKey(key, himc, out var route);
+            if (traceDigit)
+            {
+                ImeLifecycleDiagnostics.RecordDigitRoute(himc, classification, handled, route);
+            }
             ImeKeystrokeDiagnostics.RecordImeProcessKey(normalizedVirtualKey, handled);
             if (normalizedVirtualKey == 0x20)
             {
@@ -218,6 +251,10 @@ public static unsafe class ImeExports
         }
         catch (Exception exception)
         {
+            if (traceDigit)
+            {
+                ImeLifecycleDiagnostics.RecordDigitRoute(new HImc(inputContext), classification, false, new("boundary-failure"));
+            }
             ImeLifecycleDiagnostics.RecordBoundaryFailure(nameof(ImeProcessKey), exception);
             ImeKeystrokeDiagnostics.RecordImeProcessKey
                 (normalizedVirtualKey, false, unchecked((uint)exception.HResult));
@@ -385,6 +422,7 @@ public static unsafe class ImeExports
             ImeLifecycleDiagnostics.RecordFocusEvent("ime-set-active-context", $"himc=0x{inputContext:X} active={active != 0}");
             ImeKeystrokeDiagnostics.RecordImeSetActiveContext();
             ImeLifecycleDiagnostics.Record("ImeSetActiveContext", inputContext, active, "before");
+            t_shiftTap.Reset();
             ImeModuleRuntime.SetActiveContext(new HImc(inputContext), active != 0);
             // Activation changes focus ownership, not the lifetime of this HIMC's composition.
             // Explicit cancellation, deselection and destruction perform their own cleanup.
@@ -461,6 +499,11 @@ public static unsafe class ImeExports
             if (normalizedVirtualKey == 0x20)
             {
                 ImeLifecycleDiagnostics.Record("ImeToAsciiEx.Space", inputContext, 0, "entry");
+            }
+
+            if (IsCapsLockOn(keyState))
+            {
+                return 0;
             }
 
             var key = ImeKeyTranslator.TranslateNative
@@ -604,7 +647,7 @@ public static unsafe class ImeExports
         return result;
     }
 
-    internal static void ApplyAsyncInputResult(HImc himc, ImeSessionId sessionId, ImeProcessKeyResponse response)
+    internal static bool ApplyAsyncInputResult(HImc himc, ImeSessionId sessionId, ImeProcessKeyResponse response)
     {
         var input = response.Result;
         var wasComposing = ImeModuleRuntime.IsComposing(himc);
@@ -614,7 +657,9 @@ public static unsafe class ImeExports
         {
             AsyncImmInput.Invalidate(sessionId);
             ImeLifecycleDiagnostics.RecordFailure("AsyncImmInput.Write");
+            return false;
         }
+        return true;
     }
 
     private static nint QueryEscapeSupport(void* data)
@@ -665,6 +710,55 @@ public static unsafe class ImeExports
             return false;
         }
     }
+
+    private static void ToggleInputMode(HImc context)
+    {
+        if (context.Value == 0 || !ImmGetConversionStatus(context.Value, out var conversion, out var sentence) ||
+            (conversion & ImeConstants.ImeCmodeNoConversion) != 0)
+        {
+            return;
+        }
+
+        // Keep the IMM context open so Shift is still delivered in English mode.
+        var chinese = (conversion & ImeConstants.ImeCmodeNative) != 0;
+        if (chinese && (ImeModuleRuntime.IsComposing(context) || AsyncImmInput.HasPending(context)))
+        {
+            if (!AsyncImmInput.Enqueue(context, new ImeKey(ImeKeyKind.Enter), switchToEnglish: true))
+            {
+                ImeLifecycleDiagnostics.Record(nameof(ToggleInputMode), context.Value, 0, "raw-commit-not-queued");
+            }
+            return;
+        }
+
+        SetConversionMode(context, conversion ^ ImeConstants.ImeCmodeNative, sentence);
+    }
+
+    internal static void CompleteSwitchToEnglish(HImc context)
+    {
+        if (ImmGetConversionStatus(context.Value, out var conversion, out var sentence) &&
+            (conversion & (ImeConstants.ImeCmodeNative | ImeConstants.ImeCmodeNoConversion)) == ImeConstants.ImeCmodeNative)
+        {
+            SetConversionMode(context, conversion & ~ImeConstants.ImeCmodeNative, sentence);
+        }
+    }
+
+    private static void SetConversionMode(HImc context, uint conversion, uint sentence)
+    {
+        if (!ImmSetConversionStatus(context.Value, conversion, sentence))
+        {
+            ImeLifecycleDiagnostics.RecordFailure(nameof(ImmSetConversionStatus));
+        }
+    }
+
+    [DllImport("imm32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ImmGetConversionStatus(nint context, out uint conversion, out uint sentence);
+
+    [DllImport("imm32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ImmSetConversionStatus(nint context, uint conversion, uint sentence);
+
+    private static bool IsCapsLockOn(byte* keyState) => keyState is not null && (keyState[0x14] & 1) != 0;
 
     private static uint GetModifiers(byte* keyState)
     {

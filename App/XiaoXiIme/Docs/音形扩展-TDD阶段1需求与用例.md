@@ -1,4 +1,8 @@
-# 音形扩展：TDD 阶段 1 需求与用例设计
+# 音形扩展：TDD 阶段 1 需求与用例设计（历史档案）
+
+> **不作为现行规范或操作指南。** 原词库格式、全拼形码和普通纯形候选处方已废止；现行发布布局见 [共享词库说明](../src/XiaoXiIme.Dictionary/README.md)。（历史档案）
+
+> **不作为现行规范或操作指南。** 下文描述共享词库改造前冻结的测试合同。原词库格式、全拼形码和普通纯形候选处方已废止；现行发布布局见 [共享词库说明](../src/XiaoXiIme.Dictionary/README.md)。
 
 状态：阶段4已新增可审查的人工夹具与红测试，实际结果为契约编译红，尚无行为断言执行/通过；没有生产代码或签名桩。阶段4文件、72行逐组映射及明确缺口见第12节。第8–11节保持冻结合同；第5–7节为历史审查记录。阶段3“仅编辑文档”与第11节“下一轮加桩”为历史交接，本阶段按用户要求仅实现测试，不加桩。
 
@@ -457,7 +461,7 @@ ImeProjectionDefinition是数据定义而非服务抽象，不公开独立编码
 
 InMemory新增 `public InMemoryImeDictionary(ImeLexicon lexicon)`，旧IEnumerable<ImeCandidate>构造保持legacy；旧构造GetLexicon不可假定reading=xx是规范音，抛NotSupportedException。可直接构造规范条目、固定频率、shape、F/X投影，无磁盘。同一人工词库可交给真实compiler加载流程，不限定fixture。频率重复规范词条不得叠加（按最大频率及来源优先规范化）；shape别名完全重复去重。
 
-编译新增不同名入口避免旧Compile重载null歧义：`public static DictionaryPackageManifest CompileLexicon(ImeLexicon lexicon, string outputDirectory, IReadOnlyList<DictionaryPackageSource>? sources = null)`。返回的包可经现有 `DictionaryPackageLoader.Load(string packageDirectory)` 加载；CompiledImeDictionary.GetLexicon必须恢复规范音、shape、固定频率、完整projection，同输入结果与内存一致。新格式版本2保存完整projection及规范词条/来源（User持久更新不编进系统包），读取v1兼容；旧v1可从全条目与已知InputScheme构造规范能力，不能借MaxPrefixCandidatesPerKey漏结果。编译接口现有Compile及Load签名不改；需升级格式时旧包继续可读，未知格式/缺元数据用既有DictionaryPackageException，不fallback到假精确词库。内存/编译相同能力是本批范围，磁盘roundtrip测试是必要真实集成例，路径隔离，不读取正式词库。
+本阶段原词库包接口与格式已废止。当前发布格式与编译入口见 [共享词库说明](../src/XiaoXiIme.Dictionary/README.md)。
 
 LookupAliases供H09的xx普通查询/快捷触发复用：词条小希规范xiao xi，别名xx；“只载xx缩写”指仅此词及此别名，而不是将xx当规范音。别名可产生完整E且手动学习规范xiao xi，不参与声韵fuzzy展开、不构造逐字shape或Four资格；开启xx快捷触发仅改变逐键自动行为。CompileLexicon必须保存并Load恢复LookupAliases；旧v1中不能关联规范reading的缩写仅legacy可用，启用新模式须明确拒绝，不从Text任意猜读音。附加H09参数验证关闭快捷仍可手动选择xx，一次Segments规范xiao xi；开启一次自动学习同规范音。
 

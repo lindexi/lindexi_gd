@@ -13,9 +13,9 @@ public class LegacySentenceProductionTests(ProductionDictionaryFixture fixture)
     public void NaturalCodeTailPrefixCoversInputBeforeLocalSelection()
     {
         var path = DictionaryPackageLocations.ResolvePackageDirectory
-            (inputScheme: "naturalCodeDoublePinyin", baseDirectory: fixture.HostRoot);
+            (baseDirectory: fixture.HostRoot);
         var watch = Stopwatch.StartNew();
-        var dictionary = DictionaryPackageLoader.Load(path);
+        var dictionary = DictionaryPackageLoader.Load(path, "naturalCodeDoublePinyin");
         var load = watch.Elapsed;
         var context = new ImeContext(dictionary);
         watch.Restart();
@@ -48,8 +48,8 @@ public class LegacySentenceProductionTests(ProductionDictionaryFixture fixture)
     public void NaturalCodePackageExcludesUnenteredSyllables(string input, string reading, string excluded)
     {
         var path = DictionaryPackageLocations.ResolvePackageDirectory
-            (inputScheme: "naturalCodeDoublePinyin", baseDirectory: fixture.HostRoot);
-        var context = new ImeContext(DictionaryPackageLoader.Load(path));
+            (baseDirectory: fixture.HostRoot);
+        var context = new ImeContext(DictionaryPackageLoader.Load(path, "naturalCodeDoublePinyin"));
         var candidates = context.QueryConversionList(input);
         Assert.True
         (
@@ -69,9 +69,9 @@ public class LegacySentenceProductionTests(ProductionDictionaryFixture fixture)
     public void NaturalCodeColdAndWarmQueriesRetainOnlyEvidencedCandidates(string input, bool fuzzy)
     {
         var path = DictionaryPackageLocations.ResolvePackageDirectory
-            (inputScheme: "naturalCodeDoublePinyin", baseDirectory: fixture.HostRoot);
+            (baseDirectory: fixture.HostRoot);
         var watch = Stopwatch.StartNew();
-        var dictionary = DictionaryPackageLoader.Load(path);
+        var dictionary = DictionaryPackageLoader.Load(path, "naturalCodeDoublePinyin");
         var load = watch.Elapsed;
         var context = new ImeContext(dictionary);
         watch.Restart();
@@ -105,7 +105,7 @@ public class LegacySentenceProductionTests(ProductionDictionaryFixture fixture)
     public void FullPackageLocalSelectionConsumesOnlyEvidencedPrefix(string input, string consumed, string remaining)
     {
         var path = DictionaryPackageLocations.ResolvePackageDirectory
-            (inputScheme: "fullPinyin", baseDirectory: fixture.HostRoot);
+            (baseDirectory: fixture.HostRoot);
         var watch = Stopwatch.StartNew();
         var dictionary = DictionaryPackageLoader.Load(path);
         var load = watch.Elapsed;

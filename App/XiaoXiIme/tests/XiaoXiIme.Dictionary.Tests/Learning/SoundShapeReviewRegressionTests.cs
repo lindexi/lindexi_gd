@@ -73,15 +73,14 @@ public class SoundShapeReviewRegressionTests
     [Theory]
     [InlineData("fullPinyin")]
     [InlineData("xiaoheDoublePinyin")]
-    public void R07_V1RecoversAllCandidatesBeyondPrefixCache(string scheme)
+    public void SharedPackageRetainsAllCanonicalEntries(string scheme)
     {
         var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme.Review", Guid.NewGuid().ToString("N"));
         DictionaryPackageCompiler.Compile
         (
-            Enumerable.Range(0, 110).Select(i => new PhoneticDictionaryEntry($"词{i}", "ni", i)), path,
-            new DictionaryPackageParameters { InputScheme = scheme, MaxPrefixCandidatesPerKey = 1 }
+            Enumerable.Range(0, 110).Select(i => new PhoneticDictionaryEntry($"词{i}", "ni", i)), path
         );
-        Assert.Equal(110, DictionaryPackageLoader.Load(path).GetLexicon().Entries.Count);
+        Assert.Equal(110, DictionaryPackageLoader.Load(path, scheme).GetLexicon().Entries.Count);
     }
 
     private static ImeLexicon CreateLexicon() => new([new("你", "ni", 40)], [], ImeProjectionDefinition.FullPinyin, 1);

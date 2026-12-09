@@ -60,7 +60,7 @@ public sealed partial class ImeContext
             || !Enum.IsDefined(options.SortPolicy) || !Enum.IsDefined(options.AutoCommit)
             || options.FuzzyRules.Any(r => !Enum.IsDefined(r))
             || options.LengthPolicy == ImeShapeLengthPolicy.RequiredTwo &&
-            options.Placement != ImeShapePlacement.PerCharacter
+            (options.Placement != ImeShapePlacement.PerCharacter || IsFullPinyin(lexicon.Projection))
             || options.AutoCommit == ImeAutoCommitPolicy.Four &&
             (options.LengthPolicy != ImeShapeLengthPolicy.RequiredTwo || !lexicon.Projection.IsFixedTwoKey))
         {
@@ -109,6 +109,11 @@ public sealed partial class ImeContext
         if (maxCount is < 1 or > 100)
         {
             throw new ArgumentOutOfRangeException(nameof(maxCount));
+        }
+
+        if (IsFullPinyin(_dictionary.GetLexicon().Projection))
+        {
+            return [];
         }
 
         return (_shapeDictionary ?? throw new NotSupportedException()).QueryShape

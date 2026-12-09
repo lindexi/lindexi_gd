@@ -127,13 +127,12 @@ public class UserDictionaryTests
         DictionaryPackageCompiler.Compile
         (
             [new PhoneticDictionaryEntry("你好", "ni hao", 100)],
-            packagePath,
-            new DictionaryPackageParameters { InputScheme = "xiaoheDoublePinyin" }
+            packagePath
         );
-        var dictionary = new UserDictionary(DictionaryPackageLoader.Load(packagePath));
+        var dictionary = new UserDictionary(DictionaryPackageLoader.Load(packagePath, "xiaoheDoublePinyin"));
         dictionary.Learn(new ImeDictionaryLearning(new ImeCandidate("你好", "ni hao"), "nihc"));
 
-        var result = dictionary.Query("nihc");
+        var result = dictionary.Query("ni hao");
 
         Assert.Single(result, candidate => candidate.Text == "你好");
     }

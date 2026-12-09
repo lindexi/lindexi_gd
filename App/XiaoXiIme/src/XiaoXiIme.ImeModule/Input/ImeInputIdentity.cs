@@ -82,6 +82,53 @@ internal static class ImeInputIdentity
         }
     }
 
+    // Rejected keys must not allocate a session or modify the window identity for diagnostics.
+    internal static unsafe ImeSessionId ReadExisting(HImc himc)
+    {
+        if (himc.Value == 0 || !UsesNativeContext)
+        {
+            return ImeSessionId.FromHimc(himc.Value);
+        }
+
+        var context = (InputContext*)Imm32Methods.ImmLockIMC(himc);
+        if (context == null)
+        {
+            return default;
+        }
+
+        try
+        {
+            var handle = context->HPrivate;
+            if (handle == 0 || ImmGetIMCCSize(handle) < (uint)sizeof(ImePrivateData))
+            {
+                return default;
+            }
+
+            var data = (ImePrivateData*)Imm32Methods.ImmLockIMCC(handle);
+            if (data == null)
+            {
+                return default;
+            }
+
+            try
+            {
+                var identity = data->ContextIdentity;
+                return identity == Guid.Empty ? default : new($"imm:{Owner}:{identity:N}");
+            }
+            finally
+            {
+                Imm32Methods.ImmUnlockIMCC(handle);
+            }
+        }
+        finally
+        {
+            Imm32Methods.ImmUnlockIMC(himc);
+        }
+    }
+
+    [DllImport("imm32.dll", ExactSpelling = true)]
+    private static extern uint ImmGetIMCCSize(nint handle);
+
     [DllImport("user32.dll", EntryPoint = "GetPropW", CharSet = CharSet.Unicode)]
     private static extern nint GetProp(nint window, string name);
 

@@ -346,12 +346,9 @@ public class ImeHostIpcIntegrationTests
     [Fact]
     public async Task ImeHostService_WhenXiaohePackageIsLoadedThenQueriesProjectedKeys()
     {
-        var packagePath = CreatePackage
-        (
-            [new PhoneticDictionaryEntry("你好", "ni hao", 200)],
-            new DictionaryPackageParameters { InputScheme = DictionaryPackageLocations.XiaoheDoublePinyinInputScheme }
-        );
-        using var host = new ImeHostService(dictionaryPackagePath: packagePath);
+        var packagePath = CreatePackage([new PhoneticDictionaryEntry("你好", "ni hao", 200)]);
+        using var host = new ImeHostService(dictionaryPackagePath: packagePath,
+            inputScheme: DictionaryPackageLocations.XiaoheDoublePinyinInputScheme);
 
         await host.ProcessKeyAsync(ImeKey.FromCharacter('n'));
         await host.ProcessKeyAsync(ImeKey.FromCharacter('i'));
@@ -376,8 +373,7 @@ public class ImeHostIpcIntegrationTests
         Assert.Equal(DictionaryPackageLocations.XiaoheDoublePinyinInputScheme, status.DictionaryInputScheme);
         Assert.Equal
         (
-            DictionaryPackageLocations.ResolvePackageDirectory
-                (inputScheme: DictionaryPackageLocations.XiaoheDoublePinyinInputScheme),
+            DictionaryPackageLocations.ResolvePackageDirectory(),
             status.DictionaryPackagePath
         );
     }
@@ -428,7 +424,6 @@ public class ImeHostIpcIntegrationTests
         (
             DictionaryPackageLocations.ResolvePackageDirectory
             (
-                inputScheme: DictionaryPackageLocations.XiaoheDoublePinyinInputScheme,
                 baseDirectory: hostRoot
             ),
             status.DictionaryPackagePath
@@ -620,12 +615,11 @@ public class ImeHostIpcIntegrationTests
 
     private static string CreatePackage
     (
-        IReadOnlyList<PhoneticDictionaryEntry> entries,
-        DictionaryPackageParameters? parameters = null
+        IReadOnlyList<PhoneticDictionaryEntry> entries
     )
     {
         var packagePath = Path.Combine(Path.GetTempPath(), $"XiaoXiIme_HostPackage_{Guid.NewGuid():N}");
-        DictionaryPackageCompiler.Compile(entries, packagePath, parameters);
+        DictionaryPackageCompiler.Compile(entries, packagePath);
         return packagePath;
     }
 
@@ -634,17 +628,7 @@ public class ImeHostIpcIntegrationTests
         var hostRoot = Path.Combine(Path.GetTempPath(), $"XiaoXiIme_HostLayout_{Guid.NewGuid():N}");
         var entries = new List<PhoneticDictionaryEntry> { new("你", "ni", 100), new("你好", "ni hao", 200) };
         entries.AddRange(XiaoXiImeProjectTerms.Parse());
-        DictionaryPackageCompiler.Compile
-        (
-            entries,
-            Path.Combine(hostRoot, DictionaryPackageLocations.FullPinyinPackageDirectoryName)
-        );
-        DictionaryPackageCompiler.Compile
-        (
-            entries,
-            Path.Combine(hostRoot, DictionaryPackageLocations.XiaoheDoublePinyinPackageRelativePath),
-            new DictionaryPackageParameters { InputScheme = DictionaryPackageLocations.XiaoheDoublePinyinInputScheme }
-        );
+        DictionaryPackageCompiler.Compile(entries, DictionaryPackageLocations.GetDistributionPackageDirectory(hostRoot));
         return hostRoot;
     }
 }

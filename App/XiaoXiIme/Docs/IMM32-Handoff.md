@@ -42,31 +42,7 @@
 
 ## 固定验证命令
 
-先在开发环境构建完整负载：
-
-```powershell
-dotnet run --project .\src\XiaoXiIme.Cli\XiaoXiIme.Cli.csproj -- payload-build --output .\artifacts\integration-payload
-```
-
-如果已经按项目发布清单生成 `artifacts\integration-publish`，可只重新组织负载：
-
-```powershell
-.\artifacts\integration-publish\app\cli\XiaoXiIme.Cli.exe payload-build --no-build --output .\artifacts\integration-payload
-```
-
-在管理员沙箱或可还原 VM 中执行传统 IMM32 验收：
-
-```powershell
-.\app\cli\XiaoXiIme.Cli.exe integration-run . --confirm I-UNDERSTAND-THIS-MODIFIES-WINDOWS --skip-tsf --report .\results\integration.json
-```
-
-`payload-build` 支持 `--output`、`--no-build`、`--dictionary-source` 和 `--staging-directory`，不会直接运行集成测试。构建负载与执行 `integration-run` 是两个独立生命周期。
-
-若只需保留安装供人工体验：
-
-```powershell
-.\app\cli\XiaoXiIme.Cli.exe install . --confirm I-UNDERSTAND-THIS-MODIFIES-WINDOWS
-```
+使用 Builder 生成完整发行包，再按 [CLI 操作说明](../src/XiaoXiIme.Cli/README.md) 在管理员权限的可还原 VM 上验证。只验证传统 IMM32 时传入 `--skip-tsf`；`integration-run` 执行测试并尝试卸载，不是保留安装的命令。旧批次使用的 `payload-build`、`app/cli` 布局和 `integration-run --confirm` 不适用于当前构建。
 
 ## 必须保留的实现约束
 

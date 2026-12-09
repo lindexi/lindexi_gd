@@ -258,13 +258,7 @@ public class ProductSettingsTests
         var path = NewPath();
         var root = Path.GetDirectoryName(path)!;
         var entries = new[] { new PhoneticDictionaryEntry("你好", "ni hao", 200) };
-        DictionaryPackageCompiler.Compile
-            (entries, Path.Combine(root, DictionaryPackageLocations.FullPinyinPackageDirectoryName));
-        DictionaryPackageCompiler.Compile
-        (
-            entries, Path.Combine(root, DictionaryPackageLocations.XiaoheDoublePinyinPackageRelativePath),
-            new DictionaryPackageParameters { InputScheme = DictionaryPackageLocations.XiaoheDoublePinyinInputScheme }
-        );
+        DictionaryPackageCompiler.Compile(entries, DictionaryPackageLocations.GetDistributionPackageDirectory(root));
         File.WriteAllText
         (
             path,
@@ -298,11 +292,11 @@ public class ProductSettingsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task WhenExplicitSchemeOrPathIsProvidedThenSavedSchemeCannotOverrideIt(bool explicitPath)
+    public async Task OnlyExplicitSchemeOverridesSavedScheme(bool explicitPath)
     {
         var path = NewPath();
         var root = Path.GetDirectoryName(path)!;
-        var package = Path.Combine(root, DictionaryPackageLocations.FullPinyinPackageDirectoryName);
+        var package = DictionaryPackageLocations.GetDistributionPackageDirectory(root);
         DictionaryPackageCompiler.Compile([new PhoneticDictionaryEntry("你好", "ni hao", 200)], package);
         File.WriteAllText
         (
@@ -321,7 +315,7 @@ public class ProductSettingsTests
         var state = await host.GetProductSettingsAsync();
         Assert.Equal
         (
-            ("fullPinyin", explicitPath ? "explicitPath" : "explicitParameter"),
+            explicitPath ? ("xiaoheDoublePinyin", "userSettings") : ("fullPinyin", "explicitParameter"),
             (state.CurrentInputScheme, state.InputSchemeSource)
         );
     }

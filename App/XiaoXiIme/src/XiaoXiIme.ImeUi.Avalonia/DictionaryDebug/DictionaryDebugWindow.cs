@@ -194,7 +194,7 @@ internal sealed class DictionaryDebugWindow : Window
     private async void OnOpened(object? sender, EventArgs args)
     {
         var packagePath = DictionaryPackageLocations.ResolvePackageDirectory
-            (this.packagePath, inputScheme: settings.InitialScheme);
+            (this.packagePath);
         Title = DebugResources.LoadingTitle;
         AppendLog(string.Format(DebugResources.PackagePath, packagePath));
         AppendLog(DebugResources.LoadingTitle);
@@ -204,7 +204,7 @@ internal sealed class DictionaryDebugWindow : Window
             var prepared = await Task.Run
             (() =>
                 {
-                    var dictionary = DictionaryPackageLoader.Load(packagePath);
+                    var dictionary = DictionaryPackageLoader.Load(packagePath, settings.InitialScheme);
                     var session = new DictionaryDebugSession(dictionary).PrepareFuzzyRulesChange(initialRuleMask);
                     return (Session: session, Scheme: dictionary.InputScheme);
                 }
