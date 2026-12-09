@@ -1,144 +1,238 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 
-const string introductionCommit = "d4fd00d3e46f0d274fa1221c99ed765db7217cb0";
-const string directoryName = ".coding-agent";
+const string target = "WPFDemo/.coding-agent";
 
 if (args.Length != 0)
 {
-    return Fail("请在目标仓库内运行：dotnet run --file RemoveCodingAgentHistory.cs（不需要参数）。", 2);
+    Console.Error.WriteLine("用法：dotnet run --file RemoveCodingAgentHistory.cs");
+    return 2;
 }
-
-var workingDirectory = Directory.GetCurrentDirectory();
 
 try
 {
-    var location = await ReadGitAsync(workingDirectory, "rev-parse", "--show-toplevel");
-    if (location.ExitCode != 0)
+    var repository = (await RunGitAsync(Directory.GetCurrentDirectory(), ["rev-parse", "--show-toplevel"])).TrimEnd('\r', '\n');
+    var branch = (await RunGitAsync(repository, ["symbolic-ref", "--quiet", "HEAD"])).Trim();
+    if (!branch.StartsWith("refs/heads/", StringComparison.Ordinal))
     {
-        return Fail($"请从要清理的 Git 工作区运行：{location.Error.Trim()}");
+        throw new InvalidOperationException("请检出要清理的本地分支。");
     }
 
-    var repository = location.Output.TrimEnd('\r', '\n');
-
-    var tree = await ReadGitAsync(repository, "ls-tree", "-r", "-d", "-z", "--name-only", introductionCommit);
-    if (tree.ExitCode != 0)
+    var tip = (await RunGitAsync(repository, ["rev-parse", "--verify", branch])).Trim();
+    var changes = await RunGitAsync(repository, ["log", "--full-history", "--format=%H", tip, "--", $":(top,literal){target}/"]);
+    if (string.IsNullOrWhiteSpace(changes))
     {
-        return Fail($"无法读取提交 {introductionCommit}，请确认当前仓库包含这笔提交：{tree.Error.Trim()}");
-    }
-
-    var candidates = tree.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-        .Where(path => path == directoryName || path.EndsWith($"/{directoryName}", StringComparison.Ordinal))
-        .ToArray();
-    if (candidates is not [var directory])
-    {
-        var matches = candidates.Length == 0 ? "无" : string.Join("、", candidates);
-        return Fail($"无法在提交 {introductionCommit} 中唯一定位 {directoryName}。匹配目录：{matches}。未改写历史。");
-    }
-
-    var target = directory + "/";
-    var before = await FindCommitAsync(repository, target);
-    if (before.ExitCode != 0)
-    {
-        return Fail($"无法检查历史：{before.Error.Trim()}");
-    }
-
-    if (string.IsNullOrWhiteSpace(before.Output))
-    {
-        Console.WriteLine($"可达历史中未找到 {target}，没有改写。");
+        Console.WriteLine($"当前分支 {branch} 的历史中没有 {target}/，未改写。");
         return 0;
     }
 
-    Console.WriteLine($"仓库：{repository}");
-    Console.WriteLine($"{target} 出现在历史中，例如提交 {before.Output.Trim()}。");
-    var scriptPath = Path.GetRelativePath(repository, Path.Combine(workingDirectory, "RemoveCodingAgentHistory.cs"))
-        .Replace(Path.DirectorySeparatorChar, '/');
-    var status = await ReadGitAsync(repository, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none");
-    if (status.ExitCode != 0)
+    Console.WriteLine($"清理 {repository} 的当前分支 {branch}：{target}/");
+    var touched = Lines(changes).ToHashSet(StringComparer.Ordinal);
+    Console.WriteLine("正在按拓扑顺序读取当前分支的提交列表。");
+    var history = await RunGitAsync(repository, ["log", "--topo-order", "--reverse", "--format=%H %T %P", tip]);
+    var rewritten = new Dictionary<string, string>(StringComparer.Ordinal);
+    var trees = new Dictionary<string, string>(StringComparer.Ordinal);
+    var directories = new Dictionary<string, string?>(StringComparer.Ordinal);
+    var commits = Lines(history);
+    var lastProgress = Stopwatch.StartNew();
+    Console.WriteLine($"已读取 {commits.Length} 个提交，开始重建受影响的历史。");
+    for (var i = 0; i < commits.Length; i++)
     {
-        return Fail($"无法检查工作区：{status.Error.Trim()}");
+        if (lastProgress.Elapsed >= TimeSpan.FromSeconds(2))
+        {
+            Console.WriteLine($"已检查 {i}/{commits.Length} 个提交，已重写 {rewritten.Count} 个。");
+            lastProgress.Restart();
+        }
+
+        var fields = commits[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var commit = fields[0];
+        var tree = fields[1];
+        var parents = fields[2..];
+        var newParents = parents.Select(parent => rewritten.GetValueOrDefault(parent, parent)).ToArray();
+        var parentsChanged = !parents.SequenceEqual(newParents);
+        if (!touched.Contains(commit) && !parentsChanged)
+        {
+            continue;
+        }
+
+        if (!trees.TryGetValue(tree, out var newTree))
+        {
+            newTree = await RemoveTargetAsync(repository, tree, directories);
+            trees.Add(tree, newTree);
+        }
+
+        if (newTree == tree && !parentsChanged)
+        {
+            continue;
+        }
+
+        var original = await RunGitAsync(repository, ["cat-file", "commit", commit], encoding: Encoding.Latin1);
+        var content = RewriteCommit(original, newTree, newParents);
+        rewritten.Add(commit, (await RunGitAsync(repository, ["hash-object", "-t", "commit", "-w", "--stdin"], input: content)).Trim());
     }
 
-    var pendingChanges = status.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-        .Where(entry => entry != $"?? {scriptPath}")
-        .ToArray();
-    if (pendingChanges.Length != 0)
+    Console.WriteLine($"已检查全部 {commits.Length} 个提交，正在验证新历史。");
+
+    var newTip = rewritten.GetValueOrDefault(tip, tip);
+    var remaining = await RunGitAsync(repository, ["log", "--full-history", "-1", "--format=%H", newTip, "--", $":(top,literal){target}/"]);
+    if (newTip == tip || !string.IsNullOrWhiteSpace(remaining))
     {
-        return Fail($"原地改写前请处理以下未提交改动或未跟踪文件：{Environment.NewLine}{string.Join(Environment.NewLine, pendingChanges)}");
+        throw new InvalidOperationException("清理结果未通过验证，未更新当前分支。");
     }
 
-    var worktrees = await ReadGitAsync(repository, "worktree", "list", "--porcelain", "-z");
-    if (worktrees.ExitCode != 0 || worktrees.Output.Split('\0').Count(entry => entry.StartsWith("worktree ", StringComparison.Ordinal)) != 1)
+    if ((await RunGitAsync(repository, ["symbolic-ref", "--quiet", "HEAD"])).Trim() != branch ||
+        (await RunGitAsync(repository, ["rev-parse", "--verify", branch])).Trim() != tip)
     {
-        return Fail($"原地改写要求仓库仅有一个工作树。{worktrees.Error.Trim()}");
+        throw new InvalidOperationException("当前分支在运行期间发生变化，未更新分支。");
     }
 
-    var stash = await ReadGitAsync(repository, "stash", "list");
-    if (stash.ExitCode != 0 || stash.Output.Length != 0)
+    // A two-tree update leaves unrelated staged and unstaged changes intact.
+    await RunGitAsync(repository, ["read-tree", "-m", "-u", tip, newTip]);
+    try
     {
-        return Fail($"改写前请先处理 Git stash 中的内容。{stash.Error.Trim()}");
+        await RunGitAsync(repository, ["update-ref", "-m", "Remove .coding-agent from branch history", branch, newTip, tip]);
+    }
+    catch (InvalidOperationException)
+    {
+        await RunGitAsync(repository, ["read-tree", "-m", "-u", newTip, tip]);
+        throw;
     }
 
-    Console.WriteLine("正在原地改写；git-filter-repo 会移除本地 origin 配置，不会推送。");
-    using var rewrite = StartGit(repository, false, "filter-repo", "--force", "--path", target, "--invert-paths",
-        "--prune-empty", "never", "--prune-degenerate", "never");
-    await rewrite.WaitForExitAsync();
-    if (rewrite.ExitCode != 0)
-    {
-        return Fail("历史改写未成功。请检查上面的 Git 输出和当前仓库状态，不要推送。", rewrite.ExitCode);
-    }
-
-    var after = await FindCommitAsync(repository, target);
-    if (after.ExitCode != 0 || !string.IsNullOrWhiteSpace(after.Output))
-    {
-        return Fail($"改写后的历史检查未通过，请勿推送。{after.Error.Trim()}");
-    }
-
-    Console.WriteLine($"原地改写并验证完成：本地仓库的可达历史中已不含 {target}。未推送到远端。");
+    Console.WriteLine($"已验证并更新当前分支 {branch}（重写 {rewritten.Count} 个提交）。其他分支、标签和远端未改动。");
     return 0;
 }
 catch (Win32Exception ex)
 {
-    return Fail($"无法启动 Git：{ex.Message}");
+    Console.Error.WriteLine($"无法启动 Git：{ex.Message}");
+    return 1;
 }
-catch (ArgumentException ex)
+catch (InvalidOperationException ex)
 {
-    return Fail($"参数无效：{ex.Message}");
+    Console.Error.WriteLine(ex.Message);
+    return 1;
 }
-
-static Task<(int ExitCode, string Output, string Error)> FindCommitAsync(string repository, string target) =>
-    ReadGitAsync(repository, "log", "--all", "--full-history", "-1", "--format=%H", "--", $":(top,literal){target}");
-
-static async Task<(int ExitCode, string Output, string Error)> ReadGitAsync(string repository, params string[] arguments)
+catch (IOException ex)
 {
-    using var process = StartGit(repository, true, arguments);
-    var output = process.StandardOutput.ReadToEndAsync();
-    var error = process.StandardError.ReadToEndAsync();
-    await process.WaitForExitAsync();
-    return (process.ExitCode, await output, await error);
+    Console.Error.WriteLine($"文件操作失败：{ex.Message}");
+    return 1;
 }
 
-static Process StartGit(string repository, bool capture, params string[] arguments)
+static string[] Lines(string value) => value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+static async Task<string> RemoveTargetAsync(string repository, string tree, Dictionary<string, string?> directories)
+{
+    const string directory = "WPFDemo";
+    const string entryName = ".coding-agent";
+    var entries = (await RunGitAsync(repository, ["ls-tree", "-z", tree], encoding: Encoding.Latin1))
+        .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    var position = Array.FindIndex(entries, entry => entry.StartsWith("040000 tree ", StringComparison.Ordinal) && entry.EndsWith($"\t{directory}", StringComparison.Ordinal));
+    if (position < 0)
+    {
+        return tree;
+    }
+
+    const int prefixLength = 12;
+    var directoryEntry = entries[position];
+    var oldDirectory = directoryEntry[prefixLength..directoryEntry.IndexOf('\t')];
+    if (!directories.TryGetValue(oldDirectory, out var newDirectory))
+    {
+        var children = (await RunGitAsync(repository, ["ls-tree", "-z", oldDirectory], encoding: Encoding.Latin1))
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var kept = children.Where(entry => !(entry.StartsWith("040000 tree ", StringComparison.Ordinal) && entry.EndsWith($"\t{entryName}", StringComparison.Ordinal))).ToArray();
+        newDirectory = kept.Length == children.Length ? oldDirectory :
+            kept.Length == 0 ? null : await WriteTreeAsync(repository, kept);
+        directories.Add(oldDirectory, newDirectory);
+    }
+
+    if (newDirectory == oldDirectory)
+    {
+        return tree;
+    }
+
+    if (newDirectory is null)
+    {
+        return await WriteTreeAsync(repository, entries.Where((_, index) => index != position));
+    }
+
+    entries[position] = $"040000 tree {newDirectory}\t{directory}";
+    return await WriteTreeAsync(repository, entries);
+}
+
+static async Task<string> WriteTreeAsync(string repository, IEnumerable<string> entries)
+{
+    var input = Encoding.Latin1.GetBytes(string.Concat(entries.Select(entry => entry + '\0')));
+    return (await RunGitAsync(repository, ["mktree", "-z"], input: input)).Trim();
+}
+
+static byte[] RewriteCommit(string original, string tree, string[] parents)
+{
+    var separator = original.IndexOf("\n\n", StringComparison.Ordinal);
+    if (separator < 0)
+    {
+        throw new InvalidOperationException("无法解析原始提交对象。");
+    }
+
+    var result = new StringBuilder().Append("tree ").Append(tree).Append('\n');
+    foreach (var parent in parents)
+    {
+        result.Append("parent ").Append(parent).Append('\n');
+    }
+
+    // A rewritten commit cannot keep signatures or merge tags for the old object.
+    var skip = false;
+    foreach (var header in original[..separator].Split('\n'))
+    {
+        if (!header.StartsWith(' '))
+        {
+            skip = header.StartsWith("tree ", StringComparison.Ordinal) || header.StartsWith("parent ", StringComparison.Ordinal) ||
+                header.StartsWith("gpgsig ", StringComparison.Ordinal) || header.StartsWith("gpgsig-sha256 ", StringComparison.Ordinal) ||
+                header.StartsWith("mergetag ", StringComparison.Ordinal);
+        }
+
+        if (!skip)
+        {
+            result.Append(header).Append('\n');
+        }
+    }
+
+    result.Append('\n').Append(original.AsSpan(separator + 2));
+    return Encoding.Latin1.GetBytes(result.ToString());
+}
+
+static async Task<string> RunGitAsync(string repository, string[] arguments, byte[]? input = null, Encoding? encoding = null)
 {
     var startInfo = new ProcessStartInfo("git")
     {
         WorkingDirectory = repository,
         UseShellExecute = false,
-        RedirectStandardOutput = capture,
-        RedirectStandardError = capture
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        RedirectStandardInput = input is not null,
+        StandardOutputEncoding = encoding ?? Encoding.UTF8,
+        StandardErrorEncoding = Encoding.UTF8
     };
     startInfo.ArgumentList.Add("--no-pager");
+    startInfo.ArgumentList.Add("--no-replace-objects");
     foreach (var argument in arguments)
     {
         startInfo.ArgumentList.Add(argument);
     }
 
-    return Process.Start(startInfo) ?? throw new Win32Exception("Git 进程未启动。");
-}
+    using var process = Process.Start(startInfo) ?? throw new Win32Exception("Git 进程未启动。");
+    var output = process.StandardOutput.ReadToEndAsync();
+    var error = process.StandardError.ReadToEndAsync();
+    if (input is not null)
+    {
+        await process.StandardInput.BaseStream.WriteAsync(input);
+        process.StandardInput.Close();
+    }
 
-static int Fail(string message, int exitCode = 1)
-{
-    Console.Error.WriteLine(message);
-    return exitCode;
-}
+    await process.WaitForExitAsync();
+    if (process.ExitCode != 0)
+    {
+        throw new InvalidOperationException($"Git {arguments[0]} 失败：{(await error).Trim()}");
+    }
 
+    return await output;
+}
