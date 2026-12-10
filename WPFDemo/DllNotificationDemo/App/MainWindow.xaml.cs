@@ -54,7 +54,12 @@ public partial class MainWindow : Window
         Modules.ItemsSource = _view;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(75) };
         _timer.Tick += DrainNotifications;
-        new Thread(ProcessNotifications) { IsBackground = true, Name = "DLL notification worker" }.Start();
+        new Thread(ProcessNotifications)
+        {
+            IsBackground = true,
+            Name = "DLL notification worker",
+            Priority = ThreadPriority.Highest
+        }.Start();
         _timer.Start();
         UpdateStatus();
     }
