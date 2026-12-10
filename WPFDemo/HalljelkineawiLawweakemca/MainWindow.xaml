@@ -1,0 +1,54 @@
+<Window x:Class="DllNotificationDemo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DLL 加载与卸载实验" Width="1160" Height="590" MinWidth="720" MinHeight="300">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="仅监视当前进程注册后的 DLL 通知。加载通知不代表 DLL 一定是注入的。" />
+            <TextBlock Foreground="DarkRed" Text="仅用于测试 DLL：每次释放请求最多调用 100 次 FreeLibrary，可能导致当前进程崩溃。" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Label Content="搜索模块名或路径：" Target="{Binding ElementName=SearchBox}" />
+                <TextBox x:Name="SearchBox" Width="340" VerticalContentAlignment="Center" TextChanged="SearchChanged" />
+                <Button x:Name="PickButton" Content="Pick" Margin="8,0,0,0" Padding="12,2" Click="PickClickedAsync" />
+                <Button Content="重启" Margin="8,0,0,0" Padding="12,2" Click="RestartClicked" />
+            </StackPanel>
+        </StackPanel>
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap" />
+        <DataGrid x:Name="Modules" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" EnableRowVirtualization="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="序号" Binding="{Binding Sequence}" />
+                <DataGridTextColumn Header="观察时间" Binding="{Binding ObservedAt, StringFormat=HH:mm:ss.fff}" />
+                <DataGridTextColumn Header="DLL 名" Binding="{Binding Name}" Width="135" />
+                <DataGridTextColumn Header="DLL 路径" Binding="{Binding Path}" Width="*" />
+                <DataGridTextColumn Header="基址" Binding="{Binding AddressText}" />
+                <DataGridTextColumn Header="字节数" Binding="{Binding Size}" />
+                <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="180" />
+                <DataGridTemplateColumn Header="自动释放" Width="70">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      IsEnabled="{Binding CanConfigure}" IsChecked="{Binding AutoUnload, Mode=OneWay}" Click="AutoUnloadClicked" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="手动释放" Width="80">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Content="释放" Margin="3,0" IsEnabled="{Binding CanUnload}" Click="ManualUnloadClicked" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="最近查询" Width="175">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <Button Content="刷新" DockPanel.Dock="Right" Margin="3,0" Click="RefreshModuleClickedAsync" />
+                                <TextBlock Text="{Binding LoadCheckStatus}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>
