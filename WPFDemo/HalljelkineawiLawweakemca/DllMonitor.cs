@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace DllNotificationDemo;
 
@@ -13,20 +14,28 @@ internal sealed unsafe class DllMonitor : IDisposable
     private State* _state;
     private nint _cookie;
 
+    private readonly AutoResetEvent _ready = new(false);
+
     private DllMonitor(State* state) => _state = state;
 
     internal int DroppedCount => _state->Dropped;
+    internal void WaitForWork() => _ready.WaitOne();
+    internal void WakeWorker() => _ready.Set();
 
     internal static bool TryStart(out DllMonitor monitor, out int status)
     {
         // JIT the callback before registering it; the loader may call it under its lock.
         RuntimeHelpers.PrepareMethod(typeof(DllMonitor).GetMethod(nameof(OnNotification), BindingFlags.NonPublic | BindingFlags.Static)!.MethodHandle);
+        var setEvent = (delegate* unmanaged[Stdcall]<nint, int>)NativeLibrary.GetExport(GetModuleHandleW("kernel32.dll"), "SetEvent");
         var state = (State*)NativeMemory.AllocZeroed((nuint)sizeof(State) + (nuint)(sizeof(Slot) * Capacity));
         monitor = new DllMonitor(state);
+        state->Signal = setEvent;
+        state->Event = monitor._ready.SafeWaitHandle.DangerousGetHandle();
         status = LdrRegisterDllNotification(0, &OnNotification, state, out monitor._cookie);
         if (status >= 0)
             return true;
 
+        monitor._ready.Dispose();
         NativeMemory.Free(state);
         monitor._state = null;
         return false;
@@ -55,6 +64,12 @@ internal sealed unsafe class DllMonitor : IDisposable
         {
             NativeMemory.Free(_state);
             _state = null;
+            _ready.Dispose();
+        }
+        else if (_state != null)
+        {
+            // The registered callback still has the raw event handle.
+            _ready.SafeWaitHandle.SetHandleAsInvalid();
         }
     }
 
@@ -64,7 +79,7 @@ internal sealed unsafe class DllMonitor : IDisposable
         if (reason != 1 && reason != 2)
             return;
 
-        // The loader serializes producers. Only this callback writes Write and only the UI writes Read.
+        // The loader serializes producers. Only this callback writes Write and only the worker writes Read.
         var state = (State*)context;
         var write = state->Write;
         var next = (write + 1) % Capacity;
@@ -90,15 +105,18 @@ internal sealed unsafe class DllMonitor : IDisposable
         for (var i = 0; i < slot->NameLength; i++)
             slot->Name[i] = name->Buffer[i];
         state->Write = next;
+        state->Signal(state->Event);
     }
 
     // Pad the header so the following slots are pointer-aligned on both x86 and x64.
-    [StructLayout(LayoutKind.Sequential, Size = 16)]
+    [StructLayout(LayoutKind.Sequential, Size = 32)]
     private struct State
     {
         internal volatile int Read;
         internal volatile int Write;
         internal volatile int Dropped;
+        internal delegate* unmanaged[Stdcall]<nint, int> Signal;
+        internal nint Event;
     }
 
     private struct Slot
@@ -130,6 +148,9 @@ internal sealed unsafe class DllMonitor : IDisposable
         internal ushort MaximumLength;
         internal char* Buffer;
     }
+
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern nint GetModuleHandleW(string moduleName);
 
     [DllImport("ntdll.dll", ExactSpelling = true)]
     private static extern int LdrRegisterDllNotification(uint flags,

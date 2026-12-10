@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -22,8 +23,10 @@ public partial class MainWindow : Window
     private readonly DllMonitor _monitor;
     private readonly DispatcherTimer _timer;
     private readonly ModuleLog _log;
-    private readonly SemaphoreSlim _releaseGate = new(1);
-    private bool _closed;
+    private readonly object _shutdownGate = new();
+    private readonly ConcurrentQueue<(ModuleNotification Notification, string? Result)> _display = new();
+    private readonly ConcurrentQueue<ModuleRow> _manualReleases = new();
+    private volatile bool _closed;
     private readonly ObservableCollection<ModuleRow> _rows = [];
     private readonly Dictionary<nint, ModuleRow> _active = [];
     private readonly string[] _ignoredDirectories =
@@ -34,7 +37,7 @@ public partial class MainWindow : Window
     ];
     private readonly string _rulesPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "DllNotificationDemo", "auto-unload.json");
-    private HashSet<string> _rules = new(StringComparer.OrdinalIgnoreCase);
+    private volatile HashSet<string> _rules = new(StringComparer.OrdinalIgnoreCase);
     private string? _settingsError;
     private ICollectionView? _view;
     private long _sequence;
@@ -51,16 +54,19 @@ public partial class MainWindow : Window
         Modules.ItemsSource = _view;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(75) };
         _timer.Tick += DrainNotifications;
+        new Thread(ProcessNotifications) { IsBackground = true, Name = "DLL notification worker" }.Start();
         _timer.Start();
         UpdateStatus();
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _closed = true;
-        _timer.Stop();
-        _log.Complete();
-        _monitor.Dispose();
+        lock (_shutdownGate)
+        {
+            _closed = true;
+            _timer.Stop();
+            _monitor.WakeWorker();
+        }
         base.OnClosed(e);
     }
 
@@ -141,15 +147,59 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    private void ProcessNotifications()
+    {
+        try
+        {
+            while (!_closed)
+            {
+                while (!_closed && _monitor.TryRead(out var notification))
+                {
+                    if (IsIgnored(notification.Path))
+                        continue;
+
+                    _log.Write($"{(notification.Loaded ? "加载通知" : "卸载通知")} | 0x{notification.Address:X} | {notification.Name} | {notification.Path}");
+                    string? result = null;
+                    if (notification.Loaded && notification.CompletePath && _rules.Contains(notification.Path) && !_closed)
+                        result = ReleaseModule(notification.Path, notification.Address, "自动释放");
+
+                    _display.Enqueue((notification, result));
+                }
+
+                if (!_closed && _manualReleases.TryDequeue(out var row))
+                {
+                    var result = ReleaseModule(row.Path, row.Address, "手动释放");
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, () => row.EndUnload(result));
+                    continue;
+                }
+
+                if (!_closed)
+                    _monitor.WaitForWork();
+            }
+        }
+        finally
+        {
+            lock (_shutdownGate)
+            {
+                _monitor.Dispose();
+                _log.Complete();
+            }
+        }
+    }
+
+    private string ReleaseModule(string path, nint address, string trigger)
+    {
+        _log.Write($"{trigger}开始 | 0x{address:X} | {path}");
+        var result = ModuleRelease.Release(path, address);
+        _log.Write($"{trigger}结果 | 0x{address:X} | {path} | {result}");
+        return result;
+    }
+
     private void DrainNotifications(object? sender, EventArgs e)
     {
-        List<ModuleRow> automatic = [];
-        for (var i = 0; i < 256 && _monitor.TryRead(out var notification); i++)
+        for (var i = 0; i < 256 && _display.TryDequeue(out var item); i++)
         {
-            if (IsIgnored(notification.Path))
-                continue;
-
-            _log.Write($"{(notification.Loaded ? "加载通知" : "卸载通知")} | 0x{notification.Address:X} | {notification.Name} | {notification.Path}");
+            var notification = item.Notification;
 
             if (!notification.Loaded && _active.TryGetValue(notification.Address, out var existing) &&
                 string.Equals(existing.Path, notification.Path, StringComparison.OrdinalIgnoreCase))
@@ -166,14 +216,12 @@ public partial class MainWindow : Window
                 if (_active.TryGetValue(row.Address, out var previous))
                     previous.MarkReplaced();
                 _active[row.Address] = row;
-                if (row.AutoUnload)
-                    automatic.Add(row);
+                if (item.Result is { } result)
+                    row.EndUnload(result);
             }
             _rows.Add(row);
         }
 
-        foreach (var row in automatic)
-            RequestUnload(row, automatic: true);
         UpdateStatus();
     }
 
@@ -248,44 +296,13 @@ public partial class MainWindow : Window
 
     private void ManualUnloadClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: ModuleRow row })
-            RequestUnload(row, automatic: false);
-    }
-
-    private async void RequestUnload(ModuleRow row, bool automatic)
-    {
-        if (!row.CanUnload || !_active.TryGetValue(row.Address, out var current) || current != row)
+        if (_closed || sender is not Button { DataContext: ModuleRow row } || !row.CanUnload ||
+            !_active.TryGetValue(row.Address, out var current) || current != row)
             return;
 
-        row.BeginUnload(automatic);
-        var description = $"{(automatic ? "自动释放" : "手动释放")} | #{row.Sequence} | {row.AddressText} | {row.Path}";
-        _log.Write($"释放请求 | {description}");
-        await _releaseGate.WaitAsync();
-        try
-        {
-            if (_closed)
-                return;
-
-            await _log.WriteBeforeReleaseAsync($"准备释放 | {description}");
-            if (_closed)
-                return;
-
-            if (!_active.TryGetValue(row.Address, out current) || current != row)
-            {
-                const string skipped = "模块记录已失效，跳过释放";
-                _log.Write($"释放结果 | {description} | {skipped}");
-                row.EndUnload(skipped);
-                return;
-            }
-
-            var result = await Task.Run(() => ModuleRelease.Release(row.Path, row.Address));
-            _log.Write($"释放结果 | {description} | {result}");
-            row.EndUnload(result);
-        }
-        finally
-        {
-            _releaseGate.Release();
-        }
+        row.BeginUnload(automatic: false);
+        _manualReleases.Enqueue(row);
+        _monitor.WakeWorker();
     }
 
     private void UpdateStatus()

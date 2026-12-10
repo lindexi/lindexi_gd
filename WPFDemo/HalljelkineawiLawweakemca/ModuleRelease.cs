@@ -36,8 +36,9 @@ internal static class ModuleRelease
                 return $"已达 {MaxReleaseAttempts} 次上限，仍在原基址";
 
             // The handle is borrowed; this intentionally decrements references the application may not own.
-            if (!FreeLibrary(current))
-                return $"第 {completed + 1} 次释放失败（Win32 {Marshal.GetLastPInvokeError()}）";
+            var status = LdrUnloadDll(current);
+            if (status < 0)
+                return $"第 {completed + 1} 次释放失败（NTSTATUS 0x{status:X8}）";
 
             completed++;
         }
@@ -47,7 +48,6 @@ internal static class ModuleRelease
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetModuleHandleExW(uint flags, string moduleName, out nint module);
 
-    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool FreeLibrary(nint module);
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    private static extern int LdrUnloadDll(nint module);
 }

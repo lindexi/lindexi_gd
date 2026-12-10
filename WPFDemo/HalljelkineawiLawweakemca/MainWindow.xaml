@@ -5,7 +5,7 @@
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock Text="仅监视当前进程注册后的 DLL 通知。加载通知不代表 DLL 一定是注入的。" />
-            <TextBlock Foreground="DarkRed" Text="仅用于测试 DLL：每次释放请求最多调用 100 次 FreeLibrary，可能导致当前进程崩溃。" />
+            <TextBlock Foreground="DarkRed" Text="仅用于测试 DLL：每次释放请求最多调用 100 次 LdrUnloadDll，可能导致当前进程崩溃。" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                 <Label Content="搜索模块名或路径：" Target="{Binding ElementName=SearchBox}" />
                 <TextBox x:Name="SearchBox" Width="340" VerticalContentAlignment="Center" TextChanged="SearchChanged" />
