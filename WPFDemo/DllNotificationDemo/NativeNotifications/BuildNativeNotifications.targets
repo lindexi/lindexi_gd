@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <NativeNotificationProject>$(MSBuildThisFileDirectory)DllNotificationNative.csproj</NativeNotificationProject>
+    <NativeNotificationPublishDir>$(MSBuildThisFileDirectory)bin/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/publish/</NativeNotificationPublishDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(NativeNotificationProject)" ReferenceOutputAssembly="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)NativeNotification.cs" Link="Interop/NativeNotification.cs" />
+    <None Include="$(NativeNotificationPublishDir)DllNotificationNative.dll" Link="DllNotificationNative.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="PublishNativeNotifications" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(NativeNotificationProject)" Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier)"
+             RemoveProperties="SelfContained;PublishAot;PublishSingleFile;PublishDir;OutDir;OutputPath" />
+  </Target>
+</Project>

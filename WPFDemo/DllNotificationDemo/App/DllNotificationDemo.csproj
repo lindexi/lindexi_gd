@@ -9,4 +9,5 @@
   <ItemGroup>
     <PackageReference Include="WpfLab.WpfRuntime" Version="1.1.0" />
   </ItemGroup>
+  <Import Project="../NativeNotifications/BuildNativeNotifications.targets" />
 </Project>

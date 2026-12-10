@@ -23,7 +23,7 @@ public partial class MainWindow : Window
     private readonly DllMonitor _monitor;
     private readonly DispatcherTimer _timer;
     private readonly ModuleLog _log;
-    private readonly object _shutdownGate = new();
+    private readonly Thread _worker;
     private readonly ConcurrentQueue<(ModuleNotification Notification, string? Result)> _display = new();
     private readonly ConcurrentQueue<ModuleRow> _manualReleases = new();
     private volatile bool _closed;
@@ -54,23 +54,34 @@ public partial class MainWindow : Window
         Modules.ItemsSource = _view;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(75) };
         _timer.Tick += DrainNotifications;
-        new Thread(ProcessNotifications)
+        _worker = new Thread(ProcessNotifications)
         {
             IsBackground = true,
-            Name = "DLL notification worker",
-            Priority = ThreadPriority.Highest
-        }.Start();
-        _timer.Start();
+            Name = "DLL notification worker"
+        };
         UpdateStatus();
+        _timer.Start();
+        _worker.Start();
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        lock (_shutdownGate)
+        _closed = true;
+        _timer.Stop();
+        _monitor.WakeWorker();
+        _worker.Join();
+        try
         {
-            _closed = true;
-            _timer.Stop();
-            _monitor.WakeWorker();
+            _monitor.Dispose();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _log.Write(ex.Message);
+            Trace.TraceError(ex.Message);
+        }
+        finally
+        {
+            _log.Complete();
         }
         base.OnClosed(e);
     }
@@ -154,41 +165,30 @@ public partial class MainWindow : Window
 
     private void ProcessNotifications()
     {
-        try
+        while (!_closed)
         {
-            while (!_closed)
+            while (!_closed && _monitor.TryRead(out var notification))
             {
-                while (!_closed && _monitor.TryRead(out var notification))
-                {
-                    if (IsIgnored(notification.Path))
-                        continue;
-
-                    _log.Write($"{(notification.Loaded ? "加载通知" : "卸载通知")} | 0x{notification.Address:X} | {notification.Name} | {notification.Path}");
-                    string? result = null;
-                    if (notification.Loaded && notification.CompletePath && _rules.Contains(notification.Path) && !_closed)
-                        result = ReleaseModule(notification.Path, notification.Address, "自动释放");
-
-                    _display.Enqueue((notification, result));
-                }
-
-                if (!_closed && _manualReleases.TryDequeue(out var row))
-                {
-                    var result = ReleaseModule(row.Path, row.Address, "手动释放");
-                    Dispatcher.BeginInvoke(DispatcherPriority.Background, () => row.EndUnload(result));
+                if (IsIgnored(notification.Path))
                     continue;
-                }
 
-                if (!_closed)
-                    _monitor.WaitForWork();
+                _log.Write($"{(notification.Loaded ? "加载通知" : "卸载通知")} | 0x{notification.Address:X} | {notification.Name} | {notification.Path}");
+                string? result = null;
+                if (notification.Loaded && notification.CompletePath && _rules.Contains(notification.Path) && !_closed)
+                    result = ReleaseModule(notification.Path, notification.Address, "自动释放");
+
+                _display.Enqueue((notification, result));
             }
-        }
-        finally
-        {
-            lock (_shutdownGate)
+
+            if (!_closed && _manualReleases.TryDequeue(out var row))
             {
-                _monitor.Dispose();
-                _log.Complete();
+                var result = ReleaseModule(row.Path, row.Address, "手动释放");
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, () => row.EndUnload(result));
+                continue;
             }
+
+            if (!_closed)
+                _monitor.WaitForWork();
         }
     }
 
