@@ -72,9 +72,13 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp()
     {
-        return AppBuilder.Configure<App>()
+        var builder = AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
+
+        return OperatingSystem.IsWindows()
+            ? builder.With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] })
+            : builder;
     }
 }
