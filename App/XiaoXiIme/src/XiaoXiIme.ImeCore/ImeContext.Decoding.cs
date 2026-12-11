@@ -587,46 +587,52 @@ public sealed partial class ImeContext
             return result;
         }
 
-        var states = new Dictionary<(int Source, bool Shape), DecodedPath>[input.Length + 1];
-        DecodedPath? bestSentence = null;
         var paths = input.Length == 0 ? [] : Edges(0).ToList();
-
-        for (var start = 0; start < input.Length; start++)
+        var hasWholeEntry = paths.Any(path => path.Path.Kind == ImeInterpretationKind.Complete &&
+            path.Path.ConsumedRange.HasValue && path.Path.Segments.Count == 1 && path.Missing == 0);
+        if (!hasWholeEntry && FindBestSentence() is { } sentence)
         {
-            if (start > 0 && states[start] is null)
-            {
-                continue;
-            }
+            paths.Add(sentence);
+        }
 
-            IEnumerable<DecodedPath?> prefixes = start == 0 ? [null] : states[start].Values;
-            foreach (var prefix in prefixes)
-            foreach (var edge in Edges(start))
+        DecodedPath? FindBestSentence()
+        {
+            var states = new Dictionary<(int Source, bool Shape), DecodedPath>[input.Length + 1];
+            DecodedPath? bestSentence = null;
+            for (var start = 0; start < input.Length; start++)
             {
-                if (edge.Path.ConsumedRange is null)
+                if (start > 0 && states[start] is null)
                 {
                     continue;
                 }
 
-                var path = prefix is null ? edge : Combine(prefix, edge);
-                var end = path.Path.CoverageEnd;
-                if (end == input.Length && path.Path.Segments.Count > 1 &&
-                    (bestSentence is null || Compare(path, bestSentence) < 0))
+                IEnumerable<DecodedPath?> prefixes = start == 0 ? [null] : states[start].Values;
+                foreach (var prefix in prefixes)
+                foreach (var edge in Edges(start))
                 {
-                    bestSentence = path;
-                }
+                    if (edge.Path.ConsumedRange is null)
+                    {
+                        continue;
+                    }
 
-                var state = states[end] ??= [];
-                var key = (path.Source, HasShape(path.Path));
-                if (!state.TryGetValue(key, out var previous) || Compare(path, previous) < 0)
-                {
-                    state[key] = path;
+                    var path = prefix is null ? edge : Combine(prefix, edge);
+                    var end = path.Path.CoverageEnd;
+                    if (end == input.Length && path.Path.Segments.Count > 1 &&
+                        (bestSentence is null || Compare(path, bestSentence) < 0))
+                    {
+                        bestSentence = path;
+                    }
+
+                    var state = states[end] ??= [];
+                    var key = (path.Source, HasShape(path.Path));
+                    if (!state.TryGetValue(key, out var previous) || Compare(path, previous) < 0)
+                    {
+                        state[key] = path;
+                    }
                 }
             }
-        }
 
-        if (bestSentence is not null)
-        {
-            paths.Add(bestSentence);
+            return bestSentence;
         }
 
         var orderedGroups = paths.GroupBy
