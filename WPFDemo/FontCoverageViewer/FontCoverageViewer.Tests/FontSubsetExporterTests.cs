@@ -24,6 +24,40 @@ public class FontSubsetExporterTests
     }
 
     [Fact]
+    public void WhenRebuildingCffCharacterMapThenSignatureAndOutlineTableArePreserved()
+    {
+        // Only the table directory and head fields used by KeepOnly are needed here.
+        byte[] font = [.. Convert.FromHexString(
+            "4F54544F0003002000010010" +
+            "43464620000000000000003C00000004" +
+            "636D6170000000000000004000000004" +
+            "68656164000000000000004400000036" +
+            "0100040400000000"), .. new byte[54]];
+
+        byte[] result = TrueTypeCharacterMap.KeepOnly(font, new Dictionary<int, ushort> { [65] = 1 }, false);
+        var tables = TrueTypeCharacterMap.ReadTables(result);
+
+        Assert.Equal((".otf", "01000404"),
+            (TrueTypeCharacterMap.GetExtension(result), Convert.ToHexString(tables[0x43464620].Span)));
+    }
+
+    [Fact]
+    public void WhenOpenTypeHasNoCffTableThenItIsRejected()
+    {
+        byte[] font = Convert.FromHexString("4F54544F0000000000000000");
+
+        Assert.Throws<InvalidDataException>(() => TrueTypeCharacterMap.ReadTables(font));
+    }
+
+    [Fact]
+    public void WhenOpenTypeHasCff2ThenItIsNotTreatedAsStaticCff()
+    {
+        byte[] font = Convert.FromHexString("4F54544F000100100000000043464632000000000000001C0000000102");
+
+        Assert.Throws<NotSupportedException>(() => TrueTypeCharacterMap.ReadTables(font));
+    }
+
+    [Fact]
     public void WhenExportingWindowsConsolasThenOutputExcludesCharactersOutsidePreset()
     {
         string source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "consola.ttf");

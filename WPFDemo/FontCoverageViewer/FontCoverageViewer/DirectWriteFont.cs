@@ -39,7 +39,7 @@ internal static unsafe class DirectWriteFont
             uint faceCount;
             Check(analyze(file, &supported, &fileType, &faceType, &faceCount));
             if (supported == 0 || faceCount != 1)
-                throw new InvalidDataException("请选择包含单个字体面的 TrueType 字体文件。");
+                throw new InvalidDataException("请选择包含单个字体面的 TTF 或 OTF 文件。");
 
             var createFace = (delegate* unmanaged[Stdcall]<nint, int, uint, nint*, uint, int, nint*, int>)VTable(factory)[9];
             Check(createFace(factory, faceType, 1, &file, 0, 0, &face));

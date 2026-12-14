@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace FontCoverageViewer;
@@ -21,7 +22,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "TrueType 字体 (*.ttf)|*.ttf",
+            Filter = "字体文件 (*.ttf;*.otf)|*.ttf;*.otf",
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true)
@@ -40,6 +41,7 @@ public partial class MainWindow : Window
                 RangeGrid.SelectedIndex = 0;
             FontStatus.Text = $"{Path.GetFileName(path)}：{rows.Length:N0} 个范围，{rows.Sum(row => row.Count):N0} 个字符。";
             UpdateInputResults();
+            ApplySampleFont(path);
         }
         catch (COMException ex)
         {
@@ -56,17 +58,67 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplySampleFont(string path)
+    {
+        try
+        {
+            var file = new Uri(path, UriKind.Absolute);
+            var source = new GlyphTypeface(file);
+            foreach (string name in source.FamilyNames.Values.Concat(source.Win32FamilyNames.Values).Distinct())
+            {
+                var family = new FontFamily($"{file.AbsoluteUri}#{name.Replace(",", ",,")}");
+                var typeface = new Typeface(family, source.Style, source.Weight, source.Stretch);
+                // WPF can silently resolve a missing family to a system font.
+                if (!typeface.TryGetGlyphTypeface(out var resolved) ||
+                    !string.Equals(resolved.FontUri.LocalPath, file.LocalPath, StringComparison.OrdinalIgnoreCase) ||
+                    resolved.Weight != source.Weight || resolved.StyleSimulations != StyleSimulations.None)
+                    continue;
+
+                SampleText.FontFamily = family;
+                SampleText.FontWeight = source.Weight;
+                SampleText.FontStyle = source.Style;
+                SampleText.FontStretch = source.Stretch;
+                FontStatus.Text += $" 预览：{name}（字重 {source.Weight.ToOpenTypeWeight()}）。";
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileFormatException or NotSupportedException or COMException)
+        {
+            System.Diagnostics.Trace.TraceWarning("无法预览字体：{0}", ex.Message);
+        }
+
+        SampleText.ClearValue(Control.FontFamilyProperty);
+        SampleText.ClearValue(Control.FontWeightProperty);
+        SampleText.ClearValue(Control.FontStyleProperty);
+        SampleText.ClearValue(Control.FontStretchProperty);
+        FontStatus.Text += " 无法匹配所选字体，输入框使用微软雅黑。";
+    }
+
     private async void ExportSubset_ClickAsync(object sender, RoutedEventArgs e)
     {
         if (_sourcePath is not { } sourcePath)
             return;
 
+        string extension;
+        try
+        {
+            using var stream = File.OpenRead(sourcePath);
+            byte[] header = new byte[4];
+            await stream.ReadExactlyAsync(header);
+            extension = TrueTypeCharacterMap.GetExtension(header);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            MessageBox.Show(this, ex.Message, "导出字体失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
         var dialog = new SaveFileDialog
         {
             Title = "保存 GB2312 字体子集（请使用新文件名）",
-            Filter = "TrueType 字体 (*.ttf)|*.ttf",
-            DefaultExt = ".ttf",
-            FileName = $"{Path.GetFileNameWithoutExtension(sourcePath)}-GB2312.ttf",
+            Filter = $"字体文件 (*{extension})|*{extension}",
+            DefaultExt = extension,
+            FileName = $"{Path.GetFileNameWithoutExtension(sourcePath)}-GB2312{extension}",
             InitialDirectory = Path.GetDirectoryName(sourcePath),
             OverwritePrompt = false
         };

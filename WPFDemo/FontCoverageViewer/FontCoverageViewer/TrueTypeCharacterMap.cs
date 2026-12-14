@@ -6,6 +6,9 @@ namespace FontCoverageViewer;
 internal static class TrueTypeCharacterMap
 {
     private const uint TrueTypeVersion = 0x00010000;
+    private const uint OpenTypeCffVersion = 0x4F54544F; // OTTO
+    private const uint CffTag = 0x43464620; // CFF + space
+    private const uint Cff2Tag = 0x43464632;
     private const uint CmapTag = 0x636D6170;
     private const uint HeadTag = 0x68656164;
     private const uint DsigTag = 0x44534947;
@@ -13,15 +16,24 @@ internal static class TrueTypeCharacterMap
     internal const uint Os2Tag = 0x4F532F32;
     private const uint PostTag = 0x706F7374;
 
+    internal static string GetExtension(ReadOnlySpan<byte> header) =>
+        BinaryPrimitives.TryReadUInt32BigEndian(header, out uint version) ? version switch
+        {
+            TrueTypeVersion => ".ttf",
+            OpenTypeCffVersion => ".otf",
+            _ => throw new InvalidDataException("仅支持单字体面的 TTF 或 OTF 文件。")
+        } : throw new InvalidDataException("字体文件头不完整。");
+
     internal static Dictionary<uint, ReadOnlyMemory<byte>> ReadTables(byte[] font)
     {
-        if (font.Length < 12 || BinaryPrimitives.ReadUInt32BigEndian(font) != TrueTypeVersion)
-            throw new InvalidDataException("只支持带 TrueType 轮廓的单面 TTF 字体。");
+        string extension = GetExtension(font);
+        if (font.Length < 12)
+            throw new InvalidDataException("字体文件头不完整。");
 
         int count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
         int directoryEnd = 12 + count * 16;
         if (directoryEnd > font.Length)
-            throw new InvalidDataException("TTF 表目录不完整。");
+            throw new InvalidDataException("字体表目录不完整。");
 
         var tables = new Dictionary<uint, ReadOnlyMemory<byte>>(count);
         for (int i = 0; i < count; i++)
@@ -32,9 +44,13 @@ internal static class TrueTypeCharacterMap
             uint length = BinaryPrimitives.ReadUInt32BigEndian(entry[12..]);
             if (offset < directoryEnd || (ulong)offset + length > (ulong)font.Length ||
                 !tables.TryAdd(tag, font.AsMemory((int)offset, (int)length)))
-                throw new InvalidDataException("TTF 表目录包含无效条目。");
+                throw new InvalidDataException("字体表目录包含无效条目。");
         }
 
+        if (tables.ContainsKey(Cff2Tag))
+            throw new NotSupportedException("暂不支持 CFF2 轮廓，请选择静态 CFF 格式的 OTF 字体。");
+        if (extension == ".otf" && (!tables.TryGetValue(CffTag, out var cff) || cff.IsEmpty))
+            throw new InvalidDataException("OTF 字体缺少 CFF 轮廓表。");
         return tables;
     }
 
@@ -44,7 +60,7 @@ internal static class TrueTypeCharacterMap
         if (tables.ContainsKey(FvarTag))
             throw new InvalidDataException("裁剪结果仍含可变轴，未保存静态字体。");
         if (!tables.TryGetValue(HeadTag, out var originalHead) || originalHead.Length < 54 || !tables.ContainsKey(CmapTag))
-            throw new InvalidDataException("裁剪后的 TTF 缺少必需的字体表。");
+            throw new InvalidDataException("裁剪结果缺少必需的字体表。");
 
         // Subsetting by glyph can retain aliases or component mappings outside the requested repertoire.
         tables[CmapTag] = BuildCmap(glyphs);
@@ -75,7 +91,7 @@ internal static class TrueTypeCharacterMap
 
         int offset = 12 + tables.Count * 16;
         byte[] result = new byte[checked(offset + tables.Values.Sum(table => Align(table.Length)))];
-        Write32(result, 0, TrueTypeVersion);
+        font.AsSpan(0, 4).CopyTo(result);
         WriteSearchFields(result, 4, tables.Count, 16, tables.Count);
         int entry = 12;
         int headOffset = 0;

@@ -17,7 +17,11 @@ internal static unsafe class FontSubsetExporter
         byte[] source = new byte[checked((int)sourceStream.Length)];
         sourceStream.ReadExactly(source);
         var tables = TrueTypeCharacterMap.ReadTables(source);
+        string extension = TrueTypeCharacterMap.GetExtension(source);
+        if (!string.Equals(Path.GetExtension(destinationPath), extension, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"请使用 {extension} 扩展名保存此字体子集。");
         bool isVariable = tables.TryGetValue(TrueTypeCharacterMap.FvarTag, out var fvar);
+        bool useHarfBuzz = isVariable || extension == ".otf";
         if (!tables.TryGetValue(TrueTypeCharacterMap.Os2Tag, out var os2) || os2.Length < 10)
             throw new InvalidDataException("字体缺少有效的 OS/2 表，无法检查裁剪权限。");
         if ((BinaryPrimitives.ReadUInt16BigEndian(os2.Span[8..]) & RestrictedEmbeddingFlags) != 0)
@@ -27,13 +31,13 @@ internal static unsafe class FontSubsetExporter
         var sourceIndices = DirectWriteFont.ReadGlyphIndices(sourcePath, requested);
         var keep = new List<uint>();
         var missing = new List<int>();
-        var glyphIds = new HashSet<ushort> { 0 };
+        HashSet<ushort>? glyphIds = useHarfBuzz ? null : [0];
         for (int i = 0; i < requested.Length; i++)
         {
             if (sourceIndices[i] != 0)
             {
                 keep.Add(requested[i]);
-                glyphIds.Add(sourceIndices[i]);
+                glyphIds?.Add(sourceIndices[i]);
             }
             else
                 missing.Add((int)requested[i]);
@@ -41,12 +45,12 @@ internal static unsafe class FontSubsetExporter
         if (keep.Count == 0)
             throw new InvalidDataException("原字体不包含此预设中的任何字符。");
 
-        byte[] subset = isVariable
-            ? VariableFontSubset.Create(source, fvar.Span, os2.Span, keep)
-            : CreateSubset(source, glyphIds.Order().ToArray());
+        byte[] subset = glyphIds is not null
+            ? CreateSubset(source, glyphIds.Order().ToArray())
+            : VariableFontSubset.Create(source, keep, isVariable ? VariableFontSubset.ReadRegularAxes(fvar.Span, os2.Span) : []);
         string directory = Path.GetDirectoryName(destinationPath) ?? throw new ArgumentException("需要完整的保存路径。", nameof(destinationPath));
-        string stagingPath = Path.Combine(directory, $".{Guid.NewGuid():N}.ttf");
-        string verifiedPath = Path.Combine(directory, $".{Guid.NewGuid():N}.ttf");
+        string stagingPath = Path.Combine(directory, $".{Guid.NewGuid():N}{extension}");
+        string verifiedPath = Path.Combine(directory, $".{Guid.NewGuid():N}{extension}");
         try
         {
             WriteNewFile(stagingPath, subset);

@@ -10,9 +10,8 @@ internal static unsafe class VariableFontSubset
     private const DllImportSearchPath SearchPath = DllImportSearchPath.SafeDirectories;
     private const CallingConvention Convention = CallingConvention.Cdecl;
 
-    internal static byte[] Create(byte[] source, ReadOnlySpan<byte> fvar, ReadOnlySpan<byte> os2, List<uint> keep)
+    internal static byte[] Create(byte[] source, List<uint> keep, Dictionary<uint, float> axes)
     {
-        var axes = ReadRegularAxes(fvar, os2);
         nint blob = 0, face = 0, input = 0, outputFace = 0, outputBlob = 0;
         try
         {
@@ -22,7 +21,7 @@ internal static unsafe class VariableFontSubset
             face = hb_face_create(blob, 0);
             input = hb_subset_input_create_or_fail();
             if (input == 0 || face == 0)
-                throw new InvalidDataException("无法初始化可变字体裁剪。");
+                throw new InvalidDataException("无法初始化 HarfBuzz 字体裁剪。");
 
             foreach (var (tag, value) in axes)
             {
@@ -38,7 +37,7 @@ internal static unsafe class VariableFontSubset
             // Instancing and Unicode subsetting can be performed in one HarfBuzz pass.
             outputFace = hb_subset_or_fail(face, input);
             if (outputFace == 0)
-                throw new InvalidDataException("HarfBuzz 无法生成 Normal Regular 字体子集。");
+                throw new InvalidDataException("HarfBuzz 无法生成字体子集。");
             outputBlob = hb_face_reference_blob(outputFace);
             byte* result = hb_blob_get_data(outputBlob, out uint length);
             if (result == null || length == 0 || length > int.MaxValue)
