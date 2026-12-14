@@ -35,12 +35,16 @@ public class UnifiedRankingTests
         Assert.Equal("世界", context.QueryInterpretations("shijie").Candidates[0].Candidate.Text);
     }
 
-    [Fact]
-    public void RareWholeEntryDoesNotHaveUnconditionalLengthPriority()
+    [Theory]
+    [InlineData("fullPinyin", "shijie")]
+    [InlineData("xiaoheDoublePinyin", "uijp")]
+    public void CompleteWholeEntrySuppressesFragmentAssemblyEvenAtLowFrequency(string scheme, string input)
     {
-        var context = Create("fullPinyin", 1, false);
+        var context = Create(scheme, 1, false);
+        var candidates = context.QueryInterpretations(input).Candidates;
 
-        Assert.NotEqual("世界", context.QueryInterpretations("shijie").Candidates[0].Candidate.Text);
+        Assert.Equal(("世界", false), (candidates[0].Candidate.Text,
+            candidates.Any(candidate => candidate.Interpretations.Any(path => path.Segments.Count > 1))));
     }
 
     [Fact]

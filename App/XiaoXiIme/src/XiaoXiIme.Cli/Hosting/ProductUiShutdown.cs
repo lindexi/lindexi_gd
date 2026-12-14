@@ -1,6 +1,3 @@
-using System.IO.Pipes;
-using System.Security.Cryptography;
-using System.Text;
 using XiaoXiIme.ImeIpc;
 
 namespace XiaoXiIme.Cli;
@@ -10,11 +7,10 @@ internal static class ProductUiShutdown
     internal static bool Stop(TextWriter error, Action<string>? log = null)
     {
         var serverName = XiaoXiImeIpcOptions.DefaultServerName;
-        var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName + "\0" + serverName)));
-        var pipeName = "XiaoXiIme_ProductUi_" + identity;
         try
         {
-            using var mutex = new Mutex(false, "Local\\" + pipeName);
+            var ipc = new ProductUiIpc(serverName);
+            using var mutex = new Mutex(false, ipc.MutexName);
             if (WaitForExit(mutex, 0))
             {
                 return true;
@@ -22,9 +18,7 @@ internal static class ProductUiShutdown
 
             try
             {
-                using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-                client.Connect(3000);
-                client.WriteByte(2);
+                ipc.SendAsync(ProductUiCommand.Exit).GetAwaiter().GetResult();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TimeoutException)
             {
