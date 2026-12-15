@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 
+using LightTextEditorPlus.Core;
 using LightTextEditorPlus.Core.Document.DocumentEventArgs;
 using LightTextEditorPlus.Core.Document.UndoRedo;
 
@@ -8,16 +9,14 @@ namespace SimpleWrite.Business.TextEditors;
 
 internal sealed class SimpleWriteUndoRedoProvider : ITextEditorUndoRedoProvider
 {
-    private readonly SimpleWriteTextEditor _editor;
     private readonly Stack<ITextOperation> _undoStack = new();
     private readonly Stack<ITextOperation> _redoStack = new();
     private bool _isChangingText;
 
-    internal SimpleWriteUndoRedoProvider(SimpleWriteTextEditor editor)
+    internal SimpleWriteUndoRedoProvider(TextEditorCore textEditorCore)
     {
-        _editor = editor;
-        editor.TextEditorCore.DocumentChanging += OnDocumentChanging;
-        editor.TextEditorCore.DocumentChanged += OnDocumentChanged;
+        textEditorCore.DocumentChanging += OnDocumentChanging;
+        textEditorCore.DocumentChanged += OnDocumentChanged;
     }
 
     private void OnDocumentChanging(object? sender, EventArgs args)
@@ -71,6 +70,5 @@ internal sealed class SimpleWriteUndoRedoProvider : ITextEditorUndoRedoProvider
 
         source.Pop();
         destination.Push(operation);
-        _editor.RefreshMarkdownHighlight();
     }
 }

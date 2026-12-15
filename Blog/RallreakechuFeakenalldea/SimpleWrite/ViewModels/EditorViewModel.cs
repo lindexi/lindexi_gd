@@ -211,7 +211,7 @@ public class EditorViewModel : ViewModelBase
         await textFileReader.ReadToTextEditor(fileInfo, textEditor);
         if (textEditor is SimpleWriteTextEditor simpleWriteTextEditor)
         {
-            simpleWriteTextEditor.ResetUndoRedoHistory();
+            simpleWriteTextEditor.ResetAfterLoadingDocument();
         }
 
         editorModel.SaveStatus = SaveStatus.Saved;
