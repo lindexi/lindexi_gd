@@ -60,6 +60,13 @@
   - 命名空间是否还停留在 `SimpleWrite.Business.*`
   - 辅助类型是否还散落在应用工程，导致库内编译缺少依赖
 
+## 撤销重做与高亮的边界
+
+- `SimpleWriteTextEditor` 通过 `BuildCustomTextEditorUndoRedoProvider` 使用每个编辑器独立的 `SimpleWriteUndoRedoProvider`。快捷键和单条操作仍来自文本库，但历史由产品管理，不走库的默认栈。
+- 入栈要求 `TextChangeOperation` 出现在 `DocumentChanging(Text)` 与 `DocumentChanged` 之间。样式替换也会生成同类型操作，不能仅按操作类型判断；忽略样式时也不能清空重做栈。
+- 回放的字符可能带有历史样式。撤销、重做或成功从磁盘载入后，编辑器在现有后台高亮回调中重建 Markdown 高亮器，按当前正文重新着色。同一轮回调前的多次回放只重建一次，普通输入仍保留现有增量高亮。
+- 首次打开和外部重载成功后清空两栈；保存、另存为、切换标签不清空。编辑粒度和光标落点仍由文本库决定。
+
 ## 适用场景
 
 - 新增文件类型与代码着色支持

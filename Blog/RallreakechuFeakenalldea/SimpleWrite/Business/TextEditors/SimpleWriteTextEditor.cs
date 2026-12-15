@@ -1,9 +1,10 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Skia;
 
 using LightTextEditorPlus;
 using LightTextEditorPlus.Configurations;
+using LightTextEditorPlus.Core.Document.UndoRedo;
 using LightTextEditorPlus.Document;
 using LightTextEditorPlus.Editing;
 using LightTextEditorPlus.Highlighters;
@@ -33,6 +34,7 @@ internal sealed class SimpleWriteTextEditor : TextEditor
         _dispatcherRequiring =
             new AvaloniaTextEditorDispatcherRequiring(ApplyHighlight, Dispatcher.UIThread,
                 DispatcherPriority.Background);
+        _undoRedoProvider = new SimpleWriteUndoRedoProvider(this);
 
         CaretConfiguration.SelectionBrush = new Color(0x9F, 0x26, 0x3F, 0xC7);
         CaretConfiguration.ShowCaretAndSelectionInReadonlyMode = true;
@@ -55,7 +57,26 @@ internal sealed class SimpleWriteTextEditor : TextEditor
 
     }
 
-    private AvaloniaTextEditorDispatcherRequiring _dispatcherRequiring;
+    private readonly AvaloniaTextEditorDispatcherRequiring _dispatcherRequiring;
+    private readonly SimpleWriteUndoRedoProvider _undoRedoProvider;
+    private bool _rebuildMarkdownHighlighter;
+
+    protected override ITextEditorUndoRedoProvider BuildCustomTextEditorUndoRedoProvider() => _undoRedoProvider;
+
+    internal void ResetUndoRedoHistory()
+    {
+        _undoRedoProvider.Clear();
+        RefreshMarkdownHighlight();
+    }
+
+    internal void RefreshMarkdownHighlight()
+    {
+        if (DocumentHighlightDefinition.Category == DocumentHighlightCategory.Markdown)
+        {
+            _rebuildMarkdownHighlighter = true;
+            _dispatcherRequiring.Require();
+        }
+    }
 
     public CommandPatternManager? CommandPatternManager { get; init; }
 
@@ -63,6 +84,7 @@ internal sealed class SimpleWriteTextEditor : TextEditor
     {
         _documentHighlightDefinition = definition;
         DocumentHighlighter = CreateDocumentHighlighter(definition);
+        _rebuildMarkdownHighlighter = false;
         _dispatcherRequiring.Require();
     }
 
@@ -80,6 +102,13 @@ internal sealed class SimpleWriteTextEditor : TextEditor
 
     private void ApplyHighlight()
     {
+        if (_rebuildMarkdownHighlighter)
+        {
+            // Replayed runs can carry old styles even when the cached highlight plan is unchanged.
+            DocumentHighlighter = CreateDocumentHighlighter(DocumentHighlightDefinition);
+            _rebuildMarkdownHighlighter = false;
+        }
+
         if (DocumentHighlighter is {} documentHighlighter)
         {
             documentHighlighter.ApplyHighlight(Text);
