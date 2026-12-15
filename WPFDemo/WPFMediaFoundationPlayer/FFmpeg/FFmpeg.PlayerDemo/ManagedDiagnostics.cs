@@ -71,7 +71,7 @@ internal static partial class ManagedDiagnostics
 
     internal static string RegisterSource(string path)
     {
-        string? fullPath = GetLocalPath(path);
+        string? fullPath = GetFilePath(path);
         string id;
         lock (s_gate)
         {
@@ -86,7 +86,7 @@ internal static partial class ManagedDiagnostics
 
     internal static void RegisterSubtitle(string path)
     {
-        lock (s_gate) RegisterPathLocked(path, GetLocalPath(path), "[subtitle-file]");
+        lock (s_gate) RegisterPathLocked(path, GetFilePath(path), "[subtitle-file]");
     }
 
     private static void RegisterPathLocked(string path, string? fullPath, string replacement)
@@ -95,7 +95,14 @@ internal static partial class ManagedDiagnostics
         if (fullPath != null)
         {
             AddPath(fullPath);
-            AddPath(@"\\?\" + fullPath);
+            if (fullPath.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+                AddPath(@"\\" + fullPath[8..]);
+            else if (fullPath.StartsWith(@"\\?\", StringComparison.Ordinal))
+                AddPath(fullPath[4..]);
+            else if (fullPath.StartsWith(@"\\", StringComparison.Ordinal))
+                AddPath(@"\\?\UNC\" + fullPath[2..]);
+            else
+                AddPath(@"\\?\" + fullPath);
             AddPath(fullPath.Replace('\\', '/'));
             if (Uri.TryCreate(fullPath, UriKind.Absolute, out Uri? fileUri) && fileUri.IsFile)
                 AddPath(fileUri.AbsoluteUri);
@@ -108,52 +115,20 @@ internal static partial class ManagedDiagnostics
         }
     }
 
-    private static string? GetLocalPath(string path)
+    private static string? GetFilePath(string path)
     {
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal) ||
-            UriPattern().IsMatch(path)) return null;
-        try
-        {
-            string fullPath = Path.GetFullPath(path);
-            return fullPath.Length >= 3 && char.IsAsciiLetter(fullPath[0]) && fullPath[1] == ':' && fullPath[2] == '\\' &&
-                !fullPath.AsSpan(3).Contains(':') ? fullPath : null;
-        }
+        if (UriPattern().IsMatch(path)) return null;
+        try { return Path.GetFullPath(path); }
         catch (Exception error) when (error is ArgumentException or NotSupportedException || IsStorageError(error)) { return null; }
     }
 
     private static string DescribeSource(string? path)
     {
-        if (path == null) return "kind=remote-or-unsupported";
+        if (path == null) return "kind=unknown";
         string extension = Path.GetExtension(path);
         if (extension.Length == 0) extension = "(none)";
         else if (extension.Length > 16 || !extension[1..].All(char.IsAsciiLetterOrDigit)) extension = "[redacted]";
-        string description = $"kind=local ext={extension}";
-        try
-        {
-            string root = path[..3];
-            if (new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.CDRom or DriveType.Ram))
-                return $"{description} metadata=non-local-drive";
-
-            // Inspect metadata only. Do not follow reparse points or open a file that playback itself may reject.
-            string current = root;
-            string[] parts = path[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            var attributes = FileAttributes.Directory;
-            foreach (string part in parts)
-            {
-                current = Path.Combine(current, part);
-                attributes = File.GetAttributes(current);
-                if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline | (FileAttributes)0x00440000)) != 0)
-                    return $"{description} attributes={attributes} metadata=link-or-offline";
-            }
-
-            return (attributes & (FileAttributes.Directory | FileAttributes.Device)) == 0
-                ? FormattableString.Invariant($"{description} attributes={attributes} length={new FileInfo(current).Length}")
-                : $"{description} attributes={attributes} metadata=not-regular-file";
-        }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException || IsStorageError(error))
-        {
-            return $"{description} metadataUnavailable={error.GetType().Name} HRESULT=0x{error.HResult:X8}";
-        }
+        return $"kind=file ext={extension}";
     }
 
     internal static void Write(string message)
@@ -186,6 +161,11 @@ internal static partial class ManagedDiagnostics
             foreach (Exception inner in aggregate.InnerExceptions) AppendException(entry, inner, "Aggregate inner exception");
         }
         else if (error.InnerException is { } inner) AppendException(entry, inner, "Inner exception");
+    }
+
+    internal static string Sanitize(string text)
+    {
+        lock (s_gate) return SanitizeLocked(text);
     }
 
     private static string SanitizeLocked(string text)

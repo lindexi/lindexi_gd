@@ -30,6 +30,7 @@ internal sealed unsafe class D3D11Presenter : IDisposable
     private ID3D11Texture2D* _copy;
     private uint _copyWidth, _copyHeight;
     private bool _loggedCopyFallback;
+    private int _lastPresentStatus;
     private int _inputWidth, _inputHeight, _outputWidth, _outputHeight;
 
     internal nint Device => (nint)_device;
@@ -214,8 +215,12 @@ internal sealed unsafe class D3D11Presenter : IDisposable
             if (input != null) input->Release();
         }
 
-        var presentResult = _swapChain->Present(1, 0);
-        Check(presentResult, "Present");
+        const int stillDrawing = unchecked((int)0x887A000A); // DXGI_ERROR_WAS_STILL_DRAWING
+        var presentResult = _swapChain->Present(1, DXGI_PRESENT.DXGI_PRESENT_DO_NOT_WAIT);
+        if (presentResult.Value != stillDrawing) Check(presentResult, "Present");
+        if (presentResult.Value != 0 && presentResult.Value != _lastPresentStatus)
+            Trace.TraceInformation("FFmpeg d3d11.present: frame-not-submitted hresult=0x{0:X8}", presentResult.Value);
+        _lastPresentStatus = presentResult.Value;
         return presentResult.Value == 0;
     }
 

@@ -136,7 +136,9 @@ internal static class Program
         {
             ManagedDiagnostics.Record("Probe.Playback", error);
             // Keep the developer probe report protocol separate from persisted diagnostics and Feedback.
-            Complete(1, $"FAIL {error.GetType().Name}: {error.Message}");
+            var reasons = error is AggregateException aggregate ? aggregate.Flatten().InnerExceptions : [error];
+            string details = string.Join("; ", reasons.Select(reason => $"{reason.GetType().Name}: {reason.Message}").Distinct());
+            Complete(1, ManagedDiagnostics.Sanitize($"FAIL {details}"));
         }
 
         void CheckPlayback(bool ended = false)

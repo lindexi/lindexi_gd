@@ -21,6 +21,7 @@ internal static class Strings
     public static string Fullscreen => Get(nameof(Fullscreen));
     public static string ExitFullscreen => Get(nameof(ExitFullscreen));
     public static string Seek => Get(nameof(Seek));
+    public static string SeekUnavailable => Get(nameof(SeekUnavailable));
 
     internal static string Filter => Get(nameof(Filter));
     internal static string Opening => Get(nameof(Opening));

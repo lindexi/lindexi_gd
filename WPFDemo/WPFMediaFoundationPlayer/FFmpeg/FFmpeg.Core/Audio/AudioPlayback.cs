@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -58,9 +59,17 @@ public sealed class AudioPlayback : IDisposable
             stage = "get-render-client";
             _render = _client.AudioRenderClient;
             stage = "get-stream-volume";
-            _streamVolume = _client.AudioStreamVolume;
-            stage = "set-initial-volume";
-            ApplyVolume(_volume, _muted);
+            try
+            {
+                _streamVolume = _client.AudioStreamVolume;
+                stage = "set-initial-volume";
+                ApplyVolume(_volume, _muted);
+            }
+            catch (COMException error) when ((uint)error.HResult is 0x80004002 or 0x80004001)
+            {
+                Trace.TraceWarning("FFmpeg wasapi.{0}: using PCM volume hresult=0x{1:X8}", stage, error.HResult);
+                _streamVolume = null;
+            }
             stage = "release-endpoint-resources";
             Trace.TraceInformation("FFmpeg wasapi.ready: bufferFrames={0}", _bufferFrames);
         }
@@ -194,7 +203,8 @@ public sealed class AudioPlayback : IDisposable
         int work = PumpWorkLimit;
         while (available > 0)
         {
-            int frames = _decoder.Read(_pcm.AsSpan(0, Math.Min(_pcm.Length, available * AacPcmDecoder.Channels)), ref work);
+            int capacity = Math.Min(_pcm.Length / AacPcmDecoder.Channels, available);
+            int frames = _decoder.Read(_pcm.AsSpan(0, capacity * AacPcmDecoder.Channels), ref work);
             if (frames == 0) break;
 
             var samples = _pcm.AsSpan(0, checked(frames * AacPcmDecoder.Channels));
@@ -202,7 +212,11 @@ public sealed class AudioPlayback : IDisposable
             try
             {
                 if (buffer == 0) throw new InvalidOperationException("WASAPI returned an empty render buffer.");
-                samples.CopyTo(new Span<short>((void*)buffer, samples.Length));
+                var destination = new Span<short>((void*)buffer, samples.Length);
+                if (_streamVolume != null || (!_muted && _volume == 1)) samples.CopyTo(destination);
+                else if (_muted || _volume == 0) destination.Clear();
+                else
+                    for (int i = 0; i < samples.Length; i++) destination[i] = (short)Math.Round(samples[i] * _volume);
             }
             catch (Exception error)
             {
@@ -216,7 +230,7 @@ public sealed class AudioPlayback : IDisposable
             _submittedFrames += frames;
         }
 
-        if (!_running && available < _bufferFrames && (available == 0 || _decoder.IsFinished))
+        if (!_running && available < _bufferFrames)
         {
             client.Start();
             _running = true;

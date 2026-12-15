@@ -9,6 +9,7 @@ internal sealed unsafe class LocalMediaInput : IDisposable
 {
     private const int IoError = 5;
     private const int AccessDenied = 13;
+    private const int Artwork = ffmpeg.AV_DISPOSITION_ATTACHED_PIC | ffmpeg.AV_DISPOSITION_TIMED_THUMBNAILS;
     private readonly avio_alloc_context_read_packet _read;
     private readonly avio_alloc_context_seek _seek;
     private readonly FileStream _file;
@@ -48,27 +49,28 @@ internal sealed unsafe class LocalMediaInput : IDisposable
             AVInputFormat* format = null;
             int score = ffmpeg.av_probe_input_buffer2(_io, &format, hint, null, 0, 0);
             Check(score, stage, "media probe");
-            if (Marshal.PtrToStringUTF8((nint)format->name) == "image2")
+            var name = Marshal.PtrToStringUTF8((nint)format->name);
+            if (name == "image2" || (hint != "input" && score <= ffmpeg.AVPROBE_SCORE_EXTENSION && IsBlocked(format, name)))
             {
-                // Discard the sequence-demuxer hint and allow signature-based single-image pipe demuxers.
-                ffmpeg.avio_flush(_io);
+                // An extension can mask a single-image demuxer or mislabel an otherwise self-contained file.
                 long position = ffmpeg.avio_seek(_io, 0, 0);
                 ThrowCallbackFailure("avio_seek", position);
-                if (position < 0)
+                if (position != 0) throw new IOException("Could not rewind the media input.");
+                AVInputFormat* byContent = null;
+                int contentScore = ffmpeg.av_probe_input_buffer2(_io, &byContent, "input", null, 0, 0);
+                ThrowCallbackFailure(stage, contentScore);
+                if (contentScore == ffmpeg.AVERROR(ffmpeg.ENOMEM)) Check(contentScore, stage, "media probe");
+                if (contentScore >= 0)
                 {
-                    Trace.TraceError("FFmpeg input.avio_seek: result={0} purpose=probe-rewind", position);
-                    throw new IOException("Could not rewind the media input.");
+                    format = byContent;
+                    score = contentScore;
+                    name = Marshal.PtrToStringUTF8((nint)format->name);
+                    hint = "input";
                 }
-                format = null;
-                hint = "input";
-                score = ffmpeg.av_probe_input_buffer2(_io, &format, hint, null, 0, 0);
-                Check(score, stage, "media probe");
             }
             stage = "demuxer-policy";
-            var name = Marshal.PtrToStringUTF8((nint)format->name);
             Trace.TraceInformation("FFmpeg input.probe: demuxer={0} score={1}", name, score);
-            if ((format->flags & ffmpeg.AVFMT_NOFILE) != 0 || name is "hls" or "dash" or "concat" or "sdp" or
-                "rtsp" or "sap" or "smoothstreaming" or "avisynth" or "vapoursynth" or "image2")
+            if (IsBlocked(format, name))
             {
                 Trace.TraceWarning("FFmpeg input.demuxer-policy: reason=blocked-demuxer demuxer={0} flags=0x{1:X}", name, format->flags);
                 throw new NotSupportedException("External media references, playlists, scripts and image sequences are not supported.");
@@ -93,7 +95,14 @@ internal sealed unsafe class LocalMediaInput : IDisposable
                 _context = context;
                 Check(result, stage, "media open");
                 stage = "avformat_find_stream_info";
-                Check(ffmpeg.avformat_find_stream_info(context, null), stage, "stream probe");
+                result = ffmpeg.avformat_find_stream_info(context, null);
+                ThrowCallbackFailure(stage, result);
+                // Optional stream metadata may be incomplete even when a playable stream is available.
+                if ((result == ffmpeg.AVERROR_EOF || result == ffmpeg.AVERROR_INVALIDDATA) &&
+                    (FindVideo(out _) >= 0 || FindAudio(out _) >= 0))
+                    Trace.TraceWarning("FFmpeg input.stream-info: incomplete metadata result={0}", result);
+                else
+                    Check(result, stage, "stream probe");
                 Trace.TraceInformation("FFmpeg input.stream-info: demuxer={0} streams={1} durationUs={2} bitrate={3}",
                     name, context->nb_streams, context->duration, context->bit_rate);
                 for (uint i = 0; i < context->nb_streams; i++)
@@ -137,44 +146,113 @@ internal sealed unsafe class LocalMediaInput : IDisposable
     {
         int result = ffmpeg.av_seek_frame(Context, stream, timestamp, ffmpeg.AVSEEK_FLAG_BACKWARD);
         ThrowCallbackFailure("av_seek_frame", result);
+        if (result == -ffmpeg.EINVAL || result == ffmpeg.AVERROR_EOF || result == -1)
+        {
+            result = ffmpeg.avformat_seek_file(Context, stream, long.MinValue, timestamp, timestamp, 0);
+            ThrowCallbackFailure("avformat_seek_file", result);
+        }
         return result;
     }
 
     internal int FindVideo(out AVCodec* decoder)
     {
         int best = FindBest(AVMediaType.AVMEDIA_TYPE_VIDEO, -1, out decoder);
-        const int artwork = ffmpeg.AV_DISPOSITION_ATTACHED_PIC | ffmpeg.AV_DISPOSITION_TIMED_THUMBNAILS;
-        if (best < 0 || (_context->streams[best]->disposition & artwork) == 0) return best;
-        // Cover art is not a video track. Find a decodable ordinary track if FFmpeg ranked artwork first.
-        best = -1;
-        decoder = null;
-        for (uint i = 0; i < _context->nb_streams; i++)
-        {
-            var stream = _context->streams[i];
-            if (stream->codecpar->codec_type != AVMediaType.AVMEDIA_TYPE_VIDEO || (stream->disposition & artwork) != 0)
-                continue;
-            var candidate = ffmpeg.avcodec_find_decoder(stream->codecpar->codec_id);
-            if (candidate == null) continue;
-            if (best >= 0 && (stream->disposition & ffmpeg.AV_DISPOSITION_DEFAULT) == 0) continue;
-            decoder = candidate;
-            best = (int)i;
-            if ((stream->disposition & ffmpeg.AV_DISPOSITION_DEFAULT) != 0) break;
-        }
-        return best;
+        return best >= 0 && (Context->streams[best]->disposition & Artwork) == 0 ? best
+            : FindFallback(AVMediaType.AVMEDIA_TYPE_VIDEO, Artwork, out decoder);
     }
 
     internal int FindAudio(out AVCodec* decoder)
     {
         int video = FindVideo(out _);
         int audio = FindBest(AVMediaType.AVMEDIA_TYPE_AUDIO, video, out decoder);
-        return audio < 0 && video >= 0 ? FindBest(AVMediaType.AVMEDIA_TYPE_AUDIO, -1, out decoder) : audio;
+        if (audio < 0 && video >= 0) audio = FindBest(AVMediaType.AVMEDIA_TYPE_AUDIO, -1, out decoder);
+        return audio >= 0 ? audio : FindFallback(AVMediaType.AVMEDIA_TYPE_AUDIO, 0, out decoder);
+    }
+
+    internal AVCodecContext* OpenSoftwareDecoder(ref int index, ref AVCodec* decoder, bool singleThread)
+    {
+        var context = Context;
+        var type = context->streams[index]->codecpar->codec_type;
+        int firstError = TryOpenDecoder(index, decoder, singleThread, out var codec);
+        if (firstError >= 0) return codec;
+        if (firstError == -ffmpeg.ENOMEM) Check(firstError, "avcodec_open2", "decoder open");
+        Trace.TraceWarning("FFmpeg input.decoder-open: index={0} result={1}; trying alternate streams", index, firstError);
+
+        for (int i = 0; i < context->nb_streams; i++)
+        {
+            if (i == index) continue;
+            var stream = context->streams[i];
+            if (stream->codecpar->codec_type != type || stream->discard == AVDiscard.AVDISCARD_ALL ||
+                (type == AVMediaType.AVMEDIA_TYPE_VIDEO && (stream->disposition & Artwork) != 0)) continue;
+            var candidate = ffmpeg.avcodec_find_decoder(stream->codecpar->codec_id);
+            if (candidate == null) continue;
+            int result = TryOpenDecoder(i, candidate, singleThread, out codec);
+            if (result == -ffmpeg.ENOMEM) Check(result, "avcodec_open2", "decoder open");
+            if (result < 0) continue;
+            index = i;
+            decoder = candidate;
+            return codec;
+        }
+        Check(firstError, "avcodec_open2", "decoder open");
+        return null;
+    }
+
+    private int TryOpenDecoder(int index, AVCodec* decoder, bool singleThread, out AVCodecContext* opened)
+    {
+        opened = null;
+        var stream = Context->streams[index];
+        if (stream->time_base.num <= 0 || stream->time_base.den <= 0) return -ffmpeg.EINVAL;
+        var codec = ffmpeg.avcodec_alloc_context3(decoder);
+        if (codec == null) throw new OutOfMemoryException();
+        try
+        {
+            int result = ffmpeg.avcodec_parameters_to_context(codec, stream->codecpar);
+            if (result < 0) return result;
+            codec->pkt_timebase = stream->time_base;
+            if (singleThread) codec->thread_count = 1;
+            result = ffmpeg.avcodec_open2(codec, decoder, null);
+            if (result >= 0) opened = codec;
+            return result;
+        }
+        finally
+        {
+            if (opened == null) ffmpeg.avcodec_free_context(&codec);
+        }
     }
 
     internal TimeSpan GetDuration(AVStream* stream)
     {
-        long duration = Context->duration;
-        return duration > 0 ? TimeSpan.FromMicroseconds(duration)
-            : stream->duration > 0 ? TimeSpan.FromSeconds(stream->duration * ffmpeg.av_q2d(stream->time_base)) : TimeSpan.Zero;
+        double seconds = Context->duration / (double)ffmpeg.AV_TIME_BASE;
+        if (IsValidDuration(seconds)) return TimeSpan.FromSeconds(seconds);
+        seconds = stream->duration * ffmpeg.av_q2d(stream->time_base);
+        return stream->duration > 0 && IsValidDuration(seconds) ? TimeSpan.FromSeconds(seconds) : TimeSpan.Zero;
+    }
+
+    private static bool IsValidDuration(double seconds) => seconds > 0 && seconds < TimeSpan.MaxValue.TotalSeconds;
+
+    private static bool IsBlocked(AVInputFormat* format, string? name) =>
+        (format->flags & ffmpeg.AVFMT_NOFILE) != 0 || name is "hls" or "dash" or "concat" or "sdp" or
+        "rtsp" or "sap" or "smoothstreaming" or "avisynth" or "vapoursynth" or "image2";
+
+    private int FindFallback(AVMediaType type, int excludedDispositions, out AVCodec* decoder)
+    {
+        var context = Context;
+        int best = -1;
+        decoder = null;
+        for (uint i = 0; i < context->nb_streams; i++)
+        {
+            var stream = context->streams[i];
+            if (stream->codecpar->codec_type != type || (stream->disposition & excludedDispositions) != 0 ||
+                stream->discard == AVDiscard.AVDISCARD_ALL) continue;
+            bool isDefault = (stream->disposition & ffmpeg.AV_DISPOSITION_DEFAULT) != 0;
+            if (best >= 0 && !isDefault) continue;
+            var candidate = ffmpeg.avcodec_find_decoder(stream->codecpar->codec_id);
+            if (candidate == null) continue;
+            decoder = candidate;
+            best = (int)i;
+            if (isDefault) break;
+        }
+        return best;
     }
 
     private int FindBest(AVMediaType type, int relatedStream, out AVCodec* decoder)

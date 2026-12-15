@@ -9,7 +9,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
-using FFmpeg.Core;
 using Microsoft.Win32;
 
 namespace FFmpeg.PlayerDemo;
@@ -26,6 +25,8 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
     private readonly DispatcherTimer _progressTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private PlaybackState _state;
     private readonly string? _initialSource;
+    private bool _contentReady;
+    private TimeSpan _seekDuration;
     private string? _path;
     private string? _sourceId;
     private Slider? _progress;
@@ -37,13 +38,13 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
 
     public bool HasSession => _state is PlaybackState.Playing or PlaybackState.Paused or PlaybackState.Ended;
     public bool IsPlaying => _state == PlaybackState.Playing;
-    public bool CanSeek => HasSession && Player.Duration > TimeSpan.Zero;
+    public bool CanSeek => HasSession && _seekDuration > TimeSpan.Zero;
     public bool IsMuted => Player.IsMuted;
     public bool IsLooping { get; private set; }
     public bool IsFullscreen => _previousWindow.HasValue;
     public bool HasError => _state == PlaybackState.Failed;
     public string StatusText { get; private set; } = string.Empty;
-    public string TimeText { get; private set; } = "00:00:00 / 00:00:00";
+    public string TimeText { get; private set; } = $"00:00:00 / {Strings.Get("UnknownDuration")}";
 
     public double Volume
     {
@@ -92,37 +93,43 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OpenPath(string path, string origin)
     {
-        _sourceVersion++;
-        if (!string.Equals(_path, path, StringComparison.OrdinalIgnoreCase)) SetSubtitle(null);
+        CancelSubtitleLoad();
+        _scrubbing = false;
+        _seekDuration = TimeSpan.Zero;
+        ShowToolNotice(null);
+        if (!string.Equals(_path, path, StringComparison.Ordinal)) SetSubtitle(null);
         _path = path;
         _sourceId = ManagedDiagnostics.RegisterSource(path);
         _firstFrameSeen = false;
         if (RunPlaybackAction("Playback.Open", () => Player.Play(path), $"origin={origin}"))
         {
             LogAction("Playback.Opened", Player.HasVideo ? "rendererPolicy=D3D11VA/software-fallback" : "renderer=audio-only/WASAPI");
-            SetPlaybackState(PlaybackState.Playing, Player.HasVideo ? Strings.Opening : string.Empty);
+            SetPlaybackState(PlaybackState.Playing, Player.HasVideo && !_firstFrameSeen ? Strings.Opening : string.Empty);
+            RememberMedia(path);
         }
     }
 
     /// <inheritdoc />
     protected override void OnContentRendered(EventArgs e)
     {
-        if (_progress == null)
+        base.OnContentRendered(e);
+        if (_contentReady || _closing) return;
+        _contentReady = true;
+        RunToolAction("Window.AttachTools", () =>
         {
             Surface.ApplyTemplate();
+            if (Surface.Template?.FindName("PART_Progress", Surface) is Slider progress)
+            {
+                _progress = progress;
+                progress.IsMoveToPointEnabled = true;
+                progress.ValueChanged += OnProgressChanged;
+                progress.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(OnScrubStarted));
+                progress.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OnScrubCompleted));
+            }
             AttachToolbarMenus();
-            _progress = (Slider)Surface.Template.FindName("PART_Progress", Surface);
-            _progress.IsMoveToPointEnabled = true;
-            _progress.ValueChanged += OnProgressChanged;
-            _progress.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(OnScrubStarted));
-            _progress.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(OnScrubCompleted));
-            Surface.Focus();
-            UpdateProgress();
-            ManagedDiagnostics.Write("Window.Ready");
-            if (_initialSource is { } path) OpenPath(path, "startup");
-        }
-
-        base.OnContentRendered(e);
+        });
+        ManagedDiagnostics.Write("Window.Ready");
+        if (!string.IsNullOrWhiteSpace(_initialSource)) OpenPath(_initialSource, "startup");
     }
 
     /// <inheritdoc />
@@ -133,23 +140,10 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         _progressTimer.Stop();
         try
         {
-            try { _windowLifetime.Cancel(); }
-            finally { _windowLifetime.Dispose(); }
+            CancelSubtitleLoad();
+            Player.Dispose();
         }
-        catch (Exception error)
-        {
-            ManagedDiagnostics.Record("Window.CancelOperations", error);
-        }
-        finally
-        {
-            try { Player.Dispose(); }
-            catch (Exception error)
-            {
-                ManagedDiagnostics.Record("Window.DisposePlayer", error);
-                throw;
-            }
-            finally { base.OnClosed(e); }
-        }
+        finally { base.OnClosed(e); }
     }
 
     private void Bind(RoutedCommand command, Action action, Func<bool>? canExecute = null)
@@ -164,7 +158,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         string path;
         try
         {
-            var dialog = new OpenFileDialog { Filter = Strings.Filter };
+            var dialog = new OpenFileDialog { Title = Strings.Get("OpenFileTitle"), Filter = Strings.Filter, AddExtension = false };
             if (dialog.ShowDialog(this) != true)
             {
                 LogAction("Media.OpenDialog.Cancelled");
@@ -175,7 +169,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         catch (Exception error) when (IsFileOperationError(error))
         {
             ManagedDiagnostics.Record("Media.OpenDialog", error);
-            ShowToolMessage(Strings.Open, "MediaOpenFailed");
+            ShowToolNotice("MediaOpenFailed");
             return;
         }
 
@@ -204,7 +198,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
     private void StopPlayback()
     {
         if (!RunPlaybackAction("Playback.Stop", Player.Stop)) return;
-        _sourceVersion++;
+        CancelSubtitleLoad();
         SetPlaybackState(PlaybackState.Stopped);
     }
 
@@ -241,7 +235,11 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         LogAction("Playback.State");
         if (IsPlaying) _progressTimer.Start();
         else _progressTimer.Stop();
-        if (!HasSession) _scrubbing = false;
+        if (!HasSession)
+        {
+            _seekDuration = TimeSpan.Zero;
+            _scrubbing = false;
+        }
         NotifyPropertyChanged(nameof(HasSession));
         NotifyPropertyChanged(nameof(ShowCaptions));
         NotifyPropertyChanged(nameof(HasError));
@@ -257,17 +255,33 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         if (StatusText == status) return;
         StatusText = status;
         NotifyPropertyChanged(nameof(StatusText));
-        if (status.Length != 0 && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged) &&
-            Surface.Template.FindName("Status", Surface) is TextBlock text)
+        AnnounceNotice("Status", status);
+    }
+
+    private void AnnounceNotice(string part, string text)
+    {
+        if (text.Length == 0) return;
+        RunToolAction("Window.StatusAnnouncement", () =>
         {
-            UIElementAutomationPeer.CreatePeerForElement(text)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-        }
+            if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged) &&
+                Surface.Template?.FindName(part, Surface) is TextBlock element)
+                UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        });
     }
 
     private void UpdateProgress()
     {
         TimeSpan position = HasSession ? Player.Position : TimeSpan.Zero;
-        TimeSpan duration = HasSession ? Player.Duration : TimeSpan.Zero;
+        TimeSpan reported = HasSession ? Player.Duration : TimeSpan.Zero;
+        // The backend also reports elapsed time as a lower bound when duration metadata is missing.
+        TimeSpan duration = reported > position || _state == PlaybackState.Ended ? reported
+            : position <= _seekDuration ? _seekDuration : TimeSpan.Zero;
+        if (duration != _seekDuration)
+        {
+            _seekDuration = duration;
+            NotifyPropertyChanged(nameof(CanSeek));
+        }
+        if (!CanSeek) _scrubbing = false;
         UpdateCaption(position);
         if (_progress is { } progress)
         {
@@ -281,13 +295,13 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
                 try
                 {
                     progress.Maximum = duration > TimeSpan.Zero ? duration.TotalSeconds : 1;
-                    progress.Value = position.TotalSeconds;
+                    progress.Value = CanSeek ? position.TotalSeconds : 0;
                 }
                 finally { _updatingProgress = false; }
             }
         }
 
-        string time = $"{Format(position)} / {Format(duration)}";
+        string time = $"{Format(position)} / {(duration > TimeSpan.Zero ? Format(duration) : Strings.Get("UnknownDuration"))}";
         if (TimeText == time) return;
         TimeText = time;
         NotifyPropertyChanged(nameof(TimeText));
@@ -297,22 +311,27 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Seek(double seconds)
     {
-        if (!CanSeek) return;
-        TimeSpan target = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, Player.Duration.TotalSeconds));
-        if (!RunPlaybackAction("Playback.Seek", () => Player.Seek(target), $"target={target:c}")) return;
-        if (_state == PlaybackState.Ended) SetPlaybackState(PlaybackState.Paused);
+        if (!HasSession || !double.IsFinite(seconds)) return;
+        double maximum = (TimeSpan.MaxValue - TimeSpan.FromMinutes(1)).TotalSeconds;
+        if (CanSeek) maximum = Math.Min(maximum, _seekDuration.TotalSeconds);
+        TimeSpan target = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, maximum));
+        TimeSpan previous = Player.Position;
+        if (target != previous && !RunPlaybackAction("Playback.Seek", () => Player.Seek(target), $"target={target:c}")) return;
+        // A declined seek retains the old streams and position; keep the ended state in that case.
+        if (_state == PlaybackState.Ended && Player.Position != previous) SetPlaybackState(PlaybackState.Paused);
         else UpdateProgress();
     }
 
     private void OnProgressChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_updatingProgress) return;
+        if (_updatingProgress || !CanSeek) return;
         if (_scrubbing) UpdateProgress();
         else Seek(e.NewValue);
     }
 
     private void OnScrubStarted(object sender, DragStartedEventArgs e)
     {
+        if (!CanSeek) return;
         _scrubbing = true;
         LogAction("Playback.Scrub.Start");
     }
@@ -358,12 +377,12 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         base.OnPreviewKeyDown(e);
         if (e.Handled || Keyboard.Modifiers != ModifierKeys.None) return;
         var focused = e.OriginalSource;
-        if (Surface.Template.FindName("Rate", Surface) is ComboBox rate &&
+        if (Surface.Template?.FindName("Rate", Surface) is ComboBox rate &&
             (rate.IsKeyboardFocusWithin || rate.IsDropDownOpen)) return;
 
         Action? action = e.Key switch
         {
-            Key.Escape when _scrubbing && _progress?.Template.FindName("PART_Track", _progress)
+            Key.Escape when _scrubbing && _progress?.Template?.FindName("PART_Track", _progress)
                 is Track { Thumb: { IsDragging: true } thumb } => thumb.CancelDrag,
             Key.Escape when IsFullscreen && !e.IsRepeat => ToggleFullscreen,
             Key.M when !e.IsRepeat => ToggleMute,
@@ -382,28 +401,32 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnMediaDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = GetDroppedFile(e) != null ? e.AllowedEffects & DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = ReadFileDrop(e, data => data.GetDataPresent(DataFormats.FileDrop, autoConvert: false))
+            ? e.AllowedEffects & DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void OnMediaDrop(object sender, DragEventArgs e)
     {
-        if (GetDroppedFile(e) is { } path) OpenPath(path, "drop");
-        else LogAction("Media.Drop.Rejected");
         e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        if ((e.AllowedEffects & DragDropEffects.Copy) != 0 && ReadFileDrop(e, data =>
+                (data.GetData(DataFormats.FileDrop, autoConvert: false) as string[])?
+                    .FirstOrDefault(path => !string.IsNullOrWhiteSpace(path))) is { } path)
+        {
+            e.Effects = DragDropEffects.Copy;
+            OpenPath(path, "drop");
+        }
+        else LogAction("Media.Drop.Rejected");
     }
 
-    private static string? GetDroppedFile(DragEventArgs e)
+    private static T? ReadFileDrop<T>(DragEventArgs e, Func<IDataObject, T> read)
     {
-        try
-        {
-            return e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } paths &&
-                !string.IsNullOrWhiteSpace(paths[0]) ? paths[0] : null;
-        }
-        catch (Exception error) when (IsFileOperationError(error))
+        try { return read(e.Data); }
+        catch (Exception error) when (IsFileOperationError(error) || error is Win32Exception)
         {
             ManagedDiagnostics.Record("Media.DropData", error);
-            return null;
+            return default;
         }
     }
 
@@ -436,15 +459,18 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
             throw;
         }
 
-        _sourceVersion++;
+        CancelSubtitleLoad();
         _lastFailureType = error.GetType().Name;
-        SetPlaybackState(PlaybackState.Failed,
-            Strings.Get(error is UnsupportedLocalMediaPathException ? "LocalMediaPathUnsupported" : "PlaybackFailed"));
+        SetPlaybackState(PlaybackState.Failed, Strings.Get("PlaybackFailed"));
     }
 
-    internal static bool IsPlaybackError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
-        InvalidOperationException or NotSupportedException or DllNotFoundException or BadImageFormatException or
-        EntryPointNotFoundException or Win32Exception or ExternalException;
+    internal static bool IsPlaybackError(Exception error) => error switch
+    {
+        AggregateException aggregate => aggregate.InnerExceptions.Count > 0 && aggregate.InnerExceptions.All(IsPlaybackError),
+        _ => error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
+            InvalidOperationException or NotSupportedException or DllNotFoundException or BadImageFormatException or
+            EntryPointNotFoundException or Win32Exception or ExternalException
+    };
 
     private void NotifyPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

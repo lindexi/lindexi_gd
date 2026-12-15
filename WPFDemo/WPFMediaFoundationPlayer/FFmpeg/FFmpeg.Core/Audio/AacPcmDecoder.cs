@@ -35,6 +35,7 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
     private bool _hasPcmTimestamp;
     private bool _draining;
     private bool _codecFinished;
+    private bool _framePending;
 
     internal AacPcmDecoder(string path, TimeSpan startPosition)
     {
@@ -51,6 +52,7 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
                 Dispose();
                 return;
             }
+            _codec = _media.OpenSoftwareDecoder(ref _streamIndex, ref codec, singleThread: false);
             var stream = _input->streams[_streamIndex];
             var parameters = stream->codecpar;
             Trace.TraceInformation("FFmpeg audio.select: index={0} codec={1} decoder={2} sampleRate={3} channels={4} sampleFormat={5} profile={6} timeBase={7}/{8}",
@@ -58,14 +60,10 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
                 parameters->ch_layout.nb_channels, (AVSampleFormat)parameters->format, parameters->profile, stream->time_base.num, stream->time_base.den);
             Duration = _media.GetDuration(stream);
 
-            _codec = ffmpeg.avcodec_alloc_context3(codec);
             _packet = ffmpeg.av_packet_alloc();
             _frame = ffmpeg.av_frame_alloc();
-            if (_codec == null || _packet == null || _frame == null) throw new OutOfMemoryException();
-            Check(ffmpeg.avcodec_parameters_to_context(_codec, stream->codecpar), nameof(ffmpeg.avcodec_parameters_to_context));
+            if (_packet == null || _frame == null) throw new OutOfMemoryException();
             _timeBase = stream->time_base;
-            _codec->pkt_timebase = _timeBase;
-            Check(ffmpeg.avcodec_open2(_codec, codec, null), nameof(ffmpeg.avcodec_open2));
 
             long origin = _input->start_time != ffmpeg.AV_NOPTS_VALUE
                 ? ffmpeg.av_rescale_q(_input->start_time, s_microsecondTimeBase, s_sampleTimeBase)
@@ -99,7 +97,7 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
 
     internal int Read(Span<short> destination, ref int work)
     {
-        if (!HasAudio) return 0;
+        if (!HasAudio || destination.Length < Channels) return 0;
         ObjectDisposedException.ThrowIf(_codec == null, this);
         while (!IsFinished)
         {
@@ -142,16 +140,17 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
             return;
         }
 
-        int result = ffmpeg.avcodec_receive_frame(_codec, _frame);
+        int result = _framePending ? 0 : ffmpeg.avcodec_receive_frame(_codec, _frame);
         if (result == 0)
         {
             try
             {
-                ConvertFrame();
+                _framePending = false;
+                _framePending = !ConvertFrame();
             }
             finally
             {
-                ffmpeg.av_frame_unref(_frame);
+                if (!_framePending) ffmpeg.av_frame_unref(_frame);
             }
             return;
         }
@@ -198,13 +197,32 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
         internal AVChannelLayout ChannelLayout;
     }
 
-    private void ConvertFrame()
+    private bool ConvertFrame()
     {
-        if (_frame->nb_samples == 0) return;
-        if (_frame->decode_error_flags != 0)
-            throw new InvalidDataException($"FFmpeg reported audio frame errors: {_frame->decode_error_flags}.");
-
+        if (_frame->nb_samples == 0) return true;
         var layout = IntPtr.Size == 4 ? &((FrameTail*)&_frame->opaque_ref)->ChannelLayout : &_frame->ch_layout;
+        var format = (AVSampleFormat)_frame->format;
+        int channels = layout->nb_channels;
+        int bytesPerSample = ffmpeg.av_get_bytes_per_sample(format);
+        if (_frame->nb_samples < 0 || _frame->sample_rate <= 0 || bytesPerSample <= 0 ||
+            channels <= 0 || _frame->extended_data == null || ffmpeg.av_channel_layout_check(layout) != 1)
+            throw new InvalidDataException("Invalid decoded audio frame.");
+
+        bool planar = ffmpeg.av_sample_fmt_is_planar(format) != 0;
+        int planes = planar ? channels : 1;
+        ulong planeBytes = checked((ulong)_frame->nb_samples * (uint)bytesPerSample * (uint)(planar ? 1 : channels));
+        for (int i = 0; i < planes; i++)
+        {
+            byte* data = _frame->extended_data[i];
+            var buffer = ffmpeg.av_frame_get_plane_buffer(_frame, i);
+            // AutoGen exposes AVBufferRef.size as ulong; the native field is size_t.
+            ulong size = buffer == null ? 0 : IntPtr.Size == 4 ? *(uint*)&buffer->size : buffer->size;
+            if (buffer == null || data == null || (nuint)data < (nuint)buffer->data ||
+                (ulong)((nuint)data - (nuint)buffer->data) > size ||
+                planeBytes > size - (ulong)((nuint)data - (nuint)buffer->data))
+                throw new InvalidDataException("Decoded audio plane exceeds its buffer.");
+        }
+
         AVChannelLayout defaultLayout = default;
         if (layout->order == AVChannelOrder.AV_CHANNEL_ORDER_UNSPEC && layout->nb_channels > 0)
         {
@@ -213,6 +231,16 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
         }
         fixed (AVChannelLayout* source = &_sourceLayout)
         {
+            if (_resampler != null && (_sourceRate != _frame->sample_rate || _sourceFormat != _frame->format ||
+                ffmpeg.av_channel_layout_compare(source, layout) != 0))
+            {
+                // Keep the decoded frame alive until all PCM from the old configuration is consumed.
+                if (Convert(null, 0, _nextPcmFrame) > 0) return false;
+                var previous = _resampler;
+                _resampler = null;
+                ffmpeg.swr_free(&previous);
+                ffmpeg.av_channel_layout_uninit(source);
+            }
             if (_resampler == null)
             {
                 Check(ffmpeg.av_channel_layout_copy(source, layout), nameof(ffmpeg.av_channel_layout_copy));
@@ -227,15 +255,11 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
                 Check(result, nameof(ffmpeg.swr_alloc_set_opts2));
                 Check(ffmpeg.swr_init(_resampler), nameof(ffmpeg.swr_init));
             }
-            else if (_sourceRate != _frame->sample_rate || _sourceFormat != _frame->format ||
-                ffmpeg.av_channel_layout_compare(source, layout) != 0)
-            {
-                throw new NotSupportedException("Changes to the audio sample format during playback are not supported.");
-            }
+
         }
 
         long start = _nextPcmFrame;
-        long timestamp = _frame->best_effort_timestamp;
+        long timestamp = _frame->best_effort_timestamp != ffmpeg.AV_NOPTS_VALUE ? _frame->best_effort_timestamp : _frame->pts;
         if (timestamp != ffmpeg.AV_NOPTS_VALUE)
         {
             long timestampStart = checked(ToPcmFrame(timestamp) - _targetFrame - ffmpeg.swr_get_delay(_resampler, SampleRate));
@@ -250,6 +274,7 @@ internal sealed unsafe class AacPcmDecoder : IDisposable
         }
         _hasPcmTimestamp = true;
         Convert(_frame->extended_data, _frame->nb_samples, start);
+        return true;
     }
 
     private int Convert(byte** input, int inputFrames, long start)
