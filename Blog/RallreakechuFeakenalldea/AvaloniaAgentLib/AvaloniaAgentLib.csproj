@@ -24,8 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\SemanticKernelSamples\AgentLib\AgentLib\AgentLib.csproj" />
-    <ProjectReference Include="..\..\SemanticKernelSamples\Microsoft.Agents.AI.Extensions\src\Microsoft.Extensions.AI.DeepSeek\Microsoft.Extensions.AI.DeepSeek.csproj" />
+    <ProjectReference Include="..\..\PrismCodingAgent\Code\Lib\AgentLib\AgentLib\AgentLib.csproj" />
+    <ProjectReference Include="..\..\PrismCodingAgent\Code\Lib\Microsoft.Agents.AI.Extensions\src\Microsoft.Extensions.AI.DeepSeek\Microsoft.Extensions.AI.DeepSeek.csproj" />
   </ItemGroup>
 
   <ItemGroup>

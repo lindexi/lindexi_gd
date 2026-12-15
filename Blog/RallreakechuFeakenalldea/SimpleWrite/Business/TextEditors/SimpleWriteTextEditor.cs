@@ -1,9 +1,10 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Skia;
 
 using LightTextEditorPlus;
 using LightTextEditorPlus.Configurations;
+using LightTextEditorPlus.Core.Document.UndoRedo;
 using LightTextEditorPlus.Document;
 using LightTextEditorPlus.Editing;
 using LightTextEditorPlus.Highlighters;
@@ -33,6 +34,7 @@ internal sealed class SimpleWriteTextEditor : TextEditor
         _dispatcherRequiring =
             new AvaloniaTextEditorDispatcherRequiring(ApplyHighlight, Dispatcher.UIThread,
                 DispatcherPriority.Background);
+        _undoRedoProvider = new SimpleWriteUndoRedoProvider(TextEditorCore);
 
         CaretConfiguration.SelectionBrush = new Color(0x9F, 0x26, 0x3F, 0xC7);
         CaretConfiguration.ShowCaretAndSelectionInReadonlyMode = true;
@@ -55,7 +57,17 @@ internal sealed class SimpleWriteTextEditor : TextEditor
 
     }
 
-    private AvaloniaTextEditorDispatcherRequiring _dispatcherRequiring;
+    private readonly AvaloniaTextEditorDispatcherRequiring _dispatcherRequiring;
+    private readonly SimpleWriteUndoRedoProvider _undoRedoProvider;
+    private bool _rebuildDocumentHighlighter;
+
+    protected override ITextEditorUndoRedoProvider BuildCustomTextEditorUndoRedoProvider() => _undoRedoProvider;
+
+    internal void ResetAfterLoadingDocument()
+    {
+        _undoRedoProvider.Clear();
+        RequestHighlight(rebuildHighlighter: true);
+    }
 
     public CommandPatternManager? CommandPatternManager { get; init; }
 
@@ -63,6 +75,7 @@ internal sealed class SimpleWriteTextEditor : TextEditor
     {
         _documentHighlightDefinition = definition;
         DocumentHighlighter = CreateDocumentHighlighter(definition);
+        _rebuildDocumentHighlighter = false;
         _dispatcherRequiring.Require();
     }
 
@@ -75,11 +88,24 @@ internal sealed class SimpleWriteTextEditor : TextEditor
 
     private void TextEditorCore_TextChanged(object? sender, EventArgs e)
     {
+        RequestHighlight(rebuildHighlighter: TextEditorCore.IsUndoRedoMode);
+    }
+
+    private void RequestHighlight(bool rebuildHighlighter)
+    {
+        _rebuildDocumentHighlighter |= rebuildHighlighter;
         _dispatcherRequiring.Require();
     }
 
     private void ApplyHighlight()
     {
+        if (_rebuildDocumentHighlighter)
+        {
+            // Restored or replaced runs may no longer match the previous highlighter state.
+            DocumentHighlighter = CreateDocumentHighlighter(DocumentHighlightDefinition);
+            _rebuildDocumentHighlighter = false;
+        }
+
         if (DocumentHighlighter is {} documentHighlighter)
         {
             documentHighlighter.ApplyHighlight(Text);
