@@ -23,6 +23,7 @@
             <Button x:Name="ExportSubsetButton" Content="裁剪为 GB2312 子集…" Padding="12,5" Margin="0,0,12,0"
                     IsEnabled="False" Click="ExportSubset_ClickAsync"
                     ToolTip="保留 GB2312 一级、二级汉字以及 ASCII 可打印字符和常用中文标点" />
+            <Button Content="字体尺寸…" Padding="12,5" Margin="0,0,12,0" Click="FontMetrics_Click" />
             <TextBlock x:Name="FontStatus" VerticalAlignment="Center" TextWrapping="Wrap" Text="请选择一个 TTF 或 OTF 字体文件。" />
         </DockPanel>
         <Grid Grid.Row="1">

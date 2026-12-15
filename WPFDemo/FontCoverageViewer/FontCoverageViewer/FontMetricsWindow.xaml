@@ -1,0 +1,40 @@
+<Window x:Class="FontCoverageViewer.FontMetricsWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="字体预览与尺寸" Width="800" Height="510" MinWidth="640" MinHeight="430"
+        WindowStartupLocation="CenterOwner" Language="zh-CN">
+    <Window.Resources>
+        <OpenFileDialog x:Key="FontDialog" Filter="字体文件 (*.ttf;*.otf)|*.ttf;*.otf" xmlns="clr-namespace:Microsoft.Win32;assembly=PresentationFramework" />
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <DockPanel>
+            <Button Content="打开字体文件…" Padding="10,4" Click="OpenFont_Click" />
+            <TextBox DockPanel.Dock="Right" x:Name="SizeInput" Width="72" Padding="5" Text="10" TextChanged="SizeInput_TextChanged" />
+            <Label DockPanel.Dock="Right" Content="FontSize (DIP)" Target="{Binding ElementName=SizeInput}" Margin="12,0,0,0" />
+            <ComboBox x:Name="InstalledFonts" Margin="12,0,0,0" VerticalContentAlignment="Center" SelectionChanged="InstalledFonts_SelectionChanged" />
+        </DockPanel>
+        <StackPanel Grid.Row="1" Margin="0,8">
+            <TextBlock x:Name="Status" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="InvalidSize" Visibility="Collapsed" Text="请输入 1 至 1000 之间的字号。" />
+        </StackPanel>
+        <TextBox Grid.Row="2" x:Name="PreviewText" Padding="8" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontSize="10"
+                 Text="上午十点，阳光穿过窗户，照在桌上的第 3 本书上。翻开第一页，上面写着：“今天，你发现了什么？”&#10;At 10:30, Max marked the spot with an X. Was it box #7 or #8?&#10;十 X x　0123456789　，。！？；：、（）　.,!?;: + - = 50%" />
+        <TextBlock Grid.Row="3" Margin="0,12,0,6" TextWrapping="Wrap" Text="按字形轮廓的外接矩形测量，不含排版留白。1 DIP = 1/96 英寸。预览可回退到其他字体，测量仅使用所选字体。" />
+        <DataGrid Grid.Row="4" x:Name="Metrics" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" CanUserResizeRows="False" RowHeight="30" ColumnHeaderHeight="30">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="字符" Binding="{Binding Character}" Width="*" />
+                <DataGridTextColumn Header="宽度 (DIP)" Binding="{Binding Width, StringFormat=F4, TargetNullValue=缺字}" Width="*" />
+                <DataGridTextColumn Header="高度 (DIP)" Binding="{Binding Height, StringFormat=F4, TargetNullValue=缺字}" Width="*" />
+                <DataGridTextColumn Header="宽度 / FontSize" Binding="{Binding WidthRatio, StringFormat=P2, TargetNullValue=—}" Width="1.3*" />
+                <DataGridTextColumn Header="高度 / FontSize" Binding="{Binding HeightRatio, StringFormat=P2, TargetNullValue=—}" Width="1.3*" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</Window>

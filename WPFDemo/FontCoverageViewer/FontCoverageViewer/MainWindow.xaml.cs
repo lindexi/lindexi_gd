@@ -58,26 +58,17 @@ public partial class MainWindow : Window
         }
     }
 
+    private void FontMetrics_Click(object sender, RoutedEventArgs e)
+    {
+        new FontMetricsWindow(_sourcePath) { Owner = this }.Show();
+    }
+
     private void ApplySampleFont(string path)
     {
         try
         {
-            var file = new Uri(path, UriKind.Absolute);
-            var source = new GlyphTypeface(file);
-            foreach (string name in source.FamilyNames.Values.Concat(source.Win32FamilyNames.Values).Distinct())
+            if (LocalFont.Apply(path, SampleText, out string name) is { } source)
             {
-                var family = new FontFamily($"{file.AbsoluteUri}#{name.Replace(",", ",,")}");
-                var typeface = new Typeface(family, source.Style, source.Weight, source.Stretch);
-                // WPF can silently resolve a missing family to a system font.
-                if (!typeface.TryGetGlyphTypeface(out var resolved) ||
-                    !string.Equals(resolved.FontUri.LocalPath, file.LocalPath, StringComparison.OrdinalIgnoreCase) ||
-                    resolved.Weight != source.Weight || resolved.StyleSimulations != StyleSimulations.None)
-                    continue;
-
-                SampleText.FontFamily = family;
-                SampleText.FontWeight = source.Weight;
-                SampleText.FontStyle = source.Style;
-                SampleText.FontStretch = source.Stretch;
                 FontStatus.Text += $" 预览：{name}（字重 {source.Weight.ToOpenTypeWeight()}）。";
                 return;
             }
