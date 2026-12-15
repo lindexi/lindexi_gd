@@ -10,6 +10,46 @@ namespace XiaoXiIme.IntegrationTests;
 public class LegacySentenceProductionTests(ProductionDictionaryFixture fixture)
 {
     [Fact]
+    public void NaturalCodeTsbuRanksSystemPhraseFirstWithoutShowingFragmentAssembly()
+    {
+        var path = DictionaryPackageLocations.ResolvePackageDirectory(baseDirectory: fixture.HostRoot);
+        var context = new ImeContext(DictionaryPackageLoader.Load(path, "naturalCodeDoublePinyin"));
+        foreach (var key in "tsbu")
+        {
+            context.ProcessKey(ImeKey.FromCharacter(key));
+        }
+
+        var first = context.Snapshot.Candidates.FirstOrDefault();
+        var evidence = string.Join("\n", context.QueryInterpretations("tsbu", limit: 12).Candidates.Select(candidate =>
+            $"{candidate.Candidate.Text}|{candidate.Candidate.Reading}|{candidate.Candidate.Score}|{candidate.Rank}"));
+        Assert.True(first is { Text: "\u540C\u6B65", Reading: "tong bu" }, evidence);
+        Assert.DoesNotContain(context.QueryInterpretations("tsbu").Candidates,
+            candidate => candidate.Interpretations.Any(path => path.Segments.Count > 1));
+    }
+
+    [Fact]
+    public async Task NaturalCodeTsbuSpaceCommitsSystemPhraseWithAnIsolatedUserDictionary()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "XiaoXiIme-tsbu", Guid.NewGuid().ToString("N"));
+        var path = DictionaryPackageLocations.ResolvePackageDirectory(baseDirectory: fixture.HostRoot);
+        using var host = new XiaoXiIme.ImeHost.ImeHostService
+        (
+            dictionaryPackagePath: path,
+            inputScheme: "naturalCodeDoublePinyin",
+            productSettingsPath: Path.Combine(root, "settings.json"),
+            userDictionaryPath: Path.Combine(root, "user.json")
+        );
+        foreach (var key in "tsbu")
+        {
+            await host.ProcessKeyAsync(ImeKey.FromCharacter(key));
+        }
+
+        var result = await host.ProcessKeyAsync(new ImeKey(ImeKeyKind.Space));
+
+        Assert.Equal("\u540C\u6B65", result.CommitText);
+    }
+
+    [Fact]
     public void NaturalCodeTailPrefixCoversInputBeforeLocalSelection()
     {
         var path = DictionaryPackageLocations.ResolvePackageDirectory

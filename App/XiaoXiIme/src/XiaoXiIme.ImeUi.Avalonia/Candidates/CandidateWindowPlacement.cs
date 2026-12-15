@@ -5,6 +5,26 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 /// <summary>Places a logical-size candidate window in a physical-pixel working area.</summary>
 public static class CandidateWindowPlacement
 {
+    /// <summary>Maps UI Automation screen geometry to a caret line inside the focused editor.</summary>
+    public static PixelRect? ResolveCaret(PixelRect editor, double[]? rectangle, bool previousCharacter = false)
+    {
+        if (rectangle is not [var left, var top, var width, var height] || width < 0 || height <= 0 ||
+            !double.IsFinite(width) || !double.IsFinite(height))
+        {
+            return null;
+        }
+
+        var x = previousCharacter ? left + width : left;
+        var bottom = top + height;
+        if (!(x >= editor.X && x <= editor.Right && top >= editor.Y && bottom <= editor.Bottom))
+        {
+            return null;
+        }
+
+        var y = (int)Math.Floor(top);
+        return new PixelRect((int)Math.Round(x), y, 0, (int)Math.Ceiling(bottom) - y);
+    }
+
     /// <summary>Flips above the exclusion top when needed, then clamps to the working area.</summary>
     public static PixelPoint Calculate
     (
