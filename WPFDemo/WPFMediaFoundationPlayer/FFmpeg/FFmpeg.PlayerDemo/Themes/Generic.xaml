@@ -33,6 +33,8 @@
                                 </Border>
                                 <local:PlayerTextBlock x:Name="Status" Text="{Binding StatusText, RelativeSource={RelativeSource AncestorType=Window}}"
                                            TextWrapping="Wrap" Margin="4,0,4,6" AutomationProperties.LiveSetting="Polite" />
+                                <local:PlayerTextBlock x:Name="ToolNotice" Text="{Binding ToolNotice, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           TextWrapping="Wrap" Margin="4,0,4,6" AutomationProperties.LiveSetting="Polite" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
@@ -40,7 +42,7 @@
                                     <Slider x:Name="PART_Progress" Minimum="0" Maximum="1" SmallChange="5" LargeChange="5"
                                             IsEnabled="{Binding CanSeek, RelativeSource={RelativeSource AncestorType=Window}}"
                                             Style="{DynamicResource PlayerSliderStyle}"
-                                            ToolTip="{x:Static local:Strings.Seek}"
+                                            ToolTip="{x:Static local:Strings.Seek}" ToolTipService.ShowOnDisabled="True"
                                             AutomationProperties.Name="{x:Static local:Strings.Seek}" />
                                     <local:PlayerTextBlock x:Name="Time" Grid.Column="1" Text="{Binding TimeText, RelativeSource={RelativeSource AncestorType=Window}}"
                                                VerticalAlignment="Center" Width="164" TextAlignment="Right"
@@ -171,6 +173,12 @@
                         </DataTrigger>
                         <DataTrigger Binding="{Binding StatusText, RelativeSource={RelativeSource AncestorType=Window}}" Value="">
                             <Setter TargetName="Status" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding CanSeek, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                            <Setter TargetName="PART_Progress" Property="ToolTip" Value="{x:Static local:Strings.SeekUnavailable}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding ToolNotice, RelativeSource={RelativeSource AncestorType=Window}}" Value="">
+                            <Setter TargetName="ToolNotice" Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding HasError, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                             <Setter TargetName="Status" Property="Foreground" Value="{DynamicResource PlayerErrorBrush}" />

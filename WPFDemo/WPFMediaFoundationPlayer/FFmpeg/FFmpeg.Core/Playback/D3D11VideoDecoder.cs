@@ -49,6 +49,8 @@ internal sealed unsafe class VideoDecoder : IDisposable
     private AVRational _timeBase;
     private double _frameInterval;
     private double _origin;
+    private double _initialTimestamp;
+    private bool _seeking;
     private TimeSpan _target;
     private double? _lastTimestamp;
     private bool _draining;
@@ -82,29 +84,41 @@ internal sealed unsafe class VideoDecoder : IDisposable
                 !eligible ? "codec-or-pixel-format-ineligible" : "no-d3d11-device");
             if (requireHardware && !_hardware)
                 throw new NotSupportedException("This video is not compatible with the H.264 D3D11VA path.");
+            // Keep the existing single-thread policy for the pinned Win32 video decoder build.
+            if (!_hardware)
+            {
+                _codec = _media.OpenSoftwareDecoder(ref _videoStream, ref decoder, singleThread: true);
+                stream = _input->streams[_videoStream];
+            }
             _timeBase = stream->time_base;
+            if (_timeBase.num <= 0 || _timeBase.den <= 0) throw new InvalidDataException("Invalid video time base.");
             _origin = _input->start_time != ffmpeg.AV_NOPTS_VALUE ? _input->start_time / 1_000_000.0
                 : stream->start_time != ffmpeg.AV_NOPTS_VALUE ? stream->start_time * ffmpeg.av_q2d(_timeBase) : 0;
             Duration = _media.GetDuration(stream);
             _target = startPosition;
             if (_target > TimeSpan.Zero)
             {
-                long target = (long)Math.Floor((_origin + _target.TotalSeconds) / ffmpeg.av_q2d(_timeBase));
-                Check(_media.SeekFrame(_videoStream, target), nameof(ffmpeg.av_seek_frame));
+                if (stream->start_time == ffmpeg.AV_NOPTS_VALUE || _origin + _target.TotalSeconds > stream->start_time * ffmpeg.av_q2d(_timeBase))
+                {
+                    long target = checked((long)Math.Floor((_origin + _target.TotalSeconds) / ffmpeg.av_q2d(_timeBase)));
+                    Check(_media.SeekFrame(_videoStream, target), nameof(ffmpeg.av_seek_frame));
+                    _initialTimestamp = _target.TotalSeconds;
+                    _seeking = true;
+                }
             }
             var frameRate = ffmpeg.av_guess_frame_rate(_input, stream, null);
             _frameInterval = frameRate.num > 0 && frameRate.den > 0 ? (double)frameRate.den / frameRate.num : 1.0 / 30;
 
-            _codec = ffmpeg.avcodec_alloc_context3(decoder);
             _packet = ffmpeg.av_packet_alloc();
             _frame = ffmpeg.av_frame_alloc();
-            if (_codec == null || _packet == null || _frame == null) throw new OutOfMemoryException();
-            Check(ffmpeg.avcodec_parameters_to_context(_codec, stream->codecpar), nameof(ffmpeg.avcodec_parameters_to_context));
-            _codec->pkt_timebase = _timeBase;
-            // The pinned Win32 FFmpeg build can terminate during H.264 frame-threaded decoding.
-            _codec->thread_count = 1;
+            if (_packet == null || _frame == null) throw new OutOfMemoryException();
             if (_hardware)
             {
+                _codec = ffmpeg.avcodec_alloc_context3(decoder);
+                if (_codec == null) throw new OutOfMemoryException();
+                CheckDecode(ffmpeg.avcodec_parameters_to_context(_codec, stream->codecpar), nameof(ffmpeg.avcodec_parameters_to_context));
+                _codec->pkt_timebase = _timeBase;
+                _codec->thread_count = 1;
                 _codec->get_format = s_selectFormat;
                 _codec->hw_device_ctx = ffmpeg.av_hwdevice_ctx_alloc(AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA);
                 if (_codec->hw_device_ctx == null)
@@ -117,8 +131,8 @@ internal sealed unsafe class VideoDecoder : IDisposable
                 Marshal.AddRef(device);
                 d3d->device = (ID3D11Device*)device;
                 CheckDecode(ffmpeg.av_hwdevice_ctx_init(_codec->hw_device_ctx), nameof(ffmpeg.av_hwdevice_ctx_init));
+                CheckDecode(ffmpeg.avcodec_open2(_codec, decoder, null), nameof(ffmpeg.avcodec_open2));
             }
-            CheckDecode(ffmpeg.avcodec_open2(_codec, decoder, null), nameof(ffmpeg.avcodec_open2));
             Trace.TraceInformation("FFmpeg video.avcodec_open2: mode={0} fps={1}/{2}",
                 _hardware ? "d3d11va" : "software", frameRate.num, frameRate.den);
         }
@@ -150,8 +164,10 @@ internal sealed unsafe class VideoDecoder : IDisposable
                     throw new HardwareVideoException("The H.264 decoder did not return a D3D11VA texture.");
                 }
                 _hasFrame = true;
-                TimeSpan position = GetPosition(_frame->best_effort_timestamp);
+                long pts = _frame->best_effort_timestamp != ffmpeg.AV_NOPTS_VALUE ? _frame->best_effort_timestamp : _frame->pts;
+                TimeSpan position = GetPosition(pts);
                 if (position < _target) continue;
+                _seeking = false;
                 frame = new D3D11VideoDecoder.Frame(_hardware ? (nint)_frame->data[0] : 0,
                     _hardware ? (uint)(nuint)_frame->data[1] : 0,
                     _frame->width, _frame->height, position);
@@ -199,6 +215,10 @@ internal sealed unsafe class VideoDecoder : IDisposable
 
         int width = _frame->width, height = _frame->height;
         const AVPixelFormat outputFormat = AVPixelFormat.AV_PIX_FMT_BGRA;
+        var inputFormat = (AVPixelFormat)_frame->format;
+        if (ffmpeg.sws_isSupportedInput(inputFormat) <= 0)
+            throw new NotSupportedException($"Unsupported software pixel format: {inputFormat}.");
+        Check(ffmpeg.av_image_check_size((uint)width, (uint)height, 0, null), nameof(ffmpeg.av_image_check_size));
         if (_converted == null)
         {
             _converted = ffmpeg.av_frame_alloc();
@@ -213,7 +233,8 @@ internal sealed unsafe class VideoDecoder : IDisposable
             Check(ffmpeg.av_frame_get_buffer(_converted, 0), nameof(ffmpeg.av_frame_get_buffer));
         }
 
-        _scaler = ffmpeg.sws_getCachedContext(_scaler, width, height, (AVPixelFormat)_frame->format,
+        Check(ffmpeg.av_frame_make_writable(_converted), nameof(ffmpeg.av_frame_make_writable));
+        _scaler = ffmpeg.sws_getCachedContext(_scaler, width, height, inputFormat,
             width, height, outputFormat, ffmpeg.SWS_BILINEAR, null, null, null);
         if (_scaler == null)
         {
@@ -231,10 +252,15 @@ internal sealed unsafe class VideoDecoder : IDisposable
             _ => ffmpeg.SWS_CS_DEFAULT
         };
         var coefficients = (int_array4*)ffmpeg.sws_getCoefficients(colorSpace);
-        int fullRange = _frame->color_range == AVColorRange.AVCOL_RANGE_JPEG ? 1 : 0;
+        int fullRange = _frame->color_range == AVColorRange.AVCOL_RANGE_JPEG || inputFormat is
+            AVPixelFormat.AV_PIX_FMT_YUVJ420P or AVPixelFormat.AV_PIX_FMT_YUVJ422P or AVPixelFormat.AV_PIX_FMT_YUVJ444P or
+            AVPixelFormat.AV_PIX_FMT_YUVJ440P or AVPixelFormat.AV_PIX_FMT_YUVJ411P ? 1 : 0;
         Check(ffmpeg.sws_setColorspaceDetails(_scaler, in *coefficients, fullRange, in *coefficients, 1, 0, 1 << 16, 1 << 16),
             nameof(ffmpeg.sws_setColorspaceDetails));
-        Check(ffmpeg.sws_scale_frame(_scaler, _converted, _frame), nameof(ffmpeg.sws_scale_frame));
+        int rows = ffmpeg.sws_scale(_scaler, _frame->data, _frame->linesize, 0, height, _converted->data, _converted->linesize);
+        Check(rows, nameof(ffmpeg.sws_scale));
+        if (rows != height || _converted->linesize[0] < (long)width * 4)
+            throw new InvalidDataException("FFmpeg did not convert a complete BGRA frame.");
         var aspect = ffmpeg.av_guess_sample_aspect_ratio(_input, _input->streams[_videoStream], _frame);
         double pixelAspectRatio = aspect.num > 0 && aspect.den > 0 ? ffmpeg.av_q2d(aspect) : 1;
         return ((nint)_converted->data[0], _converted->linesize[0], pixelAspectRatio);
@@ -268,13 +294,15 @@ internal sealed unsafe class VideoDecoder : IDisposable
 
     private TimeSpan GetPosition(long pts)
     {
-        double next = _lastTimestamp is { } last ? last + _frameInterval : _target.TotalSeconds;
+        double next = _lastTimestamp is { } last ? last + _frameInterval : _initialTimestamp;
         if (pts != ffmpeg.AV_NOPTS_VALUE)
         {
-            double seconds = pts * ((double)_timeBase.num / _timeBase.den);
-            next = Math.Max(_lastTimestamp ?? double.MinValue, seconds - _origin);
+            double seconds = pts * ffmpeg.av_q2d(_timeBase) - _origin;
+            if (Math.Abs(seconds) < TimeSpan.MaxValue.TotalSeconds)
+                next = Math.Max(_lastTimestamp ?? double.MinValue, seconds);
         }
         _lastTimestamp = next;
+        if (!_seeking && next < 0) return TimeSpan.Zero;
         return TimeSpan.FromSeconds(next);
     }
 

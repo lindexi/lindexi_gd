@@ -6,7 +6,7 @@
         Title="{x:Static local:Strings.Title}" Width="1100" Height="720" MinWidth="640" MinHeight="360"
         Background="{DynamicResource PlayerBackgroundBrush}" Foreground="{DynamicResource PlayerForegroundBrush}"
         FocusManager.FocusedElement="{Binding ElementName=Surface}"
-        AllowDrop="True" DragOver="OnMediaDragOver" Drop="OnMediaDrop">
+        AllowDrop="True" PreviewDragOver="OnMediaDragOver" PreviewDrop="OnMediaDrop">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

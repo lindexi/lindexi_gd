@@ -19,6 +19,7 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
     private readonly Image _softwareImage = new() { Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
+    private readonly Stopwatch _audioProgress = new();
     private D3D11Presenter? _presenter;
     private VideoDecoder? _decoder;
     private AudioPlayback? _audio;
@@ -27,12 +28,13 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
     private TimeSpan _clockOrigin;
     private TimeSpan _start;
     private TimeSpan _mediaPosition;
+    private TimeSpan _videoTimestampOffset;
     private bool _audioClock, _videoEnded, _ended, _presented, _playing, _disposed;
     private double _volume = 1;
     private double _playbackRate = 1;
     private bool _muted;
 
-    /// <summary>播放或呈现失败。</summary>
+    /// <summary>调度器上的播放失败或 HWND 清理失败；同步操作的终止失败直接抛出，成功恢复的错误记录在 Trace 中。</summary>
     public event EventHandler<Exception>? Failed;
 
     /// <summary>首次成功提交视频帧给交换链或 WPF 图像；响应时可读取 <see cref="IsSoftwareRendering"/>。</summary>
@@ -44,7 +46,7 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
     /// <summary>最新的媒体播放位置。</summary>
     public TimeSpan Position { get; private set; }
 
-    /// <summary>媒体时长，未知时为零。</summary>
+    /// <summary>媒体时长估计；未知时为零，播放时可根据实际位置补正。</summary>
     public TimeSpan Duration { get; private set; }
 
     /// <summary>当前文件是否有选中的可解码视频轨。</summary>
@@ -56,7 +58,7 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
     /// <summary>当前播放是否使用 FFmpeg 软件解码和 WPF 图像，而不是 D3D11VA。</summary>
     public bool IsSoftwareRendering { get; private set; }
 
-    /// <summary>播放倍率：0.5、1、1.5 或 2（默认 1）。变速会改变音高，但不会改变媒体位置的单位。</summary>
+    /// <summary>播放倍率：0.5、1、1.5 或 2（默认 1）。不支持的正倍率不会改变当前倍率。</summary>
     public double PlaybackRate
     {
         get => _playbackRate;
@@ -64,40 +66,23 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
         {
             Dispatcher.VerifyAccess();
             ObjectDisposedException.ThrowIf(_disposed, this);
-            AudioPlayback.GetOutputRate(value);
+            if (!double.IsFinite(value) || value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value == _playbackRate) return;
+            if (value is not (0.5 or 1 or 1.5 or 2))
+            {
+                Trace.TraceWarning("FFmpeg audio.rate: unsupported rate={0}; retaining rate={1}", value, _playbackRate);
+                return;
+            }
 
             if (_audioClock && _audio is { } audio && _path is { } path)
             {
-                // Stop consumption before taking the position; submitted but unplayed PCM must not be skipped.
-                audio.Pause();
-                TimeSpan position = _start + audio.Position;
-                AudioPlayback? replacement = null;
-                try
-                {
-                    replacement = CreateAudio(path, position, value);
-                    if (_playing) replacement.Play();
-                }
-                catch
-                {
-                    try { replacement?.Dispose(); }
-                    finally { if (_playing) audio.Play(); }
-                    throw;
-                }
-                _audio = replacement;
-                _start = position;
-                _playbackRate = value;
-                audio.Dispose();
-                UpdatePosition();
+                ChangeAudioRate(path, audio, value);
+                return;
             }
-            else
-            {
-                if (_path != null) UpdatePosition();
-                _clockOrigin = _mediaPosition;
-                _clock.Reset();
-                _playbackRate = value;
-                if (_playing) _clock.Start();
-            }
+
+            if (_path != null) UpdatePosition();
+            _playbackRate = value;
+            StartFallbackClock();
         }
     }
 
@@ -109,8 +94,8 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
         {
             Dispatcher.VerifyAccess();
             if (!double.IsFinite(value) || value is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(value));
-            _audio?.Volume = value;
-            _volume = value;
+            if (TryAudioSetting("volume", () => { if (_audio is { } audio) audio.Volume = value; }))
+                _volume = value;
         }
     }
 
@@ -121,8 +106,8 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
         set
         {
             Dispatcher.VerifyAccess();
-            _audio?.IsMuted = value;
-            _muted = value;
+            if (TryAudioSetting("mute", () => { if (_audio is { } audio) audio.IsMuted = value; }))
+                _muted = value;
         }
     }
 
@@ -165,9 +150,10 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
         try
         {
             if (_ended) OpenAt(TimeSpan.Zero);
-            _audio?.Play();
-            if (!_audioClock) _clock.Start();
+            RunAudio("resume", audio => audio.Play());
+            if (!_audioClock && !_videoEnded) _clock.Start();
             _playing = true;
+            if (_audioClock) _audioProgress.Restart();
             _timer.Start();
         }
         catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
@@ -182,34 +168,113 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
     {
         Dispatcher.VerifyAccess();
         if (!_playing) return;
-        _audio?.Pause();
-        _clock.Stop();
-        _playing = false;
-        UpdatePosition();
-        _timer.Stop();
-    }
-
-    /// <summary>从关键帧重新解码至目标位置，并保留播放或暂停状态。</summary>
-    public void Seek(TimeSpan position)
-    {
-        Dispatcher.VerifyAccess();
-        ArgumentOutOfRangeException.ThrowIfLessThan(position, TimeSpan.Zero);
-        if (_path == null) return;
-        bool resume = _playing;
-        if (Duration > TimeSpan.Zero && position > Duration) position = Duration;
-        bool first = false;
-        try
-        {
-            OpenAt(position);
-            if (resume) Resume();
-            else first = RenderFramesWithFallback(preview: true);
-        }
+        try { PauseCore(); }
         catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
         {
             StopAfterFailure(error);
             throw;
         }
-        if (first) FirstFramePresented?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void PauseCore()
+    {
+        _playing = false;
+        _timer.Stop();
+        _clock.Stop();
+        _audioProgress.Reset();
+        RunAudio("pause", audio => audio.Pause());
+        UpdatePosition();
+    }
+
+    /// <summary>尝试跳转并保留播放或暂停状态；无法准备替换流时保留原流。</summary>
+    public void Seek(TimeSpan position)
+    {
+        Dispatcher.VerifyAccess();
+        ArgumentOutOfRangeException.ThrowIfLessThan(position, TimeSpan.Zero);
+        if (_path is not { } path) return;
+        if (position > TimeSpan.MaxValue - TimeSpan.FromMinutes(1))
+        {
+            // Leave room for timestamps and clock advancement after the seek.
+            Trace.TraceWarning("FFmpeg seek: recovery=retain-current-streams reason=position-outside-clock-range");
+            return;
+        }
+        bool resume = _playing;
+        VideoDecoder? video = null;
+        AudioPlayback? audio = null;
+        D3D11VideoDecoder.Frame? pending = null;
+        bool videoEnded = false;
+        bool committed = false;
+        try
+        {
+            try
+            {
+                if (_decoder is { } currentVideo)
+                    video = OpenVideo(path, position, currentVideo.IsHardware, probe: true, out pending, out videoEnded)
+                        ?? throw new InvalidOperationException("The active video stream could not be reopened.");
+                if (HasAudio)
+                {
+                    audio = CreateAudio(path, position, _playbackRate);
+                    if (!audio.HasAudio) throw new InvalidOperationException("The active audio stream could not be reopened.");
+                    if (resume)
+                    {
+                        audio.Play();
+                        if (audio.IsFinished && (video == null || videoEnded))
+                            throw new InvalidOperationException("No playable samples at the requested position.");
+                    }
+                    else if (position > TimeSpan.Zero && (video == null || videoEnded) &&
+                        (audio.Duration > TimeSpan.Zero ? position >= audio.Duration : videoEnded))
+                    {
+                        // The paused audio API cannot verify PCM without starting the endpoint.
+                        throw new InvalidOperationException("No confirmed playable stream at the requested position.");
+                    }
+                }
+                else if (videoEnded && position > TimeSpan.Zero)
+                {
+                    throw new InvalidOperationException("No video frame at the requested position.");
+                }
+            }
+            catch (Exception error) when (IsRecoverable(error))
+            {
+                TraceRecovery("seek", "retain-current-streams", error);
+                return;
+            }
+
+            committed = true;
+            var previousAudio = _audio;
+            var previousVideo = _decoder;
+            SetStreams(video, audio, position, pending, videoEnded);
+            DisposeReplacedStreams(previousVideo, previousAudio);
+            ConfigureVideoOutput();
+            if (!ReferenceEquals(_decoder, video) || !ReferenceEquals(_audio, audio)) return;
+            if (resume)
+            {
+                if (!_audioClock && !_videoEnded) _clock.Start();
+                if (_audioClock) _audioProgress.Restart();
+                _playing = true;
+                _timer.Start();
+            }
+        }
+        catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
+        {
+            if (committed) StopAfterFailure(error);
+            throw;
+        }
+        finally
+        {
+            if (!committed) DisposeReplacedStreams(video, audio);
+        }
+
+        if (!resume)
+        {
+            bool first;
+            try { first = RenderFramesWithFallback(preview: true); }
+            catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
+            {
+                StopAfterFailure(error);
+                throw;
+            }
+            if (first) FirstFramePresented?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>停止并释放当前视频和音频资源。</summary>
@@ -259,38 +324,103 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
 
     private void OpenAt(TimeSpan position)
     {
+        bool tryHardware = !IsSoftwareRendering;
         CloseStreams();
         if (_path is not { } path) throw new InvalidOperationException();
-        try { _decoder = new VideoDecoder(path, position, IsSoftwareRendering ? null : GetHardwareDevice); }
-        catch (HardwareVideoException error)
-        {
-            UseSoftwareRendering("open", error);
-            _decoder = new VideoDecoder(path, position);
-        }
-        if (!_decoder.HasVideo)
-        {
-            _decoder.Dispose();
-            _decoder = null;
-            _softwareImage.Source = null;
-            _softwareImage.Visibility = Visibility.Collapsed;
-            _host.Visibility = Visibility.Collapsed;
-            IsSoftwareRendering = false;
-        }
-        else if (!_decoder.IsHardware)
-        {
-            ShowSoftwareRendering();
-        }
-        _audio = CreateAudio(path, position, _playbackRate);
+        Exception? videoFailure = null;
+        Exception? audioFailure = null;
+        try { _decoder = OpenVideo(path, position, tryHardware, probe: false, out _, out _); }
+        catch (Exception error) when (IsRecoverable(error)) { videoFailure = error; }
+        try { _audio = CreateAudio(path, position, _playbackRate); }
+        catch (Exception error) when (IsRecoverable(error)) { audioFailure = error; }
+
         if (!HasVideo && !HasAudio)
         {
+            Exception? failure = videoFailure == null || audioFailure == null
+                ? videoFailure ?? audioFailure : new AggregateException(videoFailure, audioFailure);
             Trace.TraceError("FFmpeg playback.open: reason=no-decodable-streams");
+            ExceptionBoundary.ThrowIfAny(failure);
             throw new NotSupportedException("No decodable audio or video stream was found.");
         }
+        if (videoFailure != null) TraceRecovery("video.open", "audio-only", videoFailure);
+        if (audioFailure != null) TraceRecovery("audio.open", "video-only", audioFailure);
+        SetStreams(_decoder, _audio, position);
+        ConfigureVideoOutput();
+    }
+
+    private VideoDecoder? OpenVideo(string path, TimeSpan position, bool tryHardware, bool probe,
+        out D3D11VideoDecoder.Frame? pending, out bool ended)
+    {
+        D3D11VideoDecoder.Frame? candidateFrame = null;
+        bool candidateEnded = false;
+        VideoDecoder? video;
+        try { video = OpenVideoCandidate(tryHardware); }
+        catch (Exception hardwareError) when (tryHardware && IsRecoverable(hardwareError) &&
+            (hardwareError is HardwareVideoException || _presenter != null))
+        {
+            TraceRecovery("video.open", "software-video", hardwareError);
+            try { video = OpenVideoCandidate(false); }
+            catch (Exception softwareError) when (IsRecoverable(softwareError))
+            {
+                throw new AggregateException(hardwareError, softwareError);
+            }
+        }
+
+        pending = candidateFrame;
+        ended = candidateEnded;
+        return video;
+
+        VideoDecoder? OpenVideoCandidate(bool hardware)
+        {
+            var candidate = new VideoDecoder(path, position, hardware ? GetHardwareDevice : null);
+            try
+            {
+                if (!candidate.HasVideo)
+                {
+                    candidate.Dispose();
+                    return null;
+                }
+                if (probe)
+                {
+                    candidateEnded = !candidate.TryReadFrame(out var frame);
+                    if (!candidateEnded) candidateFrame = frame;
+                }
+                return candidate;
+            }
+            catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
+            {
+                Exception? failure = error;
+                ExceptionBoundary.Capture(ref failure, candidate.Dispose);
+                ExceptionBoundary.ThrowIfAny(failure);
+                throw;
+            }
+        }
+    }
+
+    private void SetStreams(VideoDecoder? video, AudioPlayback? audio, TimeSpan position,
+        D3D11VideoDecoder.Frame? pending = null, bool videoEnded = false)
+    {
+        _decoder = video;
+        _audio = audio;
+        _pending = pending;
+        _clock.Reset();
+        _audioProgress.Reset();
         _start = _clockOrigin = _mediaPosition = Position = position;
-        Duration = _decoder?.Duration is { } videoDuration && videoDuration > _audio.Duration ? videoDuration : _audio.Duration;
+        _videoTimestampOffset = TimeSpan.Zero;
+        var videoDuration = video?.Duration ?? TimeSpan.Zero;
+        var audioDuration = audio?.Duration ?? TimeSpan.Zero;
+        Duration = videoDuration > audioDuration ? videoDuration : audioDuration;
         _audioClock = HasAudio;
-        _videoEnded = !HasVideo;
+        _videoEnded = video == null || videoEnded;
         _ended = false;
+    }
+
+    private static void DisposeReplacedStreams(VideoDecoder? video, AudioPlayback? audio)
+    {
+        Exception? failure = null;
+        if (audio != null) ExceptionBoundary.Capture(ref failure, audio.Dispose);
+        if (video != null) ExceptionBoundary.Capture(ref failure, video.Dispose);
+        if (failure != null) TraceRecovery("streams.dispose", "continue", failure);
     }
 
     private nint GetHardwareDevice()
@@ -312,8 +442,8 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
         var audio = new AudioPlayback(path, position, rate);
         try
         {
-            audio.Volume = _volume;
-            audio.IsMuted = _muted;
+            TryAudioSetting("initial-volume", () => audio.Volume = _volume);
+            TryAudioSetting("initial-mute", () => audio.IsMuted = _muted);
             return audio;
         }
         catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
@@ -328,6 +458,7 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
     private void CloseStreams()
     {
         _clock.Reset();
+        _audioProgress.Reset();
         _playing = _audioClock = false;
         _pending = null;
         var audio = _audio;
@@ -342,56 +473,189 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
         ExceptionBoundary.ThrowIfAny(failure);
     }
 
+    private void ChangeAudioRate(string path, AudioPlayback audio, double rate)
+    {
+        AudioPlayback? replacement = null;
+        try
+        {
+            RunAudio("rate-pause", current => current.Pause());
+            UpdatePosition();
+            if (!_audioClock)
+            {
+                _playbackRate = rate;
+                StartFallbackClock();
+                return;
+            }
+            TimeSpan position = _mediaPosition;
+            try
+            {
+                replacement = CreateAudio(path, position, rate);
+                if (!replacement.HasAudio) throw new InvalidOperationException("The active audio stream could not be reopened.");
+                if (_playing) replacement.Play();
+            }
+            catch (Exception error) when (IsRecoverable(error))
+            {
+                TraceRecovery("audio.rate", "retain-current-rate", error);
+                DisposeReplacedStreams(null, replacement);
+                replacement = null;
+                if (_playing) RunAudio("rate-resume", current => current.Play());
+                return;
+            }
+            _audio = replacement;
+            replacement = null;
+            _start = position;
+            if (_playing) _audioProgress.Restart();
+            _playbackRate = rate;
+            DisposeReplacedStreams(null, audio);
+        }
+        catch (Exception error) when (ExceptionBoundary.IsManagedFailure(error))
+        {
+            StopAfterFailure(error);
+            throw;
+        }
+        finally { DisposeReplacedStreams(null, replacement); }
+    }
+
+    private static bool TryAudioSetting(string stage, Action apply)
+    {
+        try { apply(); return true; }
+        catch (Exception error) when (IsRecoverable(error))
+        {
+            TraceRecovery($"audio.{stage}", "keep-playing", error);
+            return false;
+        }
+    }
+
+    private void RunAudio(string stage, Action<AudioPlayback> action)
+    {
+        if (_audio is not { HasAudio: true } audio) return;
+        try { action(audio); }
+        catch (Exception error) when (IsRecoverable(error) && HasVideo && !_videoEnded)
+        {
+            _audio = null;
+            StartFallbackClock();
+            TraceRecovery($"audio.{stage}", "video-only", error);
+            DisposeReplacedStreams(null, audio);
+        }
+    }
+
+    private void StartFallbackClock()
+    {
+        _audioClock = false;
+        _audioProgress.Reset();
+        _clockOrigin = _mediaPosition;
+        _clock.Reset();
+        if (_playing && !_videoEnded) _clock.Start();
+    }
+
     private void UpdatePosition()
     {
-        if (_audioClock && _audio is { } audio)
+        if (_audioClock)
         {
-            _mediaPosition = _start + audio.Position;
-            if (audio.IsFinished)
+            RunAudio("position", audio =>
             {
-                _clockOrigin = _mediaPosition;
-                _audioClock = false;
-                if (_playing) _clock.Start();
+                var position = _start + audio.Position;
+                if (position > _mediaPosition)
+                {
+                    _mediaPosition = position;
+                    if (_playing) _audioProgress.Restart();
+                }
+                if (audio.IsFinished) StartFallbackClock();
+                else if (_playing && _audioProgress.Elapsed >= TimeSpan.FromSeconds(5))
+                    throw new TimeoutException("The audio clock did not advance during playback.");
+            });
+        }
+        else if (_clock.IsRunning || _playing || _clock.ElapsedTicks != 0)
+        {
+            _mediaPosition = _clockOrigin + _clock.Elapsed * _playbackRate;
+        }
+        Position = _mediaPosition;
+        if (Position > Duration) Duration = Position;
+    }
+
+    private void ConfigureVideoOutput()
+    {
+        bool hardware = _decoder?.IsHardware == true;
+        if (!hardware)
+        {
+            var presenter = _presenter;
+            _presenter = null;
+            if (presenter != null)
+            {
+                Exception? failure = null;
+                ExceptionBoundary.Capture(ref failure, presenter.Dispose);
+                if (failure != null) TraceRecovery("presenter.dispose", "continue", failure);
             }
         }
-        else _mediaPosition = _clockOrigin + _clock.Elapsed * _playbackRate;
-        Position = Duration > TimeSpan.Zero && _mediaPosition > Duration ? Duration : _mediaPosition;
-    }
-
-    private void UseSoftwareRendering(string stage, HardwareVideoException reason)
-    {
-        var cause = reason.InnerException ?? reason;
-        Trace.TraceWarning("FFmpeg video.fallback: stage={0} from=d3d11va to=swscale-wpf exception={1} hresult=0x{2:X8}",
-            stage, cause.GetType().Name, cause.HResult);
-        _pending = null;
-        var decoder = _decoder;
-        _decoder = null;
-        decoder?.Dispose();
-        ShowSoftwareRendering();
-    }
-
-    private void ShowSoftwareRendering()
-    {
-        var presenter = _presenter;
-        _presenter = null;
-        presenter?.Dispose();
+        IsSoftwareRendering = !hardware && HasVideo;
         // A child HWND always draws above WPF content, even if the Image is later in the visual tree.
-        _host.Visibility = Visibility.Collapsed;
-        _softwareImage.Visibility = Visibility.Visible;
-        IsSoftwareRendering = true;
+        _host.Visibility = hardware ? Visibility.Visible : Visibility.Collapsed;
+        if (!IsSoftwareRendering) _softwareImage.Source = null;
+        _softwareImage.Visibility = IsSoftwareRendering ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private bool RenderFramesWithFallback(bool preview)
     {
         try { return RenderFrames(preview); }
-        catch (HardwareVideoException error) when (_presenter != null && _path is { } path)
+        catch (Exception videoError) when (IsRecoverable(videoError))
         {
-            // Reopen video only; leave WASAPI, its position, and the paused/playing state unchanged.
-            TimeSpan position = _presented ? Position : _start;
-            UseSoftwareRendering(preview ? "preview" : "playback", error);
-            _decoder = new VideoDecoder(path, position);
-            return RenderFrames(preview);
+            Exception failure = videoError;
+            if (_decoder?.IsHardware == true && _path is { } path)
+            {
+                // Leave audio and its clock in place while reopening only video.
+                TraceRecovery("video.playback", "software-video", videoError);
+                var previous = _decoder;
+                _decoder = null;
+                _pending = null;
+                DisposeReplacedStreams(previous, null);
+                try
+                {
+                    _decoder = OpenVideo(path, _mediaPosition, tryHardware: false, probe: true, out _pending, out _videoEnded)
+                        ?? throw new InvalidOperationException("The video stream could not be reopened in software.");
+                    if (_videoEnded && !_presented)
+                        throw new InvalidOperationException("The software decoder did not produce a video frame at the current position.");
+                    _videoTimestampOffset = TimeSpan.Zero;
+                    ConfigureVideoOutput();
+                    return RenderFrames(preview);
+                }
+                catch (Exception softwareError) when (IsRecoverable(softwareError))
+                {
+                    failure = new AggregateException(videoError, softwareError);
+                }
+            }
+
+            if (_audio is not { HasAudio: true, IsFinished: false })
+            {
+                ExceptionBoundary.ThrowIfAny(failure);
+                throw;
+            }
+            TraceRecovery("video.playback", "audio-only", failure);
+            var decoder = _decoder;
+            _decoder = null;
+            _pending = null;
+            _videoEnded = true;
+            DisposeReplacedStreams(decoder, null);
+            ConfigureVideoOutput();
+            return false;
         }
+    }
+
+    private static bool IsRecoverable(Exception error) => error switch
+    {
+        AggregateException aggregate => aggregate.InnerExceptions.Count > 0 && aggregate.InnerExceptions.All(IsRecoverable),
+        OperationCanceledException or OutOfMemoryException or AccessViolationException or SEHException or StackOverflowException => false,
+        _ => error.InnerException is not { } cause || IsRecoverable(cause),
+    };
+
+    private static void TraceRecovery(string stage, string recovery, Exception error)
+    {
+        Trace.TraceWarning("FFmpeg {0}: recovery={1} exception={2} hresult=0x{3:X8}",
+            stage, recovery, error.GetType().Name, error.HResult);
+        if (error is AggregateException aggregate)
+        {
+            foreach (var cause in aggregate.InnerExceptions) TraceRecovery(stage, recovery, cause);
+        }
+        else if (error.InnerException is { } cause) TraceRecovery(stage, recovery, cause);
     }
 
     private bool RenderFrames(bool preview)
@@ -409,9 +673,17 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
                 _pending = frame;
             }
             var pending = _pending.Value;
-            if (!preview && pending.Position > _mediaPosition) break;
+            var due = pending.Position - _videoTimestampOffset;
+            // Without an audio master, don't strand playback behind an implausibly distant timestamp.
+            if (!_audioClock && !preview && due > _mediaPosition && due - _mediaPosition > TimeSpan.FromSeconds(10))
+            {
+                Trace.TraceWarning("FFmpeg video.timestamp: recovery=rebase frame={0} position={1}", pending.Position, _mediaPosition);
+                _videoTimestampOffset = pending.Position - _mediaPosition;
+                due = _mediaPosition;
+            }
+            if (!preview && due > _mediaPosition) break;
             _pending = null;
-            if (!preview && _presented && _mediaPosition - pending.Position > TimeSpan.FromMilliseconds(100)) continue;
+            if (!preview && _presented && due < _mediaPosition && _mediaPosition - due > TimeSpan.FromMilliseconds(100)) continue;
             if (Present(decoder, pending) && !_presented)
             {
                 _presented = true;
@@ -453,14 +725,15 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
         try
         {
             if (!_playing) return;
-            _audio?.Pump();
+            RunAudio("pump", audio => audio.Pump());
             UpdatePosition();
             bool first = RenderFramesWithFallback(preview: false);
-            bool ended = _videoEnded && (_audio?.IsFinished ?? true) && (!HasVideo || Position >= Duration);
+            bool ended = _videoEnded && (!HasAudio || _audio!.IsFinished);
             if (ended)
             {
+                PauseCore();
+                Duration = Position;
                 _ended = true;
-                Pause();
             }
             if (first) FirstFramePresented?.Invoke(this, EventArgs.Empty);
             if (ended && _ended) PlaybackEnded?.Invoke(this, EventArgs.Empty);
@@ -476,6 +749,8 @@ public sealed class FFmpegPlayerControl : ContentControl, IDisposable
     private void NotifyFailed(Exception error)
     {
         Trace.TraceError("FFmpeg playback.failed: exception={0} hresult=0x{1:X8}", error.GetType().Name, error.HResult);
+        if (error is AggregateException aggregate)
+            foreach (var cause in aggregate.InnerExceptions) TraceRecovery("playback.failed", "none", cause);
         if (Failed is not { } handlers) return;
 
         Exception? failure = error;

@@ -13,4 +13,7 @@
     <Content Include="../../../../Video/视频.mp4" Link="sample.mp4" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../Native/FFmpeg.Native.targets" />
+  <Target Name="StageSmokeNativeLibraries" AfterTargets="Publish" DependsOnTargets="IncludeFFmpegNative">
+    <Copy SourceFiles="@(_FFmpegNativeFile)" DestinationFolder="$(PublishDir)ffmpeg" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

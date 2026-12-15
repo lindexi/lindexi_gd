@@ -13,12 +13,13 @@ namespace FFmpeg.PlayerDemo;
 
 internal partial class MainWindow
 {
-    private readonly CancellationTokenSource _windowLifetime = new();
+    private readonly List<string> _recentMedia = [];
+    private CancellationTokenSource? _subtitleLoad;
     private bool _closing;
+    private bool _showingLogs;
     private SubRipTrack? _subtitle;
     private TimeSpan _subtitleDelay;
-    private bool _loadingSubtitle;
-    private int _sourceVersion;
+    public string ToolNotice { get; private set; } = string.Empty;
     private bool _firstFrameSeen;
     private string? _lastFailureType;
 
@@ -27,29 +28,44 @@ internal partial class MainWindow
 
     private void AttachToolbarMenus()
     {
-        if (Surface.Template.FindName("More", Surface) is Button more)
-            more.Click += (_, _) => ShowMore(more);
-        if (Surface.Template.FindName("Feedback", Surface) is Button feedback)
+        if (Surface.Template?.FindName("More", Surface) is Button more)
+            more.Click += (_, _) => RunToolAction("Window.MoreMenu", () => ShowMore(more));
+        if (Surface.Template?.FindName("Feedback", Surface) is Button feedback)
             feedback.Click += OnFeedback;
-        if (Surface.Template.FindName("Subtitles", Surface) is Button subtitles)
-            subtitles.Click += (_, _) => ShowSubtitles(subtitles);
+        if (Surface.Template?.FindName("Subtitles", Surface) is Button subtitles)
+            subtitles.Click += (_, _) => RunToolAction("Window.SubtitleMenu", () => ShowSubtitles(subtitles));
     }
 
     private void ShowMore(Button anchor)
     {
         var menu = CreateMenu(anchor);
-        menu.Items.Add(new MenuItem { Header = RenderingSummary(), IsEnabled = false });
-        menu.Items.Add(new MenuItem { Header = Strings.Get("RenderingPolicy"), IsEnabled = false });
-        menu.Items.Add(new Separator());
-        AddMenuItem(menu, Strings.Get("Diagnostics"), (_, _) =>
+        var recent = new MenuItem { Header = Strings.Get("RecentMedia"), IsEnabled = _recentMedia.Count != 0 };
+        foreach (string path in _recentMedia)
         {
-            LogAction("Diagnostics.View");
-            MessageBox.Show(this, BuildDiagnostics(), Strings.Get("Diagnostics"), MessageBoxButton.OK, MessageBoxImage.Information);
-        });
+            var item = new MenuItem
+            {
+                Header = new TextBlock { Text = Path.GetFileName(path), MaxWidth = 280, TextTrimming = TextTrimming.CharacterEllipsis },
+                ToolTip = path
+            };
+            item.Click += (_, _) => OpenPath(path, "recent");
+            recent.Items.Add(item);
+        }
+        menu.Items.Add(recent);
+        menu.Items.Add(new Separator());
+        AddMenuItem(menu, Strings.Get("Diagnostics"), (_, _) => RunToolAction("Diagnostics.View", () =>
+            MessageBox.Show(this, BuildDiagnostics(), Strings.Get("Diagnostics"), MessageBoxButton.OK, MessageBoxImage.Information)));
         AddMenuItem(menu, Strings.Feedback, OnFeedback);
-        AddMenuItem(menu, Strings.Get("OpenLogFolder"), (_, _) => RevealLogs(selectSession: false));
+        AddMenuItem(menu, Strings.Get("OpenLogFolder"), async (_, _) => await RevealLogsAsync(selectSession: false));
         menu.IsOpen = true;
     }
+
+    private void RememberMedia(string path) => RunToolAction("Media.Recent.Update", () =>
+    {
+        string fullPath = Path.GetFullPath(path);
+        _recentMedia.Remove(fullPath);
+        _recentMedia.Insert(0, fullPath);
+        if (_recentMedia.Count > 5) _recentMedia.RemoveAt(5);
+    });
 
     private string RenderingSummary() => !HasSession ? Strings.Get("RenderingIdle") :
         !Player.HasVideo ? Strings.Get("RenderingAudioOnly") :
@@ -61,29 +77,37 @@ internal partial class MainWindow
         RenderingSummary(), Strings.Get($"State{_state}"),
         TimeText, _lastFailureType ?? Strings.Get("NoFailure"));
 
-    private void OnFeedback(object sender, RoutedEventArgs e) => RevealLogs(selectSession: true);
+    private async void OnFeedback(object sender, RoutedEventArgs e) => await RevealLogsAsync(selectSession: true);
 
-    private void RevealLogs(bool selectSession)
+    private async Task RevealLogsAsync(bool selectSession)
     {
-        if (_closing) return;
+        if (_closing || _showingLogs) return;
+        _showingLogs = true;
         string operation = selectSession ? "Feedback.RevealSession" : "Feedback.OpenFolder";
         LogAction(operation);
         try
         {
             string logPath = ManagedDiagnostics.LogPath;
-            string folder = Path.GetDirectoryName(logPath)!;
-            if (selectSession) ManagedDiagnostics.Flush();
-            else if (!Directory.Exists(folder)) throw new DirectoryNotFoundException();
+            if (!Path.IsPathFullyQualified(logPath) || Path.GetDirectoryName(logPath) is not { } folder)
+                throw new DirectoryNotFoundException();
+            await Task.Run(() =>
+            {
+                if (selectSession) ManagedDiagnostics.Flush();
+                else if (!Directory.Exists(folder)) throw new DirectoryNotFoundException();
+            });
+            if (_closing) return;
 
             string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
             string arguments = selectSession ? $"/select,\"{logPath}\"" : $"\"{folder}\"";
             using var process = Process.Start(new ProcessStartInfo(explorer, arguments) { UseShellExecute = false });
+            ShowToolNotice(null);
         }
         catch (Exception error) when (error is Win32Exception || IsFileOperationError(error))
         {
             ManagedDiagnostics.Record(operation, error);
-            ShowToolMessage(Strings.Feedback, "FeedbackFailed");
+            if (!_closing) ShowToolNotice("FeedbackFailed");
         }
+        finally { _showingLogs = false; }
     }
 
     private void ShowSubtitles(Button anchor)
@@ -94,7 +118,7 @@ internal partial class MainWindow
             string offset = string.Format(CultureInfo.CurrentCulture, Strings.Get("SubtitleOffset"), _subtitleDelay.TotalSeconds);
             menu.Items.Add(new MenuItem { Header = offset, IsEnabled = false });
         }
-        AddMenuItem(menu, Strings.Get("SubtitleLoad"), OnLoadSubtitleAsync, HasSession && !_loadingSubtitle);
+        AddMenuItem(menu, Strings.Get("SubtitleLoad"), OnLoadSubtitleAsync, HasSession && _subtitleLoad == null);
         AddMenuItem(menu, Strings.Get("SubtitleClear"), (_, _) =>
         {
             LogAction("Subtitles.Clear");
@@ -109,16 +133,16 @@ internal partial class MainWindow
 
     private async void OnLoadSubtitleAsync(object sender, RoutedEventArgs e)
     {
-        if (_loadingSubtitle || _closing || !HasSession) return;
-        int sourceVersion = _sourceVersion;
-        var cancellationToken = _windowLifetime.Token;
-        _loadingSubtitle = true;
+        if (_subtitleLoad != null || _closing || !HasSession) return;
+        using var load = new CancellationTokenSource();
+        _subtitleLoad = load;
+        var cancellationToken = load.Token;
         string operation = "Subtitles.OpenDialog";
         LogAction(operation);
         try
         {
-            var dialog = new OpenFileDialog { Title = Strings.Subtitles, Filter = Strings.Get("SubtitleFilter") };
-            if (dialog.ShowDialog(this) != true || cancellationToken.IsCancellationRequested || sourceVersion != _sourceVersion)
+            var dialog = new OpenFileDialog { Title = Strings.Subtitles, Filter = Strings.Get("SubtitleFilter"), AddExtension = false };
+            if (dialog.ShowDialog(this) != true || cancellationToken.IsCancellationRequested)
             {
                 LogAction("Subtitles.OpenDialog.Cancelled");
                 return;
@@ -127,26 +151,33 @@ internal partial class MainWindow
             operation = "Subtitles.Load";
             ManagedDiagnostics.RegisterSubtitle(dialog.FileName);
             LogAction(operation);
-            await LoadSubtitleAsync(dialog.FileName, sourceVersion, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception error) when (error is FormatException || IsFileOperationError(error))
-        {
-            ManagedDiagnostics.Record(operation, error, PlaybackContext());
-            if (!cancellationToken.IsCancellationRequested && sourceVersion == _sourceVersion && HasSession)
-                ShowToolMessage(Strings.Subtitles, "SubtitleLoadFailed");
-        }
-        finally { _loadingSubtitle = false; }
-    }
-
-    private async Task LoadSubtitleAsync(string path, int sourceVersion, CancellationToken cancellationToken)
-    {
-        var subtitle = await SubRipTrack.LoadAsync(path, cancellationToken);
-        if (!cancellationToken.IsCancellationRequested && sourceVersion == _sourceVersion && HasSession)
-        {
+            string path = dialog.FileName;
+            var subtitle = await Task.Run(() => SubRipTrack.LoadAsync(path, cancellationToken), cancellationToken);
+            if (cancellationToken.IsCancellationRequested || !HasSession) return;
             LogAction("Subtitles.Loaded");
             SetSubtitle(subtitle);
+            ShowToolNotice(null);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ManagedDiagnostics.Write("Subtitles.Load.Cancelled");
+        }
+        catch (Exception error) when (error is FormatException or System.Text.RegularExpressions.RegexMatchTimeoutException || IsFileOperationError(error))
+        {
+            ManagedDiagnostics.Record(operation, error);
+            if (!cancellationToken.IsCancellationRequested && HasSession) ShowToolNotice("SubtitleLoadFailed");
+        }
+        finally
+        {
+            if (ReferenceEquals(_subtitleLoad, load)) _subtitleLoad = null;
+        }
+    }
+
+    private void CancelSubtitleLoad()
+    {
+        var load = _subtitleLoad;
+        _subtitleLoad = null;
+        RunToolAction("Subtitles.Cancel", () => load?.Cancel());
     }
 
     private void SetSubtitle(SubRipTrack? subtitle)
@@ -174,8 +205,8 @@ internal partial class MainWindow
     private ContextMenu CreateMenu(Button anchor)
     {
         var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Top };
-        menu.Background = (System.Windows.Media.Brush)FindResource("PlayerControlBackgroundBrush");
-        menu.Foreground = (System.Windows.Media.Brush)FindResource("PlayerForegroundBrush");
+        menu.SetResourceReference(Control.BackgroundProperty, "PlayerControlBackgroundBrush");
+        menu.SetResourceReference(Control.ForegroundProperty, "PlayerForegroundBrush");
         return menu;
     }
 
@@ -190,15 +221,21 @@ internal partial class MainWindow
     private static bool IsFileOperationError(Exception error) => error is IOException or UnauthorizedAccessException or
         SecurityException or ArgumentException or InvalidOperationException or NotSupportedException or ExternalException;
 
-    private void ShowToolMessage(string title, string messageKey, MessageBoxImage image = MessageBoxImage.Warning)
+    private void ShowToolNotice(string? key)
     {
-        try
+        string notice = key == null ? string.Empty : Strings.Get(key);
+        if (ToolNotice == notice) return;
+        ToolNotice = notice;
+        NotifyPropertyChanged(nameof(ToolNotice));
+        AnnounceNotice(nameof(ToolNotice), notice);
+    }
+
+    private static void RunToolAction(string operation, Action action)
+    {
+        try { action(); }
+        catch (Exception error) when (IsFileOperationError(error) || error is Win32Exception or AggregateException)
         {
-            MessageBox.Show(this, Strings.Get(messageKey), title, MessageBoxButton.OK, image);
-        }
-        catch (Exception error)
-        {
-            ManagedDiagnostics.Record("Window.ToolMessage", error);
+            ManagedDiagnostics.Record(operation, error);
         }
     }
 }

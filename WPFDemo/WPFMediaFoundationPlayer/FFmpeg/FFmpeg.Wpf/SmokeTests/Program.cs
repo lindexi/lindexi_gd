@@ -25,13 +25,15 @@ internal static class Program
             using var results = File.CreateText(report);
             if (args is ["--media"])
             {
-                CheckMediaWindowLifetime(Path.Combine(AppContext.BaseDirectory, "sample.mp4"), results);
+                string sample = Path.Combine(AppContext.BaseDirectory, "sample.mp4");
+                CheckMediaWindowLifetime(sample, results);
+                CheckDurationFallback(sample, results);
                 return 0;
             }
-            CheckRejectedPathTrace();
-            results.WriteLine("PASS: UNC rejection is traced without exposing the path");
-            CheckResolvedInputTrace();
-            results.WriteLine("PASS: local input traces include file metadata, runtime version and demuxer");
+            CheckOpenFailureTrace();
+            results.WriteLine("PASS: a missing file logs the open stage, exception and Windows error without the path");
+            CheckOpenedInputTrace();
+            results.WriteLine("PASS: file input traces include open stage, runtime version and demuxer");
             CheckReadFailure();
             results.WriteLine("PASS: native AVIO read propagates the original disposed stream exception");
             CheckSeekFailure();
@@ -49,28 +51,29 @@ internal static class Program
         }
     }
 
-    private static void CheckRejectedPathTrace()
+    private static void CheckOpenFailureTrace()
     {
-        const string path = @"\\private-ffmpeg-smoke\share\input.wav";
+        string path = Path.Combine(Directory.CreateTempSubdirectory("ffmpeg-missing-").FullName, "private-ffmpeg-smoke.wav");
         using var text = new StringWriter();
         using var listener = new TextWriterTraceListener(text);
         Trace.Listeners.Add(listener);
         try
         {
             using var playback = new AudioPlayback(path, TimeSpan.Zero);
-            throw new InvalidOperationException("The UNC path was accepted.");
+            throw new InvalidOperationException("The missing media file was opened.");
         }
-        catch (UnsupportedLocalMediaPathException)
+        catch (FileNotFoundException)
         {
             string messages = text.ToString();
-            Require(messages.Contains("input.path: rejected reason=unc-or-device-prefix", StringComparison.Ordinal)
+            Require(messages.Contains("input.file.open: exception=FileNotFoundException hresult=0x80070002 win32=2 message=" +
+                    new Win32Exception(2).Message, StringComparison.Ordinal)
                 && !messages.Contains("private-ffmpeg-smoke", StringComparison.Ordinal),
-                "The path-rejection trace was missing or disclosed the path.");
+                "The file-open trace was missing or disclosed the path.");
         }
         finally { Trace.Listeners.Remove(listener); }
     }
 
-    private static void CheckResolvedInputTrace()
+    private static void CheckOpenedInputTrace()
     {
         using var text = new StringWriter();
         using var listener = new TextWriterTraceListener(text);
@@ -80,7 +83,7 @@ internal static class Program
             using var media = OpenWave();
             string path = GetField<FileStream>(media, "_file").Name;
             string messages = text.ToString();
-            Require(messages.Contains("input.resolved: bytes=", StringComparison.Ordinal)
+            Require(messages.Contains("input.file.open: fileType=disk", StringComparison.Ordinal)
                 && messages.Contains("native.version: source=", StringComparison.Ordinal)
                 && messages.Contains(" version=" + ffmpeg.av_version_info(), StringComparison.Ordinal)
                 && messages.Contains("input.probe: demuxer=wav", StringComparison.Ordinal)
@@ -215,13 +218,22 @@ internal static class Program
             Require(handle != 0, "Playback host has no child HWND.");
             player.Play(path);
             WaitForFrame(1);
-            results.WriteLine($"PASS: normal MP4 first frame ({(player.IsSoftwareRendering ? "software" : "D3D11VA")})");
+            results.WriteLine($"PASS: normal MP4 first frame ({(player.IsSoftwareRendering ? "software" : "D3D11VA")}); audio={player.HasAudio}");
 
             window.Width = 480;
             window.Height = 320;
             player.Pause();
             RunDispatcher();
+            var position = player.Position;
+            player.Seek(TimeSpan.FromDays(1));
+            Require(player.Position == position && player.HasVideo && failure == null,
+                $"An unavailable seek did not preserve paused playback: {failure}");
+            var rate = player.PlaybackRate;
+            player.PlaybackRate = 1.25;
+            Require(player.PlaybackRate == rate, "An unsupported optional rate changed playback speed.");
+            results.WriteLine("PASS: unavailable paused seek and unsupported rate preserve the active playback");
             player.Seek(TimeSpan.FromSeconds(1));
+            Require(player.Position == TimeSpan.FromSeconds(1), "An available seek did not commit while paused.");
             player.Resume();
             RunDispatcher();
             Require(failure == null, $"Playback failed after resize and seek: {failure}");
@@ -247,6 +259,39 @@ internal static class Program
                 RunDispatcher();
             Require(frames == count && failure == null, $"First frame {count} not presented: {failure}");
         }
+    }
+
+    private static void CheckDurationFallback(string path, TextWriter results)
+    {
+        using var player = new FFmpegPlayerControl();
+        var window = new Window { Content = player, Width = 320, Height = 240, ShowInTaskbar = false };
+        Exception? failure = null;
+        bool ended = false;
+        player.Failed += (_, error) => failure = error;
+        player.PlaybackEnded += (_, _) => ended = true;
+        window.Show();
+        try
+        {
+            player.Play(path);
+            var metadata = player.Duration;
+            var duration = typeof(FFmpegPlayerControl).GetProperty(nameof(FFmpegPlayerControl.Duration))
+                ?? throw new InvalidOperationException("Duration property not found.");
+            duration.SetValue(player, TimeSpan.Zero);
+            var deadline = Stopwatch.StartNew();
+            while (player.Position == TimeSpan.Zero && failure == null && deadline.Elapsed < TimeSpan.FromSeconds(10))
+                RunDispatcher();
+            Require(player.Duration >= player.Position && player.Position > TimeSpan.Zero && failure == null,
+                $"Unknown duration was not recovered from playback progress: {failure}");
+
+            if (metadata > TimeSpan.FromSeconds(3)) player.Seek(metadata - TimeSpan.FromSeconds(2));
+            duration.SetValue(player, TimeSpan.FromHours(1));
+            deadline.Restart();
+            while (!ended && failure == null && deadline.Elapsed < TimeSpan.FromSeconds(15)) RunDispatcher();
+            Require(ended && player.Duration == player.Position && player.Duration < TimeSpan.FromHours(1) && failure == null,
+                $"An overestimated duration prevented stream-driven completion: {failure}");
+            results.WriteLine("PASS: unknown duration grows with playback; overestimated duration does not delay EOF");
+        }
+        finally { window.Close(); }
     }
 
     private static void RunDispatcher()

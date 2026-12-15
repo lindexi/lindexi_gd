@@ -4,7 +4,11 @@
   <resheader name="version"><value>2.0</value></resheader>
   <data name="Title" xml:space="preserve"><value>FFmpeg 播放器演示</value></data>
   <data name="Open" xml:space="preserve"><value>打开媒体 (Ctrl+O)</value></data>
-  <data name="Filter" xml:space="preserve"><value>常见媒体文件|*.mp4;*.m4v;*.mkv;*.webm;*.mov;*.avi;*.ts;*.m2ts;*.mpeg;*.mpg;*.flv;*.wmv;*.mp3;*.m4a;*.aac;*.wav;*.flac;*.ogg;*.opus;*.wma;*.aiff;*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp|所有文件|*.*</value></data>
+  <data name="Filter" xml:space="preserve"><value>所有文件|*.*</value></data>
+  <data name="OpenFileTitle" xml:space="preserve"><value>打开媒体</value></data>
+  <data name="RecentMedia" xml:space="preserve"><value>最近打开（本次会话）</value></data>
+  <data name="SeekUnavailable" xml:space="preserve"><value>已知总时长后才能拖动进度条。</value></data>
+  <data name="UnknownDuration" xml:space="preserve"><value>--:--:--</value></data>
   <data name="Ready" xml:space="preserve"><value>打开或拖入本地媒体文件</value></data>
   <data name="Play" xml:space="preserve"><value>播放（空格键）</value></data>
   <data name="Pause" xml:space="preserve"><value>暂停（空格键）</value></data>
@@ -19,8 +23,7 @@
   <data name="Rate" xml:space="preserve"><value>播放速度</value></data>
   <data name="Seek" xml:space="preserve"><value>播放进度（左/右方向键）</value></data>
   <data name="Opening" xml:space="preserve"><value>正在等待首帧视频…</value></data>
-  <data name="PlaybackFailed" xml:space="preserve"><value>播放失败。请尝试打开其他文件，或通过「反馈」找到当前会话日志。</value></data>
-  <data name="LocalMediaPathUnsupported" xml:space="preserve"><value>请选择本地磁盘上的普通文件。如果文件仅联机可用，请先将其设为可脱机使用。</value></data>
+  <data name="PlaybackFailed" xml:space="preserve"><value>播放失败。请换一个文件，或通过「反馈」查看会话日志。</value></data>
   <data name="ApplicationFailed" xml:space="preserve"><value>应用发生意外错误，播放器已停止。重启后可通过「更多」→「打开日志文件夹」找到上一次的会话日志。</value></data>
   <data name="MediaOpenFailed" xml:space="preserve"><value>无法通过文件对话框打开所选媒体。</value></data>
   <data name="SubtitleLoadFailed" xml:space="preserve"><value>无法加载字幕。请选择可读取的有效 SubRip (.srt) 文件。</value></data>
@@ -30,7 +33,7 @@
   <data name="Timeout" xml:space="preserve"><value>等待媒体输出超时。</value></data>
   <data name="More" xml:space="preserve"><value>更多</value></data>
   <data name="Subtitles" xml:space="preserve"><value>字幕</value></data>
-  <data name="SubtitleFilter" xml:space="preserve"><value>SubRip 字幕 (*.srt)|*.srt</value></data>
+  <data name="SubtitleFilter" xml:space="preserve"><value>SubRip 字幕 (*.srt)|*.srt|所有文件|*.*</value></data>
   <data name="SubtitleLoad" xml:space="preserve"><value>加载外部 SRT 字幕…</value></data>
   <data name="SubtitleClear" xml:space="preserve"><value>移除字幕</value></data>
   <data name="SubtitleEarlier" xml:space="preserve"><value>提前 500 毫秒显示</value></data>

@@ -4,7 +4,11 @@
   <resheader name="version"><value>2.0</value></resheader>
   <data name="Title" xml:space="preserve"><value>FFmpeg Player Demo</value></data>
   <data name="Open" xml:space="preserve"><value>Open media (Ctrl+O)</value></data>
-  <data name="Filter" xml:space="preserve"><value>Common media files|*.mp4;*.m4v;*.mkv;*.webm;*.mov;*.avi;*.ts;*.m2ts;*.mpeg;*.mpg;*.flv;*.wmv;*.mp3;*.m4a;*.aac;*.wav;*.flac;*.ogg;*.opus;*.wma;*.aiff;*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp|All files|*.*</value></data>
+  <data name="Filter" xml:space="preserve"><value>All files|*.*</value></data>
+  <data name="OpenFileTitle" xml:space="preserve"><value>Open media</value></data>
+  <data name="RecentMedia" xml:space="preserve"><value>Recent files (this session)</value></data>
+  <data name="SeekUnavailable" xml:space="preserve"><value>The timeline needs a known duration.</value></data>
+  <data name="UnknownDuration" xml:space="preserve"><value>--:--:--</value></data>
   <data name="Ready" xml:space="preserve"><value>Open or drop a local media file</value></data>
   <data name="Play" xml:space="preserve"><value>Play (Space)</value></data>
   <data name="Pause" xml:space="preserve"><value>Pause (Space)</value></data>
@@ -19,8 +23,7 @@
   <data name="Rate" xml:space="preserve"><value>Playback speed</value></data>
   <data name="Seek" xml:space="preserve"><value>Playback position (Left/Right)</value></data>
   <data name="Opening" xml:space="preserve"><value>Waiting for the first video frame…</value></data>
-  <data name="PlaybackFailed" xml:space="preserve"><value>Playback failed. Open another file or locate the session log using Feedback.</value></data>
-  <data name="LocalMediaPathUnsupported" xml:space="preserve"><value>Choose a regular file on a local drive. If the file is online-only, make it available offline first.</value></data>
+  <data name="PlaybackFailed" xml:space="preserve"><value>Cannot play this file. Try another file or open Feedback for the session log.</value></data>
   <data name="ApplicationFailed" xml:space="preserve"><value>An unexpected application error occurred. The player stopped. After restarting, use More → Open log folder to find the previous session log.</value></data>
   <data name="MediaOpenFailed" xml:space="preserve"><value>The file dialog could not open the selected media.</value></data>
   <data name="SubtitleLoadFailed" xml:space="preserve"><value>The subtitles could not be loaded. Select a readable, valid SubRip (.srt) file.</value></data>
@@ -30,7 +33,7 @@
   <data name="Timeout" xml:space="preserve"><value>Timed out waiting for media output.</value></data>
   <data name="More" xml:space="preserve"><value>More</value></data>
   <data name="Subtitles" xml:space="preserve"><value>Subtitles</value></data>
-  <data name="SubtitleFilter" xml:space="preserve"><value>SubRip subtitles (*.srt)|*.srt</value></data>
+  <data name="SubtitleFilter" xml:space="preserve"><value>SubRip subtitles (*.srt)|*.srt|All files|*.*</value></data>
   <data name="SubtitleLoad" xml:space="preserve"><value>Load external SRT…</value></data>
   <data name="SubtitleClear" xml:space="preserve"><value>Remove subtitles</value></data>
   <data name="SubtitleEarlier" xml:space="preserve"><value>Show 500 ms earlier</value></data>
