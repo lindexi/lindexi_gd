@@ -1,5 +1,30 @@
 <Application x:Class="FolderSync.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" StartupUri="MainWindow.xaml" ThemeMode="System" xmlns:s="clr-namespace:System;assembly=mscorlib">
     <Application.Resources>
+        <s:String x:Key="Untitled">未命名任务</s:String>
+        <s:String x:Key="SyncBadge">同步 {0:P0}</s:String>
+        <s:String x:Key="VerifyBadge">核对 {0:P0}</s:String>
+        <s:String x:Key="Restoring">恢复时间</s:String>
+        <s:String x:Key="CancelSync">取消同步</s:String>
+        <s:String x:Key="Stopping">正在取消</s:String>
+        <s:String x:Key="Scanning">比较中</s:String>
+        <s:String x:Key="Writing">同步中</s:String>
+        <s:String x:Key="TaskFiles">同步任务 (*.foldersync)|*.foldersync|XML 文件 (*.xml)|*.xml</s:String>
+        <s:String x:Key="UnavailableTask">无法打开任务&#10;{0}&#10;{1}</s:String>
+        <s:String x:Key="WorkspaceError">无法恢复工作区。是否新建工作区并替换原记录？选择“否”将退出并保留原记录。</s:String>
+        <s:String x:Key="OpenError">无法打开任务。</s:String>
+        <s:String x:Key="TaskSaveError">任务未保存。请检查文件位置和写入权限。</s:String>
+        <s:String x:Key="DraftSaveError">工作区未能自动保存。当前更改仍在窗口中，请检查写入权限。</s:String>
+        <s:String x:Key="WorkspaceSaveError">无法保存工作区。已取消退出，请检查写入权限后重试。</s:String>
+        <s:String x:Key="LocationError">无法打开任务所在文件夹。</s:String>
+        <s:String x:Key="InUse">文件正在被使用，请选择其他文件。</s:String>
+        <s:String x:Key="RemoveSaved">直接移除会丢弃未保存的更改。任务将从列表移除，仍可通过“打开”重新添加原文件。</s:String>
+        <s:String x:Key="RemoveDraft">此任务尚未保存到文件。直接从列表移除后，任务配置将丢失。</s:String>
+        <s:String x:Key="Rename">重命名任务</s:String>
+        <s:String x:Key="AcceptName">确定</s:String>
+        <s:String x:Key="RemoveTitle">保存对“{0}”的更改？</s:String>
+        <s:String x:Key="SaveRemove">保存并移除</s:String>
+        <s:String x:Key="SyncBusy">“{0}”正在同步，请等待其完成。</s:String>
+        <s:String x:Key="ExitSync">正在同步，是否取消同步并退出？已完成的更改将保留。</s:String>
         <s:String x:Key="CompareLabel">比较</s:String>
         <s:String x:Key="Success">同步完成</s:String>
         <s:String x:Key="CloseResult">关闭</s:String>

@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.IO;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FolderSync.Core;
 using Microsoft.Win32;
@@ -11,56 +11,112 @@ namespace FolderSync;
 
 public partial class MainWindow : Window
 {
-    private sealed record Preferences(string Rules, bool CompareContent);
-    private readonly string settingsFile;
-    private SyncPlan? plan;
-    private CancellationTokenSource? operation;
-    private bool refreshPending;
+    private readonly string workspacePath;
+    private WorkItem? current;
+    private WorkItem? syncing;
+    private bool switching, refreshPending;
 
-    public MainWindow() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FolderSync", "settings.json")) { }
+    public MainWindow() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FolderSync", "Workspace.xml")) { }
 
-    /// <summary>使用指定的设置文件打开同步窗口。</summary>
-    public MainWindow(string settingsFile)
+    /// <summary>使用指定的工作区文件打开同步窗口。</summary>
+    public MainWindow(string workspacePath)
     {
-        this.settingsFile = settingsFile;
+        this.workspacePath = workspacePath;
         InitializeComponent();
-        Loaded += LoadPreferences;
+        Loaded += LoadWorkspace;
     }
 
     private string Text(string key) => (string)FindResource(key);
+    private IEnumerable<MenuItem> Filters => ActionHeader.ContextMenu.Items.OfType<MenuItem>().Where(i => i.Tag is Change);
 
-    private static bool IsFileError(Exception error) => error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException;
-
-    private async void LoadPreferences(object sender, RoutedEventArgs e)
+    private void TaskChanged(object sender, SelectionChangedEventArgs e)
     {
-        Page.IsEnabled = false;
-        try
+        if (Tasks.SelectedItem is not WorkItem item) return;
+        var scroll = FindScroll(Tree);
+        if (current != null)
         {
-            var preferences = await Task.Run(() => File.Exists(settingsFile)
-                ? JsonSerializer.Deserialize<Preferences>(File.ReadAllText(settingsFile)) ?? throw new JsonException(settingsFile)
-                : null);
-            if (preferences == null || !IsLoaded) return;
-            Rules.Text = preferences.Rules;
-            ContentCheck.IsChecked = preferences.CompareContent;
+            current.SettingsOpen = Settings.IsChecked == true;
+            current.Offset = scroll?.VerticalOffset ?? 0;
         }
-        catch (Exception error) when (IsFileError(error) || error is JsonException)
-        {
-            if (!IsLoaded) return;
-            Settings.IsChecked = true;
-            Report("SettingsError", error);
-        }
-        finally { Page.IsEnabled = true; }
+        current = item;
+        switching = true;
+        var config = item.Configuration;
+        Settings.IsChecked = item.SettingsOpen;
+        LeftPath.Text = config.Source;
+        RightPath.Text = config.Target;
+        Rules.Text = config.Rules;
+        ContentCheck.IsChecked = config.CompareContent;
+        foreach (var filter in Filters) filter.IsChecked = config.Excluded?.Contains((Change)filter.Tag) != true;
+        switching = false;
+        Render();
+        scroll?.ScrollToVerticalOffset(item.Offset);
+        ScheduleSave();
+        if (compactOpen) TogglePane(sender, e);
     }
 
-    private void Report(string key, Exception error)
+    private static ScrollViewer? FindScroll(DependencyObject parent)
     {
-        Status.Text = Text(key);
-        MessageBox.Show(this, $"{Status.Text}\n\n{error.Message}", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is ScrollViewer viewer) return viewer;
+            if (FindScroll(child) is { } inner) return inner;
+        }
+        return null;
+    }
+
+    private void Render()
+    {
+        if (current is not { } item) return;
+        var phase = item.Phase;
+        var comparing = phase == Phase.Comparing;
+        var modal = phase is Phase.Review or Phase.Syncing or Phase.Completed;
+        TaskTitle.Text = item.Name;
+        Workspace.Visibility = Footer.Visibility = item.Available ? Visibility.Visible : Visibility.Collapsed;
+        Unavailable.Visibility = item.Available ? Visibility.Collapsed : Visibility.Visible;
+        Problem.Text = item.Available ? "" : string.Format(Text("UnavailableTask"), item.FilePath, item.LoadError);
+        Page.IsEnabled = !modal;
+        Commands.IsEnabled = Workspace.IsEnabled = item.Available && !comparing;
+        Stop.Visibility = comparing ? Visibility.Visible : Visibility.Collapsed;
+        Stop.IsEnabled = !item.Cancelled;
+        Progress.IsIndeterminate = comparing;
+        Progress.Visibility = comparing ? Visibility.Visible : Visibility.Hidden;
+        Compare.IsEnabled = !string.IsNullOrWhiteSpace(item.Configuration.Source) && !string.IsNullOrWhiteSpace(item.Configuration.Target);
+        Compare.Content = Text(item.Plan == null ? "CompareLabel" : "Again");
+        ActionHeader.Content = Text(item.Configuration.Excluded?.Count > 0 ? "FilteredActions" : "Actions");
+        SelectVisible.DataContext = item.Plan?.Selection;
+        Tree.ItemsSource = item.Plan?.Selection.VisibleChildren;
+        Overlay.Visibility = modal ? Visibility.Visible : Visibility.Collapsed;
+        Confirmation.Visibility = ConfirmSync.Visibility = phase == Phase.Review ? Visibility.Visible : Visibility.Collapsed;
+        Work.Visibility = phase == Phase.Syncing ? Visibility.Visible : Visibility.Collapsed;
+        ResultSummary.Visibility = phase == Phase.Completed ? Visibility.Visible : Visibility.Collapsed;
+        Dismiss.Content = Text(phase switch { Phase.Completed => "CloseResult", Phase.Syncing => "CancelSync", _ => "CancelAction" });
+        Dismiss.IsEnabled = !item.Cancelled;
+        Meter.IsIndeterminate = false;
+        switch (phase)
+        {
+            case Phase.Review:
+                Heading.Text = Text("Review");
+                var (writes, deletes) = item.Plan!.CountSelected();
+                Confirmation.Text = string.Format(Text("Confirm"), writes, deletes);
+                break;
+            case Phase.Syncing:
+                Heading.Text = Text(item.Cancelled ? "Cancelling" : "Applying");
+                Activity.Text = Text("Preparing");
+                Percent.Text = CurrentPath.Text = Details.Text = "";
+                Meter.IsIndeterminate = true;
+                if (item.Progress is { } progress) ShowProgress(progress);
+                break;
+            case Phase.Completed:
+                Heading.Text = Text("Success");
+                ResultSummary.Text = item.Summary;
+                break;
+        }
+        RefreshSummary();
     }
 
     private void BrowseLeft(object sender, RoutedEventArgs e) => Browse(LeftPath);
     private void BrowseRight(object sender, RoutedEventArgs e) => Browse(RightPath);
-
     private void Browse(TextBox box)
     {
         var dialog = new OpenFolderDialog();
@@ -72,20 +128,11 @@ public partial class MainWindow : Window
 
     private void InputsChanged(object sender, RoutedEventArgs e)
     {
-        if (plan != null) Reset();
+        if (switching || current == null) return;
+        current.Edit(current.Configuration with { Source = LeftPath.Text, Target = RightPath.Text, Rules = Rules.Text, CompareContent = ContentCheck.IsChecked == true }, true);
+        ScheduleSave();
+        Render();
     }
-
-    private void Reset()
-    {
-        plan = null;
-        SelectVisible.DataContext = null;
-        Tree.ItemsSource = null;
-        Apply.IsEnabled = false;
-        Compare.Content = Text("CompareLabel");
-        Status.Text = Text("Ready");
-    }
-
-    private IEnumerable<MenuItem> Filters => ActionHeader.ContextMenu.Items.OfType<MenuItem>().Where(i => i.Tag is Change);
 
     private void OpenFilter(object sender, RoutedEventArgs e)
     {
@@ -96,19 +143,17 @@ public partial class MainWindow : Window
     private void ResetFilter(object sender, RoutedEventArgs e)
     {
         foreach (var filter in Filters) filter.IsChecked = true;
-        ApplyFilter();
+        FilterChanged(sender, e);
     }
 
-    private void FilterChanged(object sender, RoutedEventArgs e) => ApplyFilter();
-
-    private void ApplyFilter()
+    private void FilterChanged(object sender, RoutedEventArgs e)
     {
+        if (current == null) return;
         var hidden = Filters.Where(i => !i.IsChecked).Select(i => (Change)i.Tag).ToHashSet();
-        ActionHeader.Content = Text(hidden.Count == 0 ? "Actions" : "FilteredActions");
-        if (plan == null) return;
-        plan.Filter(hidden);
-        Tree.ItemsSource = plan.Selection.VisibleChildren;
-        RefreshSummary();
+        current.Edit(current.Configuration with { Excluded = hidden });
+        current.Plan?.Filter(hidden);
+        ScheduleSave();
+        Render();
     }
 
     private void Watch(IReadOnlyList<SyncItem> items)
@@ -122,7 +167,7 @@ public partial class MainWindow : Window
 
     private void SelectionChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (refreshPending) return;
+        if (refreshPending || e.PropertyName != nameof(SyncItem.Selected)) return;
         refreshPending = true;
         Dispatcher.InvokeAsync(RefreshSummary, DispatcherPriority.DataBind);
     }
@@ -130,66 +175,51 @@ public partial class MainWindow : Window
     private void RefreshSummary()
     {
         refreshPending = false;
-        if (plan == null || operation != null) return;
-        var (writes, deletes) = plan.CountSelected();
-        Apply.IsEnabled = writes + deletes > 0;
-        Status.Text = string.Format(Text("Summary"), writes, deletes)
-            + (Filters.Any(i => !i.IsChecked) ? Text("Filtered") : "")
-            + (plan.Selection.Protected ? Text("Protected") : "");
+        if (current is not { } item) return;
+        var (writes, deletes) = item.Plan?.CountSelected() ?? (0, 0);
+        Apply.IsEnabled = syncing == null && writes + deletes > 0 && !item.Busy;
+        ConfirmSync.IsEnabled = syncing == null;
+        Apply.ToolTip = ConfirmSync.ToolTip = syncing != null && syncing != item ? string.Format(Text("SyncBusy"), syncing.Name) : null;
+        Status.Text = item.Phase == Phase.Comparing ? Text(item.Cancelled ? "Stopping" : "Comparing") : item.Error ?? (item.Plan == null ? Text("Ready") :
+            string.Format(Text("Summary"), writes, deletes) + (item.Configuration.Excluded?.Count > 0 ? Text("Filtered") : "")
+            + (item.Plan.Selection.Protected ? Text("Protected") : ""));
     }
 
-    private async void CompareClick(object sender, RoutedEventArgs e) => await RunAsync(null);
+    private async void CompareClick(object sender, RoutedEventArgs e)
+    {
+        if (current is not { Busy: false } item) return;
+        item.Reset();
+        item.Running = RunAsync(item, false);
+        await item.Running;
+    }
 
     private void ApplyClick(object sender, RoutedEventArgs e)
     {
-        if (plan == null) return;
-        var (writes, deletes) = plan.CountSelected();
-        Page.IsEnabled = false;
-        ResultSummary.Visibility = Visibility.Collapsed;
-        Dismiss.Content = Text("CancelAction");
-        Heading.Text = Text("Review");
-        Confirmation.Text = string.Format(Text("Confirm"), writes, deletes);
-        Confirmation.Visibility = ConfirmSync.Visibility = Overlay.Visibility = Visibility.Visible;
-        Work.Visibility = Visibility.Collapsed;
-        Dismiss.IsEnabled = true;
+        if (current?.Plan == null || syncing != null) return;
+        current.Phase = Phase.Review;
+        Render();
         Dismiss.Focus();
     }
 
     private void DismissClick(object sender, RoutedEventArgs e)
     {
-        if (operation == null)
-        {
-            CloseOverlay();
-            if (Apply.IsEnabled) Apply.Focus();
-            else Compare.Focus();
-            return;
-        }
-        Heading.Text = Text("Cancelling");
-        Dismiss.IsEnabled = false;
-        operation.Cancel();
-    }
-
-    private void CloseOverlay()
-    {
-        Overlay.Visibility = Visibility.Collapsed;
-        Page.IsEnabled = true;
+        if (current == null) return;
+        if (current.Busy) { StopClick(sender, e); return; }
+        current.Phase = Phase.Idle;
+        current.Notify();
+        Render();
+        if (Apply.IsEnabled) Apply.Focus(); else Compare.Focus();
     }
 
     private async void ConfirmClick(object sender, RoutedEventArgs e)
     {
-        if (plan == null) return;
-        Heading.Text = Text("Applying");
-        Confirmation.Visibility = ConfirmSync.Visibility = Visibility.Collapsed;
-        Work.Visibility = Visibility.Visible;
-        Activity.Text = Text("Preparing");
-        Percent.Text = CurrentPath.Text = Details.Text = string.Empty;
-        Meter.Value = 0;
-        Meter.IsIndeterminate = true;
-        Dismiss.Focus();
-        await RunAsync(plan);
+        if (current is not { Phase: Phase.Review } item || syncing != null) return;
+        syncing = item;
+        item.Running = RunAsync(item, true);
+        await item.Running;
     }
 
-    private async Task SynchronizeAsync(SyncPlan preview, CancellationToken token)
+    private async Task SynchronizeAsync(WorkItem item, CancellationToken token)
     {
         var gate = new Lock();
         SyncProgress? pending = null;
@@ -197,24 +227,20 @@ public partial class MainWindow : Window
         timer.Tick += (_, _) =>
         {
             SyncProgress? snapshot;
-            lock (gate)
-            {
-                snapshot = pending;
-                pending = null;
-            }
-            if (snapshot is { } progress) ShowProgress(progress);
+            lock (gate) { snapshot = pending; pending = null; }
+            if (snapshot is not { } progress || item.Cancelled || progress.Stage == SyncStage.Completed) return;
+            item.Progress = progress;
+            item.Notify();
+            if (item == current) ShowProgress(progress);
         };
         timer.Start();
-        try
-        {
-            await preview.ApplyAsync(token, progress => { lock (gate) pending = progress; });
-        }
+        try { await item.Plan!.ApplyAsync(token, progress => { lock (gate) pending = progress; }); }
         finally { timer.Stop(); }
     }
 
     private void ShowProgress(SyncProgress progress)
     {
-        if (operation?.IsCancellationRequested == true || progress.Stage == SyncStage.Completed) return;
+        if (current?.Cancelled == true) return;
         var checking = progress.Stage == SyncStage.Verify;
         Heading.Text = Text(progress.Stage switch
         {
@@ -225,87 +251,63 @@ public partial class MainWindow : Window
         var fraction = progress.FileSize > 0 ? (double)progress.BytesCopied / progress.FileSize : 0;
         Meter.IsIndeterminate = progress.Stage == SyncStage.RestoreTime;
         Meter.Value = (progress.Completed + fraction) / Math.Max(1, progress.Total);
-        Percent.Text = Meter.IsIndeterminate ? string.Empty : string.Format(Text("PhasePercent"), Meter.Value);
+        Percent.Text = Meter.IsIndeterminate ? "" : string.Format(Text("PhasePercent"), Meter.Value);
         Activity.Text = Text(progress.Stage.ToString());
         CurrentPath.Text = progress.Path;
         Details.Text = string.Format(Text(checking ? "CheckedCount" : "DoneCount"), progress.Completed, progress.Total);
         if (progress.FileSize > 0) Details.Text += string.Format(Text("FileCount"), fraction);
     }
 
-    private void StopClick(object sender, RoutedEventArgs e) => operation?.Cancel();
-
-    protected override void OnClosing(CancelEventArgs e)
+    private void StopClick(object sender, RoutedEventArgs e)
     {
-        if (operation != null)
-        {
-            operation.Cancel();
-            e.Cancel = true;
-        }
-        base.OnClosing(e);
+        current?.Operation?.Cancel();
+        current?.Notify();
+        Render();
     }
 
-    private async Task RunAsync(SyncPlan? preview)
+    private async Task RunAsync(WorkItem item, bool sync)
     {
         using var cancellation = new CancellationTokenSource();
-        operation = cancellation;
-        Commands.IsEnabled = Workspace.IsEnabled = false;
-        Progress.Visibility = Stop.Visibility = preview == null ? Visibility.Visible : Visibility.Collapsed;
-        Progress.IsIndeterminate = preview == null;
-        if (preview == null) Reset();
-        Status.Text = preview == null ? Text("Comparing") : string.Empty;
+        item.Operation = cancellation;
+        item.Phase = sync ? Phase.Syncing : Phase.Comparing;
+        item.Error = item.Summary = null;
+        item.Progress = null;
+        item.Notify();
+        Render();
         try
         {
-            if (preview == null)
+            if (sync)
             {
-                var preferences = new Preferences(Rules.Text, ContentCheck.IsChecked == true);
-                try
-                {
-                    await Task.Run(() =>
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(settingsFile)!);
-                        File.WriteAllText(settingsFile, JsonSerializer.Serialize(preferences));
-                    }, cancellation.Token);
-                }
-                catch (Exception error) when (IsFileError(error))
-                {
-                    Report("SaveError", error);
-                    return;
-                }
-                plan = await SyncPlan.CompareAsync(LeftPath.Text, RightPath.Text, preferences.Rules, preferences.CompareContent, cancellation.Token);
-                ApplyFilter();
-                SelectVisible.DataContext = plan.Selection;
-                Watch(plan.Items);
+                var (writes, deletes) = item.Plan!.CountSelected();
+                await SynchronizeAsync(item, cancellation.Token);
+                item.Summary = string.Format(Text("Completed"), writes, deletes);
+                item.Phase = Phase.Completed;
             }
             else
             {
-                Apply.IsEnabled = false;
-                var (writes, deletes) = preview.CountSelected();
-                await SynchronizeAsync(preview, cancellation.Token);
-                Work.Visibility = Visibility.Collapsed;
-                Heading.Text = Text("Success");
-                Dismiss.Content = Text("CloseResult");
-                Dismiss.IsEnabled = true;
-                Dismiss.Focus();
-                ResultSummary.Text = string.Format(Text("Completed"), writes, deletes);
-                Compare.Content = Text("Again");
-                ResultSummary.Visibility = Visibility.Visible;
+                var config = item.Configuration;
+                item.Plan = await SyncPlan.CompareAsync(config.Source, config.Target, config.Rules, config.CompareContent, cancellation.Token);
+                if (config.Excluded is { Count: > 0 }) item.Plan.Filter(config.Excluded);
+                Watch(item.Plan.Items);
+                item.Phase = Phase.Idle;
             }
         }
-        catch (OperationCanceledException) { Status.Text = Text(preview == null ? "CompareCancelled" : "Cancelled"); }
-        catch (Exception error) when (IsFileError(error)) { Report(preview == null ? "CompareFailed" : "Failed", error); }
+        catch (OperationCanceledException)
+        {
+            item.Phase = Phase.Idle;
+            item.Error = Text(sync ? "Cancelled" : "CompareCancelled");
+        }
+        catch (Exception error) when (WorkspaceFile.IsFileError(error))
+        {
+            item.Phase = Phase.Failed;
+            item.Error = $"{Text(sync ? "Failed" : "CompareFailed")} {error.Message}";
+        }
         finally
         {
-            if (preview != null)
-            {
-                Tree.ItemsSource = preview.Selection.VisibleChildren;
-                if (ResultSummary.Visibility != Visibility.Visible) CloseOverlay();
-            }
-            operation = null;
-            Commands.IsEnabled = Workspace.IsEnabled = true;
-            Progress.IsIndeterminate = false;
-            Progress.Visibility = Visibility.Hidden;
-            Stop.Visibility = Visibility.Collapsed;
-            RefreshSummary();
+            item.Operation = null;
+            if (sync) syncing = null;
+            item.Notify();
+            if (current == item) Render(); else RefreshSummary();
         }
     }
 }

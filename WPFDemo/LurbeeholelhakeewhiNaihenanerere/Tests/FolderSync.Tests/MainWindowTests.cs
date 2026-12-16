@@ -65,13 +65,52 @@ public class MainWindowTests(ITestOutputHelper output)
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         await Dispatcher.Yield(DispatcherPriority.Background);
         app.InitializeComponent();
-        var window = new MainWindow(Path.Combine(root, "settings.json")) { ShowActivated = false, ShowInTaskbar = false };
+        var saved = Path.Combine(root, "example.foldersync");
+        new Core.SyncConfiguration("代码仓库备份").Save(saved);
+        Core.XmlFile.Write(Path.Combine(root, "Workspace.xml"), new System.Xml.Linq.XElement("Workspace",
+            new System.Xml.Linq.XAttribute("Version", 1), new System.Xml.Linq.XAttribute("Width", 240),
+            new System.Xml.Linq.XElement("Task", new System.Xml.Linq.XAttribute("File", saved))));
+        var window = new MainWindow(Path.Combine(root, "Workspace.xml")) { ShowActivated = false, ShowInTaskbar = false };
         T Get<T>(string name) where T : FrameworkElement => (T)window.FindName(name);
         void Click(string name) => Get<Button>(name).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         window.Show();
         try
         {
             await UntilAsync(() => Get<DockPanel>("Page").IsEnabled);
+            var open = Get<Button>("OpenTask");
+            var tip = new ToolTip { Content = open.ToolTip, PlacementTarget = open, Placement = PlacementMode.Bottom };
+            open.ToolTip = tip;
+            tip.IsOpen = true;
+            try
+            {
+                await UntilAsync(() => tip.ActualWidth > 0);
+                Assert.Equal("打开任务", tip.Content);
+                Assert.NotEqual("Segoe Fluent Icons", open.FontFamily.Source);
+                Assert.NotEqual("Segoe Fluent Icons", tip.FontFamily.Source);
+                await SaveAsync(window, "open-task", tip);
+            }
+            finally { tip.IsOpen = false; }
+            var tasks = Get<ListBox>("Tasks");
+            Click("NewTask");
+            Get<TextBox>("LeftPath").Text = "D:\\Photos";
+            tasks.UpdateLayout();
+            var row = (ListBoxItem)tasks.ItemContainerGenerator.ContainerFromIndex(1);
+            row.ContextMenu.PlacementTarget = row;
+            row.ContextMenu.IsOpen = true;
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            var rename = (MenuItem)row.ContextMenu.Items[3];
+            rename.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            row.ContextMenu.IsOpen = false;
+            Get<TextBox>("NameInput").Text = "照片归档";
+            Click("AcceptTask");
+            Assert.Equal("照片归档", Get<TextBlock>("TaskTitle").Text);
+            var workspace = Path.Combine(root, "Workspace.xml");
+            await UntilAsync(() => Core.XmlFile.Read(workspace).Descendants("Name").Any(n => n.Value == "照片归档"));
+            var draft = Core.XmlFile.Read(workspace).Elements("Task").Last();
+            Assert.Null(draft.Attribute("File"));
+            Assert.Equal(@"D:\Photos", Core.SyncConfiguration.FromXml(draft.Element("FolderSync")!).Source);
+            Click("NewTask");
+            tasks.SelectedIndex = 0;
             Get<TextBox>("LeftPath").Text = left;
             Get<TextBox>("RightPath").Text = right;
             Get<ToggleButton>("Settings").IsChecked = true;
@@ -124,6 +163,11 @@ public class MainWindowTests(ITestOutputHelper output)
             await UntilAsync(() => Get<TextBlock>("CurrentPath").Text.StartsWith(@"资料归档\", StringComparison.Ordinal) && Get<ProgressBar>("Meter").Value > 0);
             Assert.True(Get<StackPanel>("Work").IsVisible);
             await SaveAsync(window, "progress");
+            tasks.SelectedIndex = 1;
+            Assert.Equal("D:\\Photos", Get<TextBox>("LeftPath").Text);
+            Assert.False(Get<Grid>("Overlay").IsVisible);
+            await SaveAsync(window, "switched");
+            tasks.SelectedIndex = 0;
             await UntilAsync(() => Get<TextBlock>("ResultSummary").IsVisible);
             Assert.True(Get<Grid>("Overlay").IsVisible);
             await SaveAsync(window, "completed");
@@ -141,13 +185,36 @@ public class MainWindowTests(ITestOutputHelper output)
             Assert.False(Get<Button>("Apply").IsEnabled);
         }
         finally { window.Close(); }
+        await UntilAsync(() => !window.IsVisible);
+        var restored = new MainWindow(Path.Combine(root, "Workspace.xml")) { ShowActivated = false, ShowInTaskbar = false };
+        restored.Show();
+        await UntilAsync(() => restored.IsEnabled && ((Grid)restored.FindName("Shell")).IsEnabled);
+        Assert.Equal(3, ((ListBox)restored.FindName("Tasks")).Items.Count);
+        Assert.Equal(left, ((TextBox)restored.FindName("LeftPath")).Text);
+        Assert.Empty(((TreeView)restored.FindName("Tree")).Items);
+        Assert.Empty(Core.SyncConfiguration.Load(saved).Source);
+        var list = (ListBox)restored.FindName("Tasks");
+        list.UpdateLayout();
+        var first = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+        first.ContextMenu.PlacementTarget = first;
+        first.ContextMenu.IsOpen = true;
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        ((MenuItem)first.ContextMenu.Items[6]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        first.ContextMenu.IsOpen = false;
+        await SaveAsync(restored, "remove");
+        ((Button)restored.FindName("Discard")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal(2, list.Items.Count);
+        Assert.True(File.Exists(saved));
+        restored.Close();
+        await UntilAsync(() => !restored.IsVisible);
     }
 
     private static void AssertColumns(Window window)
     {
         var header = (Button)window.FindName("ActionHeader");
         var expected = header.TranslatePoint(default, window).X;
-        Assert.InRange(expected, 59, 61);
+        var origin = ((DockPanel)window.FindName("Page")).TranslatePoint(default, window).X;
+        Assert.InRange(expected - origin, 35, 37);
         var cells = FindActions(window).ToArray();
         Assert.NotEmpty(cells);
         foreach (var cell in cells)
@@ -170,7 +237,7 @@ public class MainWindowTests(ITestOutputHelper output)
         while (!ready()) await Task.Delay(15, timeout.Token);
     }
 
-    private async Task SaveAsync(Window window, string name)
+    private async Task SaveAsync(Window window, string name, ToolTip? tip = null)
     {
         await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ContextIdle);
         var view = (FrameworkElement)window.Content;
@@ -181,6 +248,9 @@ public class MainWindowTests(ITestOutputHelper output)
             var bounds = new Rect(view.RenderSize);
             drawing.DrawRectangle(SystemColors.WindowBrush, null, bounds);
             drawing.DrawRectangle(new VisualBrush(view) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = bounds }, null, bounds);
+            // ToolTip 位于独立的 HWND，按实际屏幕坐标合成到客户区截图。
+            if (tip != null)
+                drawing.DrawRectangle(new VisualBrush(tip), null, new Rect(view.PointFromScreen(tip.PointToScreen(default)), tip.RenderSize));
         }
         bitmap.Render(visual);
         var encoder = new PngBitmapEncoder();

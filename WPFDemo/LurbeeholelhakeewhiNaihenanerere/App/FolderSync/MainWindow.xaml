@@ -1,5 +1,5 @@
 <Window x:Class="FolderSync.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:core="clr-namespace:FolderSync.Core;assembly=FolderSync.Core" Title="文件夹同步" Width="1240" Height="760" MinWidth="900" MinHeight="540" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14">
+        xmlns:core="clr-namespace:FolderSync.Core;assembly=FolderSync.Core" Title="文件夹同步" Width="1400" Height="760" MinWidth="900" MinHeight="540" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14">
     <Window.Resources>
         <local:IndentConverter xmlns:local="clr-namespace:FolderSync" x:Key="Indent"/>
         <sys:Double xmlns:sys="clr-namespace:System;assembly=mscorlib" x:Key="SideWidth">234</sys:Double>
@@ -22,9 +22,68 @@
                 <TextBlock HorizontalAlignment="Right" Text="{Binding Modified, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Opacity="0.78"/>
             </Grid>
         </DataTemplate>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock FontFamily="Segoe Fluent Icons" Text="{Binding}" FontSize="16"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/>
+            <Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <ContextMenu x:Key="TaskMenu" x:Shared="False" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+            <MenuItem Header="保存" Click="SaveClick" IsEnabled="{Binding CanSave}"/>
+            <MenuItem Header="另存为…" Click="SaveAsClick" IsEnabled="{Binding Available}"/>
+            <Separator/>
+            <MenuItem Header="重命名…" Click="RenameClick" IsEnabled="{Binding Available}"/>
+            <MenuItem Header="打开文件所在位置" Click="LocationClick" IsEnabled="{Binding HasFile}"/>
+            <Separator/>
+            <MenuItem Header="从列表移除" Click="RemoveClick" IsEnabled="{Binding CanRemove}"/>
+        </ContextMenu>
     </Window.Resources>
-    <Grid>
-    <DockPanel x:Name="Page" Margin="24,16,24,14">
+    <Grid x:Name="Shell" IsEnabled="False" SizeChanged="ShellSizeChanged">
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="PaneWidth" Width="240"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <DockPanel x:Name="Pane" Panel.ZIndex="1" Margin="12,16,8,14" AllowDrop="True" PreviewDragOver="TaskDragOver" Drop="TaskDrop">
+            <DockPanel DockPanel.Dock="Top" Margin="6,0,0,14">
+                <Button DockPanel.Dock="Right" x:Name="OpenTask" Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="打开任务" AutomationProperties.Name="打开任务" Click="OpenClick"/>
+                <Button DockPanel.Dock="Right" x:Name="NewTask" Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="新建任务" AutomationProperties.Name="新建任务" Click="NewClick"/>
+                <Button x:Name="HidePane" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE700;" ToolTip="隐藏任务列表" Click="TogglePane"/>
+                <TextBlock Text="工作任务" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <ListBox x:Name="Tasks" SelectionChanged="TaskChanged" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Height" Value="38"/><Setter Property="Padding" Value="8,0,2,0"/>
+                        <Setter Property="ContextMenu" Value="{StaticResource TaskMenu}"/>
+                        <Setter Property="ToolTip" Value="{Binding Hint}"/>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel VerticalAlignment="Center">
+                            <Button x:Name="More" DockPanel.Dock="Right" Content="&#xE712;" ToolTip="更多操作" AutomationProperties.Name="更多操作" Click="MoreClick" Visibility="Collapsed" Style="{StaticResource IconButton}"/>
+                            <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="12" Margin="5,0" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" Text="●" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" Visibility="{Binding Unsaved,Converter={StaticResource Visible}}"/>
+                            <TextBlock x:Name="JobName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="More" Property="Visibility" Value="Visible"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IsKeyboardFocusWithin,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="More" Property="Visibility" Value="Visible"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="JobName" Property="FontWeight" Value="SemiBold"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IsRunning}" Value="True"><Setter TargetName="Badge" Property="FontWeight" Value="SemiBold"/><Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding Success}" Value="True"><Setter TargetName="Badge" Property="Foreground" Value="#219761"/></DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+        <GridSplitter x:Name="Splitter" Grid.Column="1" HorizontalAlignment="Stretch" Width="4" Background="#15888888" ResizeBehavior="PreviousAndNext" DragCompleted="PaneResized"/>
+        <Grid x:Name="PageHost" Grid.Column="2">
+    <DockPanel x:Name="Page" Margin="16,16,20,14">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                 <Button x:Name="Stop" Content="取消" Click="StopClick" Visibility="Collapsed" Margin="0,0,8,0"/>
@@ -34,12 +93,14 @@
 
                 </StackPanel>
             </StackPanel>
-            <TextBlock Text="文件夹同步" FontSize="26" FontWeight="SemiBold"/>
+            <Button Style="{StaticResource IconButton}" Content="&#xE700;" ToolTip="隐藏任务列表" Click="TogglePane" Margin="0,0,8,0" Visibility="{Binding Visibility,ElementName=Splitter}"/>
+            <Border Width="40" Visibility="{Binding Visibility,ElementName=FloatPane}"/>
+            <TextBlock x:Name="TaskTitle" TextTrimming="CharacterEllipsis" FontSize="24" FontWeight="SemiBold"/>
         </DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
             <ProgressBar x:Name="Progress" Height="3" Visibility="Hidden"/>
             <DockPanel x:Name="Footer" Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" x:Name="Apply" Content="开始同步" Click="ApplyClick" IsEnabled="False" Style="{DynamicResource AccentButtonStyle}" MinWidth="128" Margin="16,0,0,0"/>
+                <Button DockPanel.Dock="Right" x:Name="Apply" ToolTipService.ShowOnDisabled="True" Content="开始同步" Click="ApplyClick" IsEnabled="False" Style="{DynamicResource AccentButtonStyle}" MinWidth="128" Margin="16,0,0,0"/>
                 <TextBlock x:Name="Status" VerticalAlignment="Center" Text="{StaticResource Ready}" TextWrapping="Wrap"/>
             </DockPanel>
         </StackPanel>
@@ -97,6 +158,7 @@
                 <TreeView.Resources>
                     <Style TargetType="TreeViewItem">
                         <Setter Property="IsExpanded" Value="{Binding IsExpanded,Mode=TwoWay}"/>
+                        <Setter Property="IsSelected" Value="{Binding IsHighlighted,Mode=TwoWay}"/>
                         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                         <Setter Property="Template">
                             <Setter.Value>
@@ -170,6 +232,13 @@
             </Grid>
         </DockPanel>
     </DockPanel>
+    <StackPanel x:Name="Unavailable" MaxWidth="520" VerticalAlignment="Center" Visibility="Collapsed">
+        <TextBlock x:Name="Problem" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,16"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Button Content="重试" Click="RetryClick" Margin="0,0,8,0"/>
+            <Button Content="重新定位…" Click="LocateClick"/>
+        </StackPanel>
+    </StackPanel>
     <Grid x:Name="Overlay" Visibility="Collapsed" Background="#88000000" KeyboardNavigation.TabNavigation="Cycle">
         <Border Width="500" VerticalAlignment="Center" Padding="26,22" CornerRadius="12" BorderThickness="1" BorderBrush="#40888888" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" TextElement.Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
             <StackPanel>
@@ -206,5 +275,21 @@
             </StackPanel>
         </Border>
     </Grid>
+        </Grid>
+        <Button x:Name="FloatPane" Grid.ColumnSpan="3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,16,0,0" Style="{StaticResource IconButton}" Content="&#xE700;" ToolTip="显示任务列表" Click="TogglePane"/>
+        <Grid x:Name="TaskDialog" Panel.ZIndex="2" Grid.ColumnSpan="3" Visibility="Collapsed" Background="#70000000" KeyboardNavigation.TabNavigation="Cycle">
+            <Border Width="410" Padding="24" CornerRadius="12" VerticalAlignment="Center" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" TextElement.Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
+                <StackPanel>
+                    <TextBlock x:Name="DialogTitle" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBox x:Name="NameInput" Margin="0,16,0,0" TextChanged="NameChanged"/>
+                    <TextBlock x:Name="RemoveHint" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+                        <Button x:Name="AcceptTask" Style="{DynamicResource AccentButtonStyle}" Click="AcceptClick" IsDefault="True"/>
+                        <Button x:Name="Discard" Content="直接移除" Margin="8,0,0,0" Click="DiscardClick"/>
+                        <Button Content="取消" Margin="8,0,0,0" Click="CancelDialog"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

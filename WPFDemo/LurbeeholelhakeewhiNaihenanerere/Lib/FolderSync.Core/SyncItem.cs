@@ -37,6 +37,7 @@ public sealed class SyncItem : INotifyPropertyChanged
     }
 
     public bool IsExpanded { get; set; }
+    public bool IsHighlighted { get; set; }
     public string Path { get; }
     public string Name => System.IO.Path.GetFileName(Path);
     public Stamp? Left { get; }
