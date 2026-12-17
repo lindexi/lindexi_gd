@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="DotNetCampus.CommandLine" Version="4.2.1" />
     <PackageReference Include="WpfLab.WpfRuntime" Version="1.1.0" />
     <ProjectReference Include="../../Lib/FolderSync.Core/FolderSync.Core.csproj" />
   </ItemGroup>
