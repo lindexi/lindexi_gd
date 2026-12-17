@@ -1,5 +1,17 @@
-<Application x:Class="FolderSync.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" StartupUri="MainWindow.xaml" ThemeMode="System" xmlns:s="clr-namespace:System;assembly=mscorlib">
+<Application x:Class="FolderSync.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Startup="StartApplication" ThemeMode="System" xmlns:s="clr-namespace:System;assembly=mscorlib">
     <Application.Resources>
+        <s:String x:Key="Usage">FolderSync 命令行帮助&#10;&#10;--task-file　指定同步任务文件。&#10;--auto-sync　打开后自动比较并同步，默认为 false。&#10;--help　显示帮助。&#10;&#10;打开任务&#10;FolderSync.exe --task-file &quot;D:\同步任务\工作资料.xml&quot;&#10;&#10;打开并自动同步&#10;FolderSync.exe --auto-sync true --task-file &quot;D:\同步任务\工作资料.xml&quot;&#10;&#10;自动同步会更新右侧文件夹，任务允许删除的项目将被永久删除。</s:String>
+        <s:String x:Key="MissingTask">请使用 --task-file 指定要自动同步的任务文件。</s:String>
+        <s:String x:Key="BadArguments">无法处理启动参数：{0}</s:String>
+        <s:String x:Key="InstanceError">无法交付启动请求，请检查已打开的 FolderSync 窗口。&#10;{0}</s:String>
+        <s:String x:Key="InstanceBusy">当前窗口正在处理其他操作，请稍后重试。</s:String>
+        <s:String x:Key="DraftConflict">“{0}”有未保存的更改。请先保存或放弃更改，再重新启动自动同步。</s:String>
+        <s:String x:Key="RunningTask">“{0}”正在运行，未启动新的自动同步。</s:String>
+        <s:String x:Key="AutoComparing">正在比较文件夹，完成后将自动同步到右侧。</s:String>
+        <s:String x:Key="NoSync">无需同步</s:String>
+        <s:String x:Key="NoChanges">当前比较范围内没有需要同步的项目。</s:String>
+        <s:String x:Key="NoVisibleChanges">当前筛选条件下没有需要同步的项目。</s:String>
+        <s:String x:Key="ProtectedOnly">没有可自动同步的项目，请检查忽略项、链接或类型冲突。</s:String>
         <s:String x:Key="Untitled">未命名任务</s:String>
         <s:String x:Key="SyncBadge">同步 {0:P0}</s:String>
         <s:String x:Key="VerifyBadge">核对 {0:P0}</s:String>
@@ -23,7 +35,7 @@
         <s:String x:Key="AcceptName">确定</s:String>
         <s:String x:Key="RemoveTitle">保存对“{0}”的更改？</s:String>
         <s:String x:Key="SaveRemove">保存并移除</s:String>
-        <s:String x:Key="SyncBusy">“{0}”正在同步，请等待其完成。</s:String>
+        <s:String x:Key="SyncBusy">“{0}”正在运行，请等待其完成后再同步。</s:String>
         <s:String x:Key="ExitSync">正在同步，是否取消同步并退出？已完成的更改将保留。</s:String>
         <s:String x:Key="CompareLabel">比较</s:String>
         <s:String x:Key="Success">同步完成</s:String>

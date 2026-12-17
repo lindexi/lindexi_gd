@@ -22,15 +22,18 @@ public partial class MainWindow
 
     private async void LoadWorkspace(object sender, RoutedEventArgs e)
     {
+        Loaded -= LoadWorkspace;
         var initial = Text("Untitled");
+        WorkItem? target = null;
         try
         {
-            var state = await Task.Run(() => WorkspaceFile.Load(workspacePath, initial));
+            var state = await Task.Run(() => WorkspaceFile.Load(workspacePath));
             paneSize = state.Width;
             collapsed = state.Collapsed;
             foreach (var job in state.Tasks) Tasks.Items.Add(job);
-            if (Tasks.Items.Count == 0) NewClick(sender, e);
-            else Tasks.SelectedIndex = state.Active;
+            if (Tasks.Items.Count > 0) Tasks.SelectedIndex = state.Active;
+            target = await OpenRequestAsync(startup, true);
+            if (Tasks.Items.Count == 0) SelectTask(await Task.Run(() => WorkspaceFile.CreateDefault(workspacePath, initial)));
         }
         catch (Exception error) when (WorkspaceFile.IsFileError(error))
         {
@@ -41,11 +44,62 @@ public partial class MainWindow
                 Close();
                 return;
             }
-            NewClick(sender, e);
+            target = await OpenRequestAsync(startup, true);
+            if (Tasks.Items.Count == 0) NewClick(sender, e);
         }
         LayoutPane();
         saveTimer.Tick += AutoSave;
         ready = Shell.IsEnabled = true;
+        if (startup.TaskFile != null) ScheduleSave();
+        initialized.SetResult();
+        if (target != null) await StartAsync(target, RunMode.CompareAndSync);
+    }
+
+    internal async void Receive(object? sender, StartupOptions options)
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        if (options.TaskFile == null) return;
+        if (!Shell.IsEnabled || editing != null || exiting)
+        {
+            MessageBox.Show(this, Text("InstanceBusy"), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        Shell.IsEnabled = false;
+        WorkItem? target;
+        try { target = await OpenRequestAsync(options, false); }
+        finally { Shell.IsEnabled = true; }
+        if (target != null) await StartAsync(target, RunMode.CompareAndSync);
+    }
+
+    private async Task<WorkItem?> OpenRequestAsync(StartupOptions options, bool restoring)
+    {
+        if (options.TaskFile is not { } path) return null;
+        var existing = FindFile(path);
+        if (options.AutoSync)
+        {
+            var reason = existing is { Busy: true } ? "RunningTask" : existing is { Modified: true } ? "DraftConflict" :
+                syncOwner != null ? "SyncBusy" : null;
+            if (reason != null)
+            {
+                if (existing != null) SelectTask(existing);
+                Trace.WriteLine($"[FolderSync][AutoSync] TaskFile={path} Reason={reason} ActiveTask={syncOwner?.Name}");
+                MessageBox.Show(this, string.Format(Text(reason), reason == "SyncBusy" ? syncOwner?.Name : existing?.Name), Title,
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return null;
+            }
+        }
+        try
+        {
+            var reload = existing is { Available: false } || options.AutoSync && !restoring;
+            var item = await OpenTaskAsync(path, reload ? existing : null);
+            return options.AutoSync ? item : null;
+        }
+        catch (Exception error) when (WorkspaceFile.IsFileError(error))
+        {
+            ReportFile("OpenError", path, error);
+            return null;
+        }
     }
 
     private void ShellSizeChanged(object sender, SizeChangedEventArgs e) => LayoutPane();
@@ -148,31 +202,32 @@ public partial class MainWindow
         {
             foreach (var path in files)
             {
-                if (FindFile(path) is { } existing && existing != replace)
-                {
-                    SelectTask(existing);
-                    continue;
-                }
-                try
-                {
-                    var config = await Task.Run(() => SyncConfiguration.Load(path));
-                    var job = new WorkItem(config, path);
-                    if (replace != null)
-                    {
-                        var index = Tasks.Items.IndexOf(replace);
-                        Tasks.Items.RemoveAt(index);
-                        Tasks.Items.Insert(index, job);
-                    }
-                    SelectTask(job);
-                }
+                try { await OpenTaskAsync(path, replace); }
                 catch (Exception error) when (WorkspaceFile.IsFileError(error)) { ReportFile("OpenError", path, error); }
             }
         }
         finally { Shell.IsEnabled = true; }
     }
 
-    private void ReportFile(string key, string path, Exception error) =>
+    private async Task<WorkItem> OpenTaskAsync(string path, WorkItem? replace)
+    {
+        if (FindFile(path) is { } existing && existing != replace)
+        {
+            SelectTask(existing);
+            return existing;
+        }
+        var config = await Task.Run(() => SyncConfiguration.Load(path));
+        var job = new WorkItem(config, path);
+        if (replace != null) Tasks.Items[Tasks.Items.IndexOf(replace)] = job;
+        SelectTask(job);
+        return job;
+    }
+
+    private void ReportFile(string key, string path, Exception error)
+    {
+        Trace.WriteLine($"[FolderSync][{key}] Path={path} Error={error}");
         MessageBox.Show(this, $"{Text(key)}\n{path}\n\n{error.Message}", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
 
     private async void SaveClick(object sender, RoutedEventArgs e) => await SaveAsync(MenuTask(sender), false);
     private async void SaveAsClick(object sender, RoutedEventArgs e) => await SaveAsync(MenuTask(sender), true);
@@ -331,7 +386,7 @@ public partial class MainWindow
         if (exiting || e.Cancel) return;
         e.Cancel = true;
         if (!ready || !Shell.IsEnabled) return;
-        if (syncing != null && MessageBox.Show(this, Text("ExitSync"), Title, MessageBoxButton.YesNo,
+        if (syncOwner?.Phase == Phase.Syncing && MessageBox.Show(this, Text("ExitSync"), Title, MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         Shell.IsEnabled = false;
         saveTimer.Stop();

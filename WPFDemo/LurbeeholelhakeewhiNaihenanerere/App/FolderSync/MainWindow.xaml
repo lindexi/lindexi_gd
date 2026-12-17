@@ -42,6 +42,10 @@
             <MenuItem Header="重命名…" Click="RenameClick" IsEnabled="{Binding Available}"/>
             <MenuItem Header="打开文件所在位置" Click="LocationClick" IsEnabled="{Binding HasFile}"/>
             <Separator/>
+            <MenuItem Header="创建计划任务…" Click="CreateScheduleClick" IsEnabled="{Binding Available}">
+                <MenuItem.Icon><TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE823;"/></MenuItem.Icon>
+            </MenuItem>
+            <Separator/>
             <MenuItem Header="从列表移除" Click="RemoveClick" IsEnabled="{Binding CanRemove}"/>
         </ContextMenu>
     </Window.Resources>

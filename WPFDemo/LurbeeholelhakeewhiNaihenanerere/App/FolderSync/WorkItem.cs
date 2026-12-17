@@ -18,6 +18,7 @@ internal sealed class WorkItem(SyncConfiguration configuration, string? file = n
     internal string? Error { get; set; }
     internal string? LoadError { get; set; }
     internal string? Summary { get; set; }
+    internal bool NoChanges { get; set; }
     internal CancellationTokenSource? Operation { get; set; }
     internal Task? Running { get; set; }
     internal SyncProgress? Progress { get; set; }
@@ -56,6 +57,7 @@ internal sealed class WorkItem(SyncConfiguration configuration, string? file = n
     internal void Reset()
     {
         Plan = null;
+        NoChanges = false;
         Phase = Phase.Idle;
         Error = Summary = null;
         Offset = 0;

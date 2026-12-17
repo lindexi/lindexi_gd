@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,14 +14,24 @@ public partial class MainWindow : Window
 {
     private readonly string workspacePath;
     private WorkItem? current;
-    private WorkItem? syncing;
+    private WorkItem? syncOwner;
+    private readonly StartupOptions startup;
+    private readonly TaskCompletionSource initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task InitializedWorkspace => initialized.Task;
+
     private bool switching, refreshPending;
 
-    public MainWindow() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FolderSync", "Workspace.xml")) { }
+    public MainWindow() : this(new StartupOptions()) { }
+
+    internal MainWindow(StartupOptions options) : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FolderSync", "Workspace.xml"), options) { }
 
     /// <summary>使用指定的工作区文件打开同步窗口。</summary>
-    public MainWindow(string workspacePath)
+    public MainWindow(string workspacePath) : this(workspacePath, new StartupOptions()) { }
+
+    /// <summary>恢复工作区并执行指定的启动操作。</summary>
+    public MainWindow(string workspacePath, StartupOptions options)
     {
+        startup = options;
         this.workspacePath = workspacePath;
         InitializeComponent();
         Loaded += LoadWorkspace;
@@ -108,7 +119,7 @@ public partial class MainWindow : Window
                 if (item.Progress is { } progress) ShowProgress(progress);
                 break;
             case Phase.Completed:
-                Heading.Text = Text("Success");
+                Heading.Text = Text(item.NoChanges ? "NoSync" : "Success");
                 ResultSummary.Text = item.Summary;
                 break;
         }
@@ -177,10 +188,10 @@ public partial class MainWindow : Window
         refreshPending = false;
         if (current is not { } item) return;
         var (writes, deletes) = item.Plan?.CountSelected() ?? (0, 0);
-        Apply.IsEnabled = syncing == null && writes + deletes > 0 && !item.Busy;
-        ConfirmSync.IsEnabled = syncing == null;
-        Apply.ToolTip = ConfirmSync.ToolTip = syncing != null && syncing != item ? string.Format(Text("SyncBusy"), syncing.Name) : null;
-        Status.Text = item.Phase == Phase.Comparing ? Text(item.Cancelled ? "Stopping" : "Comparing") : item.Error ?? (item.Plan == null ? Text("Ready") :
+        Apply.IsEnabled = syncOwner == null && writes + deletes > 0 && !item.Busy;
+        ConfirmSync.IsEnabled = syncOwner == null;
+        Apply.ToolTip = ConfirmSync.ToolTip = syncOwner != null && syncOwner != item ? string.Format(Text("SyncBusy"), syncOwner.Name) : null;
+        Status.Text = item.Phase == Phase.Comparing ? Text(item.Cancelled ? "Stopping" : syncOwner == item ? "AutoComparing" : "Comparing") : item.Error ?? (item.Plan == null ? Text("Ready") :
             string.Format(Text("Summary"), writes, deletes) + (item.Configuration.Excluded?.Count > 0 ? Text("Filtered") : "")
             + (item.Plan.Selection.Protected ? Text("Protected") : ""));
     }
@@ -188,14 +199,12 @@ public partial class MainWindow : Window
     private async void CompareClick(object sender, RoutedEventArgs e)
     {
         if (current is not { Busy: false } item) return;
-        item.Reset();
-        item.Running = RunAsync(item, false);
-        await item.Running;
+        await StartAsync(item, RunMode.Compare);
     }
 
     private void ApplyClick(object sender, RoutedEventArgs e)
     {
-        if (current?.Plan == null || syncing != null) return;
+        if (current?.Plan == null || syncOwner != null) return;
         current.Phase = Phase.Review;
         Render();
         Dismiss.Focus();
@@ -213,10 +222,8 @@ public partial class MainWindow : Window
 
     private async void ConfirmClick(object sender, RoutedEventArgs e)
     {
-        if (current is not { Phase: Phase.Review } item || syncing != null) return;
-        syncing = item;
-        item.Running = RunAsync(item, true);
-        await item.Running;
+        if (current is not { Phase: Phase.Review } item || syncOwner != null) return;
+        await StartAsync(item, RunMode.Sync);
     }
 
     private async Task SynchronizeAsync(WorkItem item, CancellationToken token)
@@ -265,47 +272,77 @@ public partial class MainWindow : Window
         Render();
     }
 
-    private async Task RunAsync(WorkItem item, bool sync)
+    private enum RunMode { Compare, Sync, CompareAndSync }
+
+    private Task StartAsync(WorkItem item, RunMode mode) => item.Running = RunAsync(item, mode);
+
+    private async Task CompareAsync(WorkItem item, CancellationToken token)
     {
-        using var cancellation = new CancellationTokenSource();
-        item.Operation = cancellation;
-        item.Phase = sync ? Phase.Syncing : Phase.Comparing;
-        item.Error = item.Summary = null;
-        item.Progress = null;
+        item.Reset();
+        item.Phase = Phase.Comparing;
         item.Notify();
         Render();
+        var config = item.Configuration;
+        var plan = await SyncPlan.CompareAsync(config.Source, config.Target, config.Rules, config.CompareContent, token);
+        token.ThrowIfCancellationRequested();
+        if (config.Excluded is { Count: > 0 }) plan.Filter(config.Excluded);
+        Watch(plan.Items);
+        item.Plan = plan;
+    }
+
+    private async Task RunAsync(WorkItem item, RunMode mode)
+    {
+        using var cancellation = new CancellationTokenSource();
+        if (mode != RunMode.Compare) syncOwner = item;
+        item.Operation = cancellation;
+        item.Error = item.Summary = null;
+        item.Progress = null;
+        item.NoChanges = false;
         try
         {
-            if (sync)
+            if (mode != RunMode.Sync) await CompareAsync(item, cancellation.Token);
+            if (mode == RunMode.Compare)
             {
-                var (writes, deletes) = item.Plan!.CountSelected();
-                await SynchronizeAsync(item, cancellation.Token);
-                item.Summary = string.Format(Text("Completed"), writes, deletes);
-                item.Phase = Phase.Completed;
+                item.Phase = Phase.Idle;
+                return;
+            }
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            var plan = item.Plan!;
+            var (writes, deletes) = plan.CountSelected();
+            var config = item.Configuration;
+            Trace.WriteLine($"[FolderSync][Sync] TaskFile={item.FilePath} Source={config.Source} Target={config.Target} Writes={writes} Deletes={deletes}");
+            if (writes == 0 && deletes == 0)
+            {
+                item.NoChanges = true;
+                item.Summary = Text(plan.Selection.Protected ? "ProtectedOnly" : config.Excluded?.Count > 0 ? "NoVisibleChanges" : "NoChanges");
             }
             else
             {
-                var config = item.Configuration;
-                item.Plan = await SyncPlan.CompareAsync(config.Source, config.Target, config.Rules, config.CompareContent, cancellation.Token);
-                if (config.Excluded is { Count: > 0 }) item.Plan.Filter(config.Excluded);
-                Watch(item.Plan.Items);
-                item.Phase = Phase.Idle;
+                item.Phase = Phase.Syncing;
+                item.Notify();
+                if (current == item) Render();
+                await SynchronizeAsync(item, cancellation.Token);
+                item.Summary = string.Format(Text("Completed"), writes, deletes);
+                if (plan.Selection.Protected) item.Summary += Text("Protected");
             }
+            item.Phase = Phase.Completed;
         }
         catch (OperationCanceledException)
         {
+            item.Error = Text(item.Phase == Phase.Syncing ? "Cancelled" : "CompareCancelled");
             item.Phase = Phase.Idle;
-            item.Error = Text(sync ? "Cancelled" : "CompareCancelled");
         }
-        catch (Exception error) when (WorkspaceFile.IsFileError(error))
+        catch (Exception error) when (WorkspaceFile.IsFileError(error) || error is InvalidOperationException)
         {
+            Trace.WriteLine($"[FolderSync][Run] TaskFile={item.FilePath} Source={item.Configuration.Source} Target={item.Configuration.Target} Stage={item.Phase} Error={error}");
+            item.Error = $"{Text(item.Phase == Phase.Syncing ? "Failed" : "CompareFailed")} {error.Message}";
             item.Phase = Phase.Failed;
-            item.Error = $"{Text(sync ? "Failed" : "CompareFailed")} {error.Message}";
         }
         finally
         {
             item.Operation = null;
-            if (sync) syncing = null;
+            if (syncOwner == item) syncOwner = null;
             item.Notify();
             if (current == item) Render(); else RefreshSummary();
         }

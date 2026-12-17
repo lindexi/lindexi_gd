@@ -11,28 +11,25 @@ internal sealed record WorkspaceFile(List<WorkItem> Tasks, int Active, double Wi
     internal static bool IsFileError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException
         or ArgumentException or NotSupportedException or System.Security.SecurityException or XmlException or JsonException;
 
-    internal static WorkspaceFile Load(string path, string defaultName)
+    internal static WorkItem CreateDefault(string path, string defaultName)
     {
-        if (!File.Exists(path))
+        var initial = new SyncConfiguration(defaultName);
+        var legacy = Path.Combine(Path.GetDirectoryName(path)!, "settings.json");
+        if (File.Exists(path) || !File.Exists(legacy)) return new(initial);
+        using var input = File.OpenRead(legacy);
+        using var json = JsonDocument.Parse(input);
+        var root = json.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) return new(initial);
+        return new(initial with
         {
-            var initial = new SyncConfiguration(defaultName);
-            var legacy = Path.Combine(Path.GetDirectoryName(path)!, "settings.json");
-            if (File.Exists(legacy))
-            {
-                using var input = File.OpenRead(legacy);
-                using var json = JsonDocument.Parse(input);
-                if (json.RootElement.ValueKind == JsonValueKind.Object)
-                {
-                    var root = json.RootElement;
-                    initial = initial with
-                    {
-                        Rules = root.TryGetProperty("Rules", out var rules) && rules.ValueKind == JsonValueKind.String ? rules.GetString() ?? "" : "",
-                        CompareContent = root.TryGetProperty("CompareContent", out var compare) && compare.ValueKind == JsonValueKind.True
-                    };
-                }
-            }
-            return new([new(initial)], 0, 240, false);
-        }
+            Rules = root.TryGetProperty("Rules", out var rules) && rules.ValueKind == JsonValueKind.String ? rules.GetString() ?? "" : "",
+            CompareContent = root.TryGetProperty("CompareContent", out var compare) && compare.ValueKind == JsonValueKind.True
+        });
+    }
+
+    internal static WorkspaceFile Load(string path)
+    {
+        if (!File.Exists(path)) return new([], 0, 240, false);
         var xml = XmlFile.Read(path);
         if (xml.Name != "Workspace" || (string?)xml.Attribute("Version") != "1") throw new InvalidDataException($"无法识别工作区：{path}");
         var tasks = new List<WorkItem>();

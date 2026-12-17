@@ -199,12 +199,72 @@ public class MainWindowTests(ITestOutputHelper output)
         first.ContextMenu.PlacementTarget = first;
         first.ContextMenu.IsOpen = true;
         await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-        ((MenuItem)first.ContextMenu.Items[6]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var taskMenu = first.ContextMenu.Items.OfType<MenuItem>();
+        taskMenu.Single(i => Equals(i.Header, "创建计划任务…")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        first.ContextMenu.IsOpen = false;
+        var shell = (Grid)restored.FindName("Shell");
+        var overlay = shell.Children.OfType<UserControl>().Single();
+        await SaveAsync(restored, "schedule");
+        Assert.Equal("保存并创建计划", ((Button)overlay.FindName("Create")).Content);
+        var repeat = (ComboBox)overlay.FindName("Repeat");
+        repeat.SelectedIndex = 1;
+        Assert.True(((ComboBox)overlay.FindName("Weekday")).IsVisible);
+        repeat.SelectedIndex = 2;
+        ((TextBox)overlay.FindName("Amount")).Text = "0";
+        ((Button)overlay.FindName("Export")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.True(((TextBlock)overlay.FindName("Error")).IsVisible);
+        repeat.SelectedIndex = 3;
+        Assert.False(((Border)overlay.FindName("TimeRow")).IsVisible);
+        ((Button)overlay.FindName("Cancel")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.DoesNotContain(overlay, shell.Children.Cast<UIElement>());
+        first.ContextMenu.IsOpen = true;
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        taskMenu.Single(i => Equals(i.Header, "从列表移除")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         first.ContextMenu.IsOpen = false;
         await SaveAsync(restored, "remove");
         ((Button)restored.FindName("Discard")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Assert.Equal(2, list.Items.Count);
         Assert.True(File.Exists(saved));
+        restored.Close();
+        await UntilAsync(() => !restored.IsVisible);
+        await VerifyStartupAsync(root);
+    }
+
+    private static async Task VerifyStartupAsync(string root)
+    {
+        var workspace = Path.Combine(root, "startup.xml");
+        var task = Path.Combine(root, "同步 任务.xml");
+        var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+        var target = Directory.CreateDirectory(Path.Combine(root, "target")).FullName;
+        var copied = Path.Combine(target, "copy.txt");
+        var retained = Path.Combine(target, "retained.txt");
+        File.WriteAllText(Path.Combine(source, "copy.txt"), "data");
+        File.WriteAllText(retained, "keep");
+        new Core.SyncConfiguration("startup", source, target, Excluded: new HashSet<Core.Change> { Core.Change.Delete }).Save(task);
+        var opened = new MainWindow(workspace, DotNetCampus.Cli.CommandLine.Parse(new[] { "--task-file", task }).As<StartupOptions>());
+        opened.Show();
+        await UntilAsync(() => ((Grid)opened.FindName("Shell")).IsEnabled);
+        Assert.Single(((ListBox)opened.FindName("Tasks")).Items.Cast<object>());
+        Assert.False(File.Exists(copied));
+        opened.Close();
+        await UntilAsync(() => !opened.IsVisible);
+
+        var options = DotNetCampus.Cli.CommandLine.Parse(new[] { "--auto-sync", "true", "--task-file", task }).As<StartupOptions>();
+        var automatic = new MainWindow(workspace, options);
+        automatic.Show();
+        await UntilAsync(() => ((TextBlock)automatic.FindName("ResultSummary")).IsVisible);
+        Assert.Equal("data", File.ReadAllText(copied));
+        Assert.Equal("keep", File.ReadAllText(retained));
+        Assert.Single(((ListBox)automatic.FindName("Tasks")).Items.Cast<object>());
+        automatic.Close();
+        await UntilAsync(() => !automatic.IsVisible);
+
+        File.Delete(copied);
+        var restored = new MainWindow(workspace);
+        restored.Show();
+        await UntilAsync(() => ((Grid)restored.FindName("Shell")).IsEnabled);
+        Assert.True(((Button)restored.FindName("Compare")).IsEnabled);
+        Assert.False(File.Exists(copied));
         restored.Close();
         await UntilAsync(() => !restored.IsVisible);
     }
