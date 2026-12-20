@@ -165,20 +165,7 @@ static string ResolveHostBaseDirectory()
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
     while (directory is not null)
     {
-        if (Directory.Exists(DictionaryPackageLocations.GetDistributionPackageDirectory
-                (directory.FullName, DictionaryPackageLocations.FullPinyinInputScheme)))
-        {
-            return directory.FullName;
-        }
-
-        var payloadHost = Path.Combine(directory.FullName, "app", "host");
-        if (Directory.Exists(Path.Combine(payloadHost, DictionaryPackageLocations.FullPinyinPackageDirectoryName)))
-        {
-            return payloadHost;
-        }
-
-        if (Directory.Exists
-                (Path.Combine(directory.FullName, DictionaryPackageLocations.FullPinyinPackageDirectoryName)))
+        if (Directory.Exists(DictionaryPackageLocations.GetDistributionPackageDirectory(directory.FullName)))
         {
             return directory.FullName;
         }
@@ -188,7 +175,7 @@ static string ResolveHostBaseDirectory()
 
     throw new DirectoryNotFoundException
     (
-        "Unable to locate the payload host dictionary layout. Copy XiaoXiIme.DictionaryPackage under app/host before running IntegrationTestHost."
+        "Unable to locate Dictionaries/Shared in the release layout."
     );
 }
 

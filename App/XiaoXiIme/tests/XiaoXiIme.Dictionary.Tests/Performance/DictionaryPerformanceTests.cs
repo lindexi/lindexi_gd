@@ -135,14 +135,14 @@ public sealed class DictionaryPerformanceFixture
         Budget = DictionaryPerformanceBudget.Load();
         WorkingDirectory = Path.Combine
             (Path.GetTempPath(), "XiaoXiIme.Dictionary.PerformanceTests", Guid.NewGuid().ToString("N"));
-        PackagePath = Path.Combine(WorkingDirectory, "XiaoXiIme.DictionaryPackage");
+        PackagePath = DictionaryPackageLocations.GetDistributionPackageDirectory(WorkingDirectory);
 
         var entries = CreateEntries(Budget.RepresentativeEntryCount);
         DictionaryPackageCompiler.Compile(entries, PackagePath);
         Dictionary = DictionaryPackageLoader.Load(PackagePath);
         ExactQueries = entries
             .Take(QuerySampleCount)
-            .Select(entry => entry.Reading.Replace(" ", string.Empty, StringComparison.Ordinal))
+            .Select(entry => entry.Reading)
             .ToArray();
         PrefixQueries = ExactQueries
             .Select(reading => reading[..Math.Max(1, reading.Length - 2)])

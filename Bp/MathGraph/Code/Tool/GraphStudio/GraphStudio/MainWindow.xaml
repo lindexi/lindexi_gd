@@ -1,0 +1,24 @@
+<Window x:Class="GraphStudio.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1120" Height="760" MinWidth="590" MinHeight="380"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        SnapsToDevicePixels="True" FontSize="13" Language="zh-CN">
+    <DockPanel LastChildFill="True">
+        <Border DockPanel.Dock="Top" Padding="8,4" BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
+            <StackPanel x:Name="FileActions" Orientation="Horizontal" />
+        </Border>
+        <Border DockPanel.Dock="Right" Width="250" Padding="12,10" BorderThickness="1,0,0,0"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
+            <DockPanel>
+                <UniformGrid x:Name="Tools" DockPanel.Dock="Top" Columns="2" Rows="2" />
+                <Separator DockPanel.Dock="Top" Margin="0,9,0,9" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="PropertiesPanel" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+        <Border x:Name="CanvasHost" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+    </DockPanel>
+</Window>

@@ -30,8 +30,8 @@ public class ProductionIpcPerformanceTests(ProductionDictionaryFixture fixture)
         (
             DictionaryPackageLocations.ResolvePackageDirectory
             (
-                inputScheme: scheme, baseDirectory: fixture.HostRoot
-            )
+                baseDirectory: fixture.HostRoot
+            ), scheme
         );
         Record("load");
         _ = dictionary.GetLexicon();

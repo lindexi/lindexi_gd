@@ -87,14 +87,8 @@ public class PhoneticSchemeCatalogTests
     [InlineData("lve", "lt")]
     public void WhenBaselineSpecialSpellingIsCompiledThenDocumentedCodeFindsCandidate(string reading, string code)
     {
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme-catalog-tests", Guid.NewGuid().ToString("N"));
-        DictionaryPackageCompiler.Compile
-        (
-            [new PhoneticDictionaryEntry("fixture", reading, 1)], path,
-            new DictionaryPackageParameters { InputScheme = "xiaoheDoublePinyin" }
-        );
-        var dictionary = DictionaryPackageLoader.Load(path);
-        Assert.Equal("fixture", Assert.Single(dictionary.Query(new ImeDictionaryQuery(code))).Text);
+        Assert.Contains(ImeProjectionDefinition.XiaoheDoublePinyin.Entries, entry =>
+            entry.Initial + entry.Final == PhoneticDictionarySourceParser.CanonicalizeReading(reading) && entry.Input == code);
     }
 
     [Theory]

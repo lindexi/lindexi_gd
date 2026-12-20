@@ -2,91 +2,39 @@ using XiaoXiIme.Foundation;
 
 namespace XiaoXiIme.Dictionary;
 
-/// <summary>
-/// Provides synchronous in-memory queries over a loaded dictionary package.
-/// </summary>
+/// <summary>Queries shared canonical release data with an optional independent shape dictionary.</summary>
 public sealed class CompiledImeDictionary : IImeDictionary, IShapeDictionary, ISymbolDictionary
 {
-    private ImeLexicon? _lexicon;
-    private readonly ImeCandidate[] _candidates;
-    private readonly IReadOnlyDictionary<string, int[]> _exactIndex;
-    private readonly IReadOnlyDictionary<string, int[]> _prefixIndex;
-    private readonly ShapeDictionaryEntry[] _shapeEntries;
+    private readonly ImeLexicon _lexicon;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<ImeCandidate>> _symbols;
-    private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _shapeCodesByText;
-    private readonly IReadOnlyDictionary<string, int[]> _textIndex;
+    private readonly CanonicalReadingRanges _readings;
+    private readonly ILookup<string, ShapeDictionaryEntry> _shapes;
+    private readonly CompiledImeDictionary? _shared;
 
-    internal CompiledImeDictionary
-    (
-        ImeCandidate[] candidates,
-        IReadOnlyDictionary<string, int[]> exactIndex,
-        IReadOnlyDictionary<string, int[]> prefixIndex,
-        ShapeDictionaryEntry[] shapeEntries,
-        IReadOnlyDictionary<string, IReadOnlyList<ImeCandidate>> symbols,
-        string inputScheme, ImeLexicon? lexicon = null
-    )
+    internal CompiledImeDictionary(ImeLexicon lexicon, IReadOnlyDictionary<string, IReadOnlyList<ImeCandidate>> symbols,
+        CompiledImeDictionary? shared = null)
     {
         _lexicon = lexicon;
-        _candidates = candidates;
-        _exactIndex = exactIndex;
-        _prefixIndex = prefixIndex;
-        _shapeEntries = shapeEntries;
         _symbols = symbols;
-        InputScheme = inputScheme;
-        _shapeCodesByText = shapeEntries
-            .GroupBy(entry => entry.Text, StringComparer.Ordinal)
-            .ToDictionary
-            (
-                group => group.Key,
-                group => (IReadOnlyList<string>)group.Select(entry => entry.ShapeCode).ToArray(),
-                StringComparer.Ordinal
-            );
-        _textIndex = candidates
-            .Select((candidate, index) => (candidate.Text, index))
-            .GroupBy(entry => entry.Text, StringComparer.Ordinal)
-            .ToDictionary
-            (
-                group => group.Key,
-                group => group.Select(entry => entry.index).ToArray(),
-                StringComparer.Ordinal
-            );
+        _readings = CanonicalReadingRanges.ForEntries(lexicon.Entries);
+        _shapes = lexicon.ShapeEntries.ToLookup(entry => entry.Text, StringComparer.Ordinal);
+        _shared = shared;
     }
 
-    /// <summary>
-    /// Gets the encoding space recorded by the compiled package.
-    /// </summary>
-    public string InputScheme { get; }
+    internal CompiledImeDictionary WithProjection(ImeProjectionDefinition projection, IReadOnlyList<ShapeDictionaryEntry> shapes) =>
+        new(_lexicon with { Projection = projection, ShapeEntries = shapes }, _symbols, _shared ?? this);
+
+    /// <summary>Gets the runtime projection identity; this value is not stored in the release package.</summary>
+    public string InputScheme => ReferenceEquals(Projection, ImeProjectionDefinition.FullPinyin)
+        ? DictionaryPackageLocations.FullPinyinInputScheme
+        : ReferenceEquals(Projection, ImeProjectionDefinition.XiaoheDoublePinyin)
+            ? DictionaryPackageLocations.XiaoheDoublePinyinInputScheme : Projection.Name;
 
     /// <inheritdoc />
-    public ImeProjectionDefinition Projection => _lexicon?.Projection ?? ImeProjectionDefinition.ForScheme(InputScheme);
+    public ImeProjectionDefinition Projection => _lexicon.Projection;
 
     /// <inheritdoc />
-    public ImeLexicon GetLexicon()
-    {
-        if (_lexicon is not null)
-        {
-            return _lexicon;
-        }
-
-        var projection = ImeProjectionDefinition.ForScheme(InputScheme);
-        var syllables = projection.Entries.Select(p => p.Initial + p.Final).ToHashSet(StringComparer.Ordinal);
-        var entries = new List<ImePhoneticEntry>();
-        foreach (var candidate in _candidates)
-        {
-            var reading = PhoneticInputProjection.CanonicalizeReading(candidate.Reading);
-            if (!ImeLexiconValidator.IsReading(reading) || reading.Split(' ').Any(s => !syllables.Contains(s)))
-            {
-                throw new NotSupportedException(DictionaryResources.InvalidReading);
-            }
-
-            entries.Add(new(candidate.Text, reading, candidate.Score));
-        }
-
-        return _lexicon = new InMemoryImeDictionary
-        (
-            new ImeLexicon(entries, _shapeEntries, projection, 0)
-        ).GetLexicon();
-    }
+    public ImeLexicon GetLexicon() => _lexicon;
 
     /// <inheritdoc />
     public IReadOnlyList<ImeCandidate> Query(ImeDictionaryQuery query)
@@ -97,138 +45,42 @@ public sealed class CompiledImeDictionary : IImeDictionary, IShapeDictionary, IS
             return [];
         }
 
-        var input = DictionaryPackageFormat.NormalizeLookupKey(query.Input);
-        var ranked = new List<DictionaryCandidate>(Math.Min(query.MaxCount, 32));
-        var seen = new HashSet<int>();
-        AddCandidates(_exactIndex, input, DictionaryCandidateMatchKind.Exact, ranked, seen);
-        if (query.MatchMode == ImeDictionaryMatchMode.ExactAndPrefix)
-        {
-            AddCandidates(_prefixIndex, input, DictionaryCandidateMatchKind.Prefix, ranked, seen);
-        }
-
-        return DictionaryCandidateRanking.Rank(ranked, query.MaxCount);
+        var input = DictionaryPackageFormat.NormalizeInput(query.Input);
+        var matches = _readings.Find(input, query.MatchMode != ImeDictionaryMatchMode.Exact)
+            .Select(index => Rank(_lexicon.Entries[index], input));
+        return DictionaryCandidateRanking.Rank(matches, query.MaxCount);
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ImeCandidate> QueryByText(string text, int maxCount = 9)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        if (string.IsNullOrWhiteSpace(text) || maxCount <= 0)
-        {
-            return [];
-        }
-
-        if (!_textIndex.TryGetValue(text, out var candidateIds))
-        {
-            return [];
-        }
-
-        var ranked = new List<DictionaryCandidate>(candidateIds.Length);
-        foreach (var candidateId in candidateIds)
-        {
-            var candidate = _candidates[candidateId];
-            ranked.Add
-            (
-                new DictionaryCandidate
-                (
-                    candidate.Text,
-                    candidate.Reading,
-                    candidate.Score,
-                    DictionaryCandidateSourceKind.System,
-                    DictionaryCandidateMatchKind.Exact
-                )
-            );
-        }
-
-        return DictionaryCandidateRanking.RankReadings(ranked, maxCount);
-    }
+    public IReadOnlyList<ImeCandidate> QueryByText(string text, int maxCount = 9) =>
+        DictionaryCandidateRanking.RankReadings(_lexicon.Entries.Where(entry => entry.Text == text)
+            .Select(entry => Rank(entry, entry.CanonicalReading)), maxCount);
 
     /// <inheritdoc />
-    public IReadOnlyList<ShapeDictionaryEntry> QueryShape(string shapeCode, int maxCount = 9)
-    {
-        if (string.IsNullOrWhiteSpace(shapeCode) || maxCount <= 0)
-        {
-            return [];
-        }
-
-        var normalizedCode = shapeCode.Trim().ToLowerInvariant();
-        return _shapeEntries
-            .Where(entry => entry.ShapeCode.StartsWith(normalizedCode, StringComparison.Ordinal))
-            .Take(maxCount)
-            .ToArray();
-    }
+    public IReadOnlyList<ShapeDictionaryEntry> QueryShape(string shapeCode, int maxCount = 9) =>
+        string.IsNullOrWhiteSpace(shapeCode) ? [] : _lexicon.ShapeEntries.Where(entry =>
+            entry.ShapeCode.StartsWith(shapeCode.Trim(), StringComparison.OrdinalIgnoreCase)).Take(maxCount).ToArray();
 
     /// <inheritdoc />
-    public IReadOnlyList<ImeCandidate> FilterByShape
-    (
-        IReadOnlyList<ImeCandidate> candidates,
-        string shapeCode,
-        int maxCount = 9
-    )
+    public IReadOnlyList<ImeCandidate> FilterByShape(IReadOnlyList<ImeCandidate> candidates, string shapeCode, int maxCount = 9)
     {
         ArgumentNullException.ThrowIfNull(candidates);
-        if (string.IsNullOrWhiteSpace(shapeCode) || maxCount <= 0)
+        if (string.IsNullOrWhiteSpace(shapeCode))
         {
             return [];
         }
 
-        var normalizedCode = shapeCode.Trim().ToLowerInvariant();
-        return candidates
-            .Where
-            (candidate => _shapeCodesByText.TryGetValue(candidate.Text, out var codes)
-                          && codes.Any(code => code.StartsWith(normalizedCode, StringComparison.Ordinal))
-            )
-            .Take(maxCount)
-            .ToArray();
+        var code = shapeCode.Trim();
+        return candidates.Where(candidate => _shapes[candidate.Text].Any(entry =>
+            entry.ShapeCode.StartsWith(code, StringComparison.OrdinalIgnoreCase))).Take(maxCount).ToArray();
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ImeCandidate> QuerySymbols(string input, int maxCount = 9)
-    {
-        if (string.IsNullOrWhiteSpace(input) || maxCount <= 0)
-        {
-            return [];
-        }
+    public IReadOnlyList<ImeCandidate> QuerySymbols(string input, int maxCount = 9) =>
+        !string.IsNullOrWhiteSpace(input) && _symbols.TryGetValue(input.Trim().ToLowerInvariant(), out var candidates)
+            ? candidates.Take(maxCount).ToArray() : [];
 
-        var normalizedInput = input.Trim().ToLowerInvariant();
-        return _symbols.TryGetValue(normalizedInput, out var candidates)
-            ? candidates.Take(maxCount).ToArray()
-            : [];
-    }
-
-    private void AddCandidates
-    (
-        IReadOnlyDictionary<string, int[]> index,
-        string input,
-        DictionaryCandidateMatchKind matchKind,
-        List<DictionaryCandidate> result,
-        HashSet<int> seen
-    )
-    {
-        if (!index.TryGetValue(input, out var candidateIds))
-        {
-            return;
-        }
-
-        foreach (var candidateId in candidateIds)
-        {
-            if (!seen.Add(candidateId))
-            {
-                continue;
-            }
-
-            var candidate = _candidates[candidateId];
-            result.Add
-            (
-                new DictionaryCandidate
-                (
-                    candidate.Text,
-                    candidate.Reading,
-                    candidate.Score,
-                    DictionaryCandidateSourceKind.System,
-                    matchKind
-                )
-            );
-        }
-    }
+    private static DictionaryCandidate Rank(ImePhoneticEntry entry, string input) => new(entry.Text,
+        entry.CanonicalReading, entry.BaseFrequency, entry.SourceKind, entry.CanonicalReading == input
+            ? DictionaryCandidateMatchKind.Exact : DictionaryCandidateMatchKind.Prefix);
 }

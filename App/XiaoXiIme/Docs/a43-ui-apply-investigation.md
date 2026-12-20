@@ -13,7 +13,7 @@ a44 minimal2 报告已回读：分页10次、checkbox20次均PASS，normal-exit-
 
 - a43 minimal-final 报告已回读：10 次分页往返 + 20 次 checkbox 点击均 PASS；`normal-exit-1652` PASS。即 minimal30 PASS，另有正常退出 PASS。
 - a43 full 失败日志已回读：`WaitApplied(5)` 调用 `ReadBounds`，快照超过 2 秒，抛出 `Diagnostic snapshot is stale`；调用点完整验证第 363 行。完整套件 FAIL，不能算作业务断言 PASS。
-- full actual UI PID 9332；minimal actual UI PID 1652。当时两轮均保留了进程实测、身份、输入和快照记录；原件未收录在本仓库。
+- 两轮均实际运行 UI 并核对进程身份、输入和快照。原始材料未收录。
 - full 原始包 manifest SHA256：C354BB7BC91FB97F40B422BED323CAF74A75C9FE589C2C39D9137688A8475AA5；UI dll SHA256：934A52E55A3DB583E8647F737B1AA09A529A8FCE52B2D361E6A3234D0104586B。
 - a43 full 当时未生成完整报告，不能据此认定正常清理成功。normalclose timeout 仍须重现记录，禁止把强制终止当正常退出。
 

@@ -197,25 +197,10 @@ public sealed class ProductionDictionaryFixture : IDisposable
     {
         HostRoot = Path.Combine(Path.GetTempPath(), "XiaoXiIme.IntegrationTests", Guid.NewGuid().ToString("N"));
         userDictionaryRoot = Path.Combine(HostRoot, "users");
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        CompilePackage(DictionaryPackageLocations.FullPinyinInputScheme);
-        FullPinyinBuildTime = watch.Elapsed;
-        watch.Restart();
-        CompilePackage(DictionaryPackageLocations.XiaoheDoublePinyinInputScheme);
-        XiaoheBuildTime = watch.Elapsed;
-        foreach (var scheme in new[]
-                 {
-                     "sogouDoublePinyin", "microsoftDoublePinyin", "abcDoublePinyin", "jiajiaDoublePinyin",
-                     "naturalCodeDoublePinyin"
-                 })
-        {
-            CompilePackage(scheme);
-        }
+        DictionaryPackageCompiler.BuildDistribution(Path.Combine(AppContext.BaseDirectory, "DictionarySources"), HostRoot);
     }
 
     public string HostRoot { get; }
-    public TimeSpan FullPinyinBuildTime { get; }
-    public TimeSpan XiaoheBuildTime { get; }
 
     public ImeHostService CreateHost(XiaoXiImeIpcOptions options, string inputScheme)
     {
@@ -236,28 +221,4 @@ public sealed class ProductionDictionaryFixture : IDisposable
         }
     }
 
-    private void CompilePackage(string inputScheme)
-    {
-        var sourceRoot = Path.Combine(AppContext.BaseDirectory, "DictionarySources");
-        var phoneticSources = Directory.GetFiles(sourceRoot, "*.phonetic.tsv", SearchOption.AllDirectories);
-        var shapeSources = Directory.GetFiles(sourceRoot, "*.shape.tsv", SearchOption.AllDirectories);
-        var symbolSources = Directory.GetFiles(sourceRoot, "*.symbols.tsv", SearchOption.AllDirectories);
-        var packagePath = DictionaryPackageLocations.ResolvePackageDirectory
-        (
-            inputScheme: inputScheme,
-            baseDirectory: HostRoot
-        );
-
-        LocalDictionaryPackageManager.Update
-        (
-            new LocalDictionaryPackageUpdate
-            {
-                PhoneticSourcePaths = phoneticSources,
-                ShapeSourcePaths = shapeSources,
-                SymbolSourcePaths = symbolSources,
-                Parameters = new DictionaryPackageParameters { InputScheme = inputScheme },
-            },
-            packagePath
-        );
-    }
 }

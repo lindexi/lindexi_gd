@@ -1,0 +1,46 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectionProxy.Core", "src\ConnectionProxy.Core\ConnectionProxy.Core.csproj", "{B71A023D-A47A-4A17-BD09-00C8A4525D01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectionProxy.ClientLib", "src\ConnectionProxy.ClientLib\ConnectionProxy.ClientLib.csproj", "{B71A023D-A47A-4A17-BD09-00C8A4525D02}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectionProxy.AspNetCoreLib", "src\ConnectionProxy.AspNetCoreLib\ConnectionProxy.AspNetCoreLib.csproj", "{B71A023D-A47A-4A17-BD09-00C8A4525D03}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectionProxy.Server", "src\ConnectionProxy.Server\ConnectionProxy.Server.csproj", "{B71A023D-A47A-4A17-BD09-00C8A4525D04}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectionProxy.Forwarder", "src\ConnectionProxy.Forwarder\ConnectionProxy.Forwarder.csproj", "{B71A023D-A47A-4A17-BD09-00C8A4525D05}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectionProxy.Tests", "tests\ConnectionProxy.Tests\ConnectionProxy.Tests.csproj", "{B71A023D-A47A-4A17-BD09-00C8A4525D06}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B71A023D-A47A-4A17-BD09-00C8A4525D01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D01}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D02}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D03}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D03}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D03}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D03}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D04}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D04}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D04}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D04}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D05}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D05}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D05}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D05}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D06}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D06}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D06}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B71A023D-A47A-4A17-BD09-00C8A4525D06}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

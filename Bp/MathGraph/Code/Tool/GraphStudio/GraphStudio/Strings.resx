@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AppTitle"><value>图论画室</value></data>
+  <data name="New"><value>新建</value></data>
+  <data name="Open"><value>打开</value></data>
+  <data name="Save"><value>保存</value></data>
+  <data name="SaveAs"><value>另存为</value></data>
+  <data name="Untitled"><value>无标题</value></data>
+  <data name="FileFilter"><value>图论画室文档 (*.graphstudio)|*.graphstudio</value></data>
+  <data name="Unsaved"><value>要保存对“{0}”的更改吗？</value></data>
+  <data name="SavePrompt"><value>保存更改</value></data>
+  <data name="Discard"><value>不保存</value></data>
+  <data name="Cancel"><value>取消</value></data>
+  <data name="OpenFailed"><value>无法打开“{0}”。
+{1}</value></data>
+  <data name="SaveFailed"><value>无法保存“{0}”。
+{1}</value></data>
+  <data name="SaveCleanupFailed"><value>无法清理临时文件“{0}”。保存错误：{1}；清理错误：{2}</value></data>
+  <data name="InvalidDocument"><value>文档版本、命名进度或图数据无效。</value></data>
+  <data name="InvalidVertex"><value>顶点标识、位置或样式无效：{0}</value></data>
+  <data name="InvalidEdge"><value>边标识、端点引用或样式无效：{0}</value></data>
+  <data name="Select"><value>选择</value></data>
+  <data name="Vertex"><value>顶点</value></data>
+  <data name="Directed"><value>有向边</value></data>
+  <data name="Undirected"><value>无向边</value></data>
+  <data name="Count"><value>{0} 个顶点 · {1} 条边</value></data>
+  <data name="Label"><value>标签</value></data>
+  <data name="FontSize"><value>字号</value></data>
+  <data name="Fill"><value>填充</value></data>
+  <data name="HasBorder"><value>显示边框</value></data>
+  <data name="Border"><value>边框颜色</value></data>
+  <data name="BorderWidth"><value>边框宽度</value></data>
+  <data name="LineColor"><value>线色</value></data>
+  <data name="LineWidth"><value>线宽</value></data>
+  <data name="Mixed"><value>混合值</value></data>
+  <data name="InvalidFont"><value>请输入 1 至 300 的字号。</value></data>
+  <data name="InvalidWidth"><value>请输入大于 0 且不超过 100 的宽度。</value></data>
+  <data name="InvalidColor"><value>请输入 #RRGGBB 或 #AARRGGBB。</value></data>
+  <data name="AutoName"><value>自动命名</value></data>
+  <data name="StartName"><value>起始名称</value></data>
+  <data name="Restart"><value>从起始名称开始</value></data>
+  <data name="Preview"><value>接下来：{0}、{1}、{2}</value></data>
+  <data name="RestartPreview"><value>重新开始后：{0}、{1}、{2}</value></data>
+  <data name="InvalidName"><value>使用同为大写或小写的英文字母，或以数字结尾的名称。</value></data>
+</root>

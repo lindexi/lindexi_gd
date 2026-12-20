@@ -2,7 +2,7 @@
 
 > 当前传统 IMM32 真实安装与自动按键排查进度见 [IMM32 排查交接](./IMM32-Handoff.md)。本文“已验证”是历史工作流记录，不是本次功能复验；具体 IMM32 批次结果和未覆盖项见[自动化增量验证报告](./IMM32-Automation-Validation-Report.md)。单独的沙箱探针仅证明基础设施可用，不证明下文源码构建或输入法业务验证。
 
-本文记录如何将 XiaoXiIme 完整代码仓库推送到 Windows 沙箱，并利用沙箱内已安装的 .NET 10 SDK 执行 `dotnet run`、构建和测试。该工作流适合隔离验证 Windows 相关托管代码，并为后续 Native AOT、输入法安装和 TSF 系统级测试提供基础。
+本文给出 Windows 沙箱中验证托管源码的命令与证据要求，不是完整发行包的发布教程。示例 `dotnet` 命令需通过能执行 SDK 命令的沙箱入口运行；当前 `XiaoXiIme.SandboxRunner` 只提供专用场景，不是通用命令执行器。整包安装及集成验证见 [CLI 操作说明](../src/XiaoXiIme.Cli/README.md)。
 
 ## 已验证结论
 
@@ -32,13 +32,7 @@
 - 入口文件必须随目录一起上传；
 - 不能直接把 `dotnet run ...` 作为任意命令字符串交给沙箱执行。
 
-因此需要一个仓库内的 AppHost。现已提供：
-
-```text
-tests/XiaoXiIme.SandboxRunner/
-```
-
-沙箱首先启动 `XiaoXiIme.SandboxRunner.exe`，再由该程序使用 `ProcessStartInfo` 调用沙箱中的 `dotnet.exe`。
+因此，源码构建实验需要随任务上传一个支持 SDK 命令的启动器。历史实验使用了这种入口；当前 `tests/XiaoXiIme.SandboxRunner/` 并不实现通用 `dotnet` 转发。它只能执行其源码注册的场景，且应上传发布后的可执行文件及依赖，不是仅上传源码就能启动。
 
 概念流程如下：
 
@@ -46,8 +40,8 @@ tests/XiaoXiIme.SandboxRunner/
 工作区完整仓库
     ↓ 推送
 Windows 沙箱任务目录
-    ↓ 启动仓库内 SandboxRunner.exe
-SandboxRunner.exe
+    ↓ 启动随任务上传的专用构建入口
+构建入口（概念示例）
     ↓ ProcessStartInfo("dotnet")
 dotnet build / dotnet test / dotnet run
     ↓
@@ -135,7 +129,7 @@ dotnet build XiaoXiIme.slnx -c Release
 建议启动器将构建输出保存为文件，并保留非零退出码。后续可增加二进制日志：
 
 ```powershell
-dotnet build XiaoXiIme.slnx -c Release -bl:sandbox-results/logs/build.binlog
+dotnet build XiaoXiIme.slnx -c Release -bl:sandbox-output/logs/build.binlog
 ```
 
 ## 运行测试
@@ -145,18 +139,18 @@ dotnet build XiaoXiIme.slnx -c Release -bl:sandbox-results/logs/build.binlog
 更稳妥的方式是逐个执行测试项目，并生成 TRX：
 
 ```powershell
-dotnet test tests/XiaoXiIme.Cli.Tests/XiaoXiIme.Cli.Tests.csproj --logger "trx;LogFileName=cli.trx" --results-directory sandbox-results/test-results
-dotnet test tests/XiaoXiIme.Dictionary.Tests/XiaoXiIme.Dictionary.Tests.csproj --logger "trx;LogFileName=dictionary.trx" --results-directory sandbox-results/test-results
-dotnet test tests/XiaoXiIme.ImeCore.Tests/XiaoXiIme.ImeCore.Tests.csproj --logger "trx;LogFileName=ime-core.trx" --results-directory sandbox-results/test-results
-dotnet test tests/XiaoXiIme.ImeIpc.Tests/XiaoXiIme.ImeIpc.Tests.csproj --logger "trx;LogFileName=ime-ipc.trx" --results-directory sandbox-results/test-results
-dotnet test tests/XiaoXiIme.ImeModule.Tests/XiaoXiIme.ImeModule.Tests.csproj --logger "trx;LogFileName=ime-module.trx" --results-directory sandbox-results/test-results
-dotnet test tests/XiaoXiIme.IntegrationTests/XiaoXiIme.IntegrationTests.csproj --logger "trx;LogFileName=integration.trx" --results-directory sandbox-results/test-results
+dotnet test tests/XiaoXiIme.Cli.Tests/XiaoXiIme.Cli.Tests.csproj --logger "trx;LogFileName=cli.trx" --results-directory sandbox-output/test-results
+dotnet test tests/XiaoXiIme.Dictionary.Tests/XiaoXiIme.Dictionary.Tests.csproj --logger "trx;LogFileName=dictionary.trx" --results-directory sandbox-output/test-results
+dotnet test tests/XiaoXiIme.ImeCore.Tests/XiaoXiIme.ImeCore.Tests.csproj --logger "trx;LogFileName=ime-core.trx" --results-directory sandbox-output/test-results
+dotnet test tests/XiaoXiIme.ImeIpc.Tests/XiaoXiIme.ImeIpc.Tests.csproj --logger "trx;LogFileName=ime-ipc.trx" --results-directory sandbox-output/test-results
+dotnet test tests/XiaoXiIme.ImeModule.Tests/XiaoXiIme.ImeModule.Tests.csproj --logger "trx;LogFileName=ime-module.trx" --results-directory sandbox-output/test-results
+dotnet test tests/XiaoXiIme.IntegrationTests/XiaoXiIme.IntegrationTests.csproj --logger "trx;LogFileName=integration.trx" --results-directory sandbox-output/test-results
 ```
 
 Windows TSF 测试可单独运行：
 
 ```powershell
-dotnet test tests/XiaoXiIme.TsfModule.Tests/XiaoXiIme.TsfModule.Tests.csproj --logger "trx;LogFileName=tsf-module.trx" --results-directory sandbox-results/test-results
+dotnet test tests/XiaoXiIme.TsfModule.Tests/XiaoXiIme.TsfModule.Tests.csproj --logger "trx;LogFileName=tsf-module.trx" --results-directory sandbox-output/test-results
 ```
 
 启动器还应验证：
@@ -208,7 +202,7 @@ TRX 全绿或 `integration-run` 的单 EDIT `xx -> 小希` 冒烟通过，不得
 - `XiaoXiIme.TsfModule`；
 - x86/x64 原生 ABI 测试宿主。
 
-已尝试在沙箱中运行 `payload-build`：
+历史批次曾在沙箱中运行旧版 `payload-build`（当前 CLI 不再提供此命令）：
 
 - 解决方案 Release 构建成功；
 - 后续某个 Native AOT 发布步骤失败；
@@ -236,7 +230,7 @@ TRX 全绿或 `integration-run` 的单 EDIT `xx -> 小希` 冒烟通过，不得
 - 真实键盘输入和上屏；
 - 测试后的清理与回滚。
 
-这些测试会修改 Windows，必须继续使用显式确认参数，并且只能在可丢弃、可还原的沙箱或专用虚拟机中执行。
+这些测试会修改 Windows，只能在可丢弃、可还原的沙箱或专用 VM 中以管理员权限执行。是否需要确认参数取决于实际命令，见 [CLI 操作说明](../src/XiaoXiIme.Cli/README.md)。
 
 ## x86/x64 负载为什么仍然需要保留
 
@@ -290,27 +284,10 @@ sandbox-output/stderr.txt
 这类操作必须满足：
 
 - 使用一次性或可还原环境；
-- 使用显式破坏性操作确认参数；
-- 使用 CLI 要求的显式确认令牌；
-- 无论测试成功或失败都执行清理；
+- 对命令要求确认令牌的场景（例如 `system-test-run`），按当前帮助传入令牌；
+- 检查清理结果，失败时还原测试 VM 或进行受控清理；
 - 拉回完整安装、测试和清理报告。
 
-## 后续优化建议
+## 当前运行器边界
 
-`XiaoXiIme.SandboxRunner` 现已作为托管验证入口存在。默认逐个运行 Dictionary、CLI、ImeCore、ImeIpc、ImeModule 和 IntegrationTests，解析 TRX 计数，并将 JSON/stdout/stderr/TRX 写入仓库根目录下的 `sandbox-output`，避免一次构建整个解决方案带入 Native AOT 项目，也避免沙箱结果目录与本地回收目录混用。扩展操作仍可按以下方向增加：
-
-```text
-XiaoXiIme.SandboxRunner.exe build
-XiaoXiIme.SandboxRunner.exe test
-XiaoXiIme.SandboxRunner.exe run --project <project> -- <arguments>
-XiaoXiIme.SandboxRunner.exe publish-native
-```
-
-其中：
-
-- `build`：构建解决方案并保存 binlog；
-- `test`：逐个测试项目运行并验证非零测试发现数；
-- `run`：运行指定项目，用于 CLI 和宿主验证；
-- `publish-native`：单独验证 Native AOT 环境，并保存每个 RID 的发布日志。
-
-所有操作都应使用固定结果目录、结构化 JSON 报告、超时控制和准确的退出码。这样可以把当前已经验证成功的实验流程转化为稳定、可重复的项目测试基础设施。
+`XiaoXiIme.SandboxRunner.exe` 不支持 `build`、`test`、`run` 或 `publish-native`，无参数启动也不会运行测试套件。托管测试应按上面的逐项目命令执行，并核对 TRX 的执行数量和失败数。专用运行器的输出位置按实际子命令的参数确定；不要假定它会自动生成本文概念示例中的 `sandbox-output/result.json`。

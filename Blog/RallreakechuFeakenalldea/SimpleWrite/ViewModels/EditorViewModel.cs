@@ -1,4 +1,4 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia.Threading;
 
 using LightTextEditorPlus;
@@ -209,6 +209,11 @@ public class EditorViewModel : ViewModelBase
 
         var textFileReader = new TextFileReader();
         await textFileReader.ReadToTextEditor(fileInfo, textEditor);
+        if (textEditor is SimpleWriteTextEditor simpleWriteTextEditor)
+        {
+            simpleWriteTextEditor.ResetAfterLoadingDocument();
+        }
+
         editorModel.SaveStatus = SaveStatus.Saved;
         _activeDocumentFileChangeService.MarkSynchronized(editorModel);
     }

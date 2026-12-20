@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) And ('$(PublishProfile)' == 'LinuxX64Aot' Or '$(RuntimeIdentifier)' == 'linux-x64')">
+    <PackageReference Include="PublishAotClang" Version="1.*" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

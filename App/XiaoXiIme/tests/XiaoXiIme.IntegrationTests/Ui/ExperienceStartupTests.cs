@@ -215,7 +215,7 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
             Environment.SetEnvironmentVariable(names[2], Path.Combine(unrelated, "wrong settings.json"));
             Assert.Equal
             (
-                Path.Combine(AppContext.BaseDirectory, DictionaryPackageLocations.FullPinyinPackageDirectoryName),
+                DictionaryPackageLocations.GetDistributionPackageDirectory(AppContext.BaseDirectory),
                 DictionaryPackageLocations.ResolvePackageDirectory()
             );
         }

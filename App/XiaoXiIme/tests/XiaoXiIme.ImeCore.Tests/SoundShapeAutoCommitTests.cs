@@ -148,7 +148,6 @@ public class SoundShapeAutoCommitTests
     [Theory]
     [InlineData("Full", "nihao", "泥好|你号|你好", 5)]
     [InlineData("Xiaohe", "nihc", "泥好|你号|你好", 4)]
-    [InlineData("Full", "niRhaoN", "你好", 7)]
     [InlineData("Xiaohe", "niRhcN", "你好", 6)]
     public void H08_RealProjectionIsSeparateFromInventedFX(string projection, string input, string expected, int end)
     {
@@ -166,6 +165,25 @@ public class SoundShapeAutoCommitTests
                     candidate.Interpretations.First().CoverageEnd)
                 )
         );
+    }
+
+    [Fact]
+    public void FullPinyinDoesNotUseExplicitShapeConfiguration()
+    {
+        var fixture = new InventedSoundShapeFixture
+            ("ABC", InventedSoundShapeFixture.Options(ImeShapeCasePolicy.UppercaseOnly), "Full");
+
+        Assert.DoesNotContain(fixture.Context.QueryInterpretations("niRhaoN").Candidates,
+            candidate => candidate.Interpretations.Any(path => path.Kind == ImeInterpretationKind.Complete));
+    }
+
+    [Fact]
+    public void FullPinyinDoesNotQueryInstalledShapeData()
+    {
+        var fixture = new InventedSoundShapeFixture
+            ("ABC", InventedSoundShapeFixture.Options(ImeShapeCasePolicy.UppercaseOnly), "Full");
+
+        Assert.Empty(fixture.Context.QueryShape("r"));
     }
 
     [Theory]

@@ -1,0 +1,53 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="IconBaseBrush" Color="#041841" />
+    <SolidColorBrush x:Key="MagnifierBrush" Color="#34F3E5" />
+    <DrawingImage x:Key="LayerSearchArtwork">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H294 V294 H0 Z" />
+                <DrawingGroup>
+                    <DrawingGroup.Transform>
+                        <TranslateTransform X="-29" Y="-19.5" />
+                    </DrawingGroup.Transform>
+                    <GeometryDrawing Brush="{StaticResource IconBaseBrush}">
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="31,20,290,293" RadiusX="63" RadiusY="63" />
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#2852E4"
+                                     Geometry="M85,193.5 L116,210.5 Q126,216 136,211.5 L230,177 L249,187 Q254,190 254,197 V208 Q254,215 247,218 L130,260 Q119,264 110,258 L67,233 Q61.5,230 61.5,223 V211 Q61.5,204 67,200.5 Z" />
+                    <GeometryDrawing Brush="#2B8CF1"
+                                     Geometry="M94,143.5 L126,161.5 Q136,167 146,162.5 L240,127.5 L258,137 Q264,140 264,146 V157 Q264,164 258,166.5 L137,204 Q126,209 117,204 L75,181 Q69,178 69,171 V161 Q69,154 75,151 Z" />
+                    <GeometryDrawing Geometry="M86,100 L195,62.5 Q205,58.5 215,63 L259,88 Q265,91 264.5,98 V106 Q264.5,112 258,115 L146,156 Q136,160 127,155 L83,131 Q77,128 77,122 V111 Q77,103 86,100 Z">
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#8ACFF6" Offset="0" />
+                                <GradientStop Color="#7BC7F2" Offset="1" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="{StaticResource IconBaseBrush}">
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry Center="226.5,221.5" RadiusX="58.8" RadiusY="58.8" />
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M255,249 L281,275">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="{StaticResource MagnifierBrush}" Thickness="22"
+                                 StartLineCap="Round" EndLineCap="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry Center="226.5,221.5" RadiusX="44.5" RadiusY="44.5" />
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="{StaticResource MagnifierBrush}" Thickness="16" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

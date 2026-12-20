@@ -29,8 +29,7 @@ public sealed partial class ImeContext
         {
             CasePolicy = ImeShapeCasePolicy.UppercaseOnly,
             Placement = ImeShapePlacement.Both,
-            LengthPolicy = ImeShapeLengthPolicy.OptionalOneOrTwo,
-            EnableStandaloneShape = true
+            LengthPolicy = ImeShapeLengthPolicy.OptionalOneOrTwo
         };
         ValidateProjection(lexicon, _options.FuzzyRules);
     }
@@ -104,7 +103,7 @@ public sealed partial class ImeContext
         }
 
         return snapshot.IsComposing || IsAsciiLetter(character) || character == '/' ||
-               character == ';' && snapshot.AcceptsSemicolon;
+               ToChinesePunctuation(character) != character;
     }
 
     public ImeProcessResult ProcessKey(ImeKey key)
@@ -260,6 +259,24 @@ public sealed partial class ImeContext
 
     private static bool IsCandidatePageCharacter(char character) => character is '-' or '=';
 
+    private static char ToChinesePunctuation(char character) => character switch
+    {
+        ',' => '，',
+        '.' => '。',
+        '!' => '！',
+        '?' => '？',
+        ':' => '：',
+        ';' => '；',
+        '(' => '（',
+        ')' => '）',
+        '[' => '【',
+        ']' => '】',
+        '<' => '《',
+        '>' => '》',
+        '\\' => '、',
+        _ => character
+    };
+
     private ImeProcessResult ProcessCharacter(char character)
     {
         if (IsCandidatePageCharacter(character))
@@ -315,9 +332,12 @@ public sealed partial class ImeContext
 
     private ImeProcessResult CommitBeforeCharacter(char character)
     {
+        var punctuation = ToChinesePunctuation(character);
         if (!IsComposing)
         {
-            return new ImeProcessResult(Snapshot, null, false);
+            return punctuation == character
+                ? new ImeProcessResult(Snapshot, null, false)
+                : new ImeProcessResult(Snapshot, punctuation.ToString(), true);
         }
 
         var text = new System.Text.StringBuilder();
@@ -333,7 +353,7 @@ public sealed partial class ImeContext
             }
         }
 
-        text.Append(character);
+        text.Append(punctuation);
         return new ImeProcessResult(Snapshot, text.ToString(), true);
     }
 
@@ -526,6 +546,9 @@ public sealed partial class ImeContext
         _displayedCandidates = [];
         _displayedLexicon = null;
         _decodedInput = null;
+        _phoneticBranches = [];
+        _readingStarts = [];
+        _readingTransitions = [];
         _reading = string.Empty;
         _caretIndex = 0;
         _candidates.Clear();

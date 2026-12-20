@@ -9,6 +9,7 @@ namespace XiaoXiIme.ImeIpc;
     UseStringEnumConverter = true,
     Converters = [typeof(ImeSessionIdJsonConverter)]
 )]
+[JsonSerializable(typeof(ProductUiNotification))]
 [JsonSerializable(typeof(ImeCandidate))]
 [JsonSerializable(typeof(ImeCandidate[]))]
 [JsonSerializable(typeof(ImeCandidateWindowState))]

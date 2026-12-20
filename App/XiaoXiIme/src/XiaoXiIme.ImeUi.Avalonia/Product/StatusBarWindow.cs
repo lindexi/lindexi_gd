@@ -18,7 +18,7 @@ internal sealed class StatusBarWindow : Window
 
     private WindowProcedure? _procedure;
     private nint _oldProcedure;
-    internal TextBlock Status { get; } = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 270 };
+    private readonly Button _mode;
 
     private sealed record ImeStatusPositionKey(int? X, int? Y);
 
@@ -26,17 +26,35 @@ internal sealed class StatusBarWindow : Window
     {
         _owner = owner;
         Title = ProductResources.Text("Title");
-        Width = 360;
-        Height = 92;
+        Width = 164;
+        Height = 40;
         CanResize = false;
         ShowActivated = false;
         ShowInTaskbar = false;
         Topmost = true;
         SystemDecorations = SystemDecorations.None;
-        Background = Brushes.White;
-        var panel = new StackPanel { Margin = new Thickness(8), Spacing = 4 };
-        var title = new TextBlock
-            { Text = ProductResources.Text("Title"), FontSize = 14, Foreground = Brushes.RoyalBlue };
+        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+        Background = Brushes.Transparent;
+        var panel = new StackPanel
+        {
+            Orientation = global::Avalonia.Layout.Orientation.Horizontal,
+            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center,
+            Spacing = 2
+        };
+        var title = new Border
+        {
+            Width = 22,
+            Height = 28,
+            Background = Brushes.Transparent,
+            Cursor = new Cursor(StandardCursorType.SizeAll),
+            Child = new TextBlock
+            {
+                Name = "StatusBarGrip", Text = "⠿", FontSize = 16, Foreground = Brush.Parse("#64748B"),
+                HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center
+            }
+        };
+        ToolTip.SetTip(title, Title);
         title.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
@@ -69,47 +87,73 @@ internal sealed class StatusBarWindow : Window
             e.Pointer.Capture(null);
             await _owner.SavePositionAsync();
         };
+        title.PointerCaptureLost += (_, _) => _dragStart = null;
         panel.Children.Add(title);
-        panel.Children.Add(Status);
-        var buttons = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
-        Add
-        (
-            buttons, "Settings", () =>
-            {
-                _owner.OpenSettings();
-                return Task.CompletedTask;
-            }
-        );
-        Add
-        (
-            buttons, "About", () =>
-            {
-                _owner.OpenAbout();
-                return Task.CompletedTask;
-            }
-        );
-        Add(buttons, "Hide", () => _owner.ChangeVisibilityAsync(false));
-        Add
-        (
-            buttons, "Exit", () =>
-            {
-                _owner.Exit();
-                return Task.CompletedTask;
-            }
-        );
-        panel.Children.Add(buttons);
-        Content = panel;
+        Add(panel, "Settings", "\uE713", _owner.OpenSettings);
+        _mode = Add(panel, "ModeEnglish", "EN", () => _owner.UpdateInputMode(toggle: true), icon: false);
+        _mode.Background = Brush.Parse("#E5EEFF");
+        _mode.Foreground = Brush.Parse("#214AA2");
+        _mode.FontWeight = FontWeight.SemiBold;
+        var hide = Add(panel, "Hide", "\uE921", null);
+        hide.Click += async (_, _) => await _owner.ChangeVisibilityAsync(false);
+        var exit = Add(panel, "ForceExit", "\uE7E8", _owner.ForceExit);
+        exit.Foreground = Brush.Parse("#A52A38");
+        exit.IsEnabled = _owner.CanForceExit;
+        Content = new Border
+        {
+            Background = Brush.Parse("#FAFBFF"), BorderBrush = Brush.Parse("#D5DDEA"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(3), Child = panel
+        };
         Opened += (_, _) => InstallNonActivation();
         Closed += (_, _) => RestoreProcedure();
     }
 
-    private static void Add(StackPanel panel, string key, Func<Task> action)
+    private static Button Add(StackPanel panel, string key, string glyph, Action? action, bool icon = true)
     {
         var button = new Button
-            { Content = ProductResources.Text(key), Focusable = false, MinHeight = 32, Padding = new Thickness(6, 2) };
-        global::Avalonia.Automation.AutomationProperties.SetName(button, ProductResources.Text(key));
-        button.Click += async (_, _) => await action();
+        {
+            Name = "StatusBar" + key, Content = glyph, Focusable = false, Width = 31, Height = 30, MinWidth = 0, MinHeight = 0,
+            Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(7),
+            Background = Brushes.Transparent, Foreground = Brush.Parse("#334155"), FontSize = icon ? 15 : 13,
+            HorizontalContentAlignment = global::Avalonia.Layout.HorizontalAlignment.Center,
+            VerticalContentAlignment = global::Avalonia.Layout.VerticalAlignment.Center
+        };
+        if (icon)
+        {
+            button.FontFamily = new FontFamily("Segoe MDL2 Assets");
+        }
+
+        SetLabel(button, ProductResources.Text(key));
+        if (action is not null)
+        {
+            button.Click += (_, _) => action();
+        }
+
         panel.Children.Add(button);
+        return button;
+    }
+
+    internal void SetInputMode(string mode, bool canToggle)
+    {
+        _mode.Content = mode switch { "ModeChinese" => "中", "ModeUppercase" => "A", _ => "EN" };
+        if (mode != _inputMode || canToggle != _canToggle)
+        {
+            SetLabel(_mode, canToggle
+                ? ProductResources.Format("ModeToggle", ProductResources.Text(mode))
+                : ProductResources.Text(mode));
+            _inputMode = mode;
+            _canToggle = canToggle;
+        }
+    }
+
+    private string? _inputMode;
+    private bool _canToggle;
+
+    private static void SetLabel(Button button, string label)
+    {
+        ToolTip.SetTip(button, label);
+        global::Avalonia.Automation.AutomationProperties.SetName(button, label);
     }
 
     internal void ApplyPosition(XiaoXiIme.Foundation.ImeStatusBarPosition? position, bool force = false)

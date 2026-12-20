@@ -66,7 +66,7 @@ internal static class ImeCandidateAnchorReader
 
     internal static unsafe ImeCandidateAnchor? Read(HImc himc, ImeSessionId sessionId)
     {
-        if (!OperatingSystem.IsWindows() || himc.Value == 0 || !ImeInputIdentity.UsesNativeContext)
+        if (himc.Value == 0 || !ImeInputIdentity.UsesNativeContext)
         {
             return null;
         }

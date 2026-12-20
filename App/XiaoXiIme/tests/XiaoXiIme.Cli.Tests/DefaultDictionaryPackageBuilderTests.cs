@@ -6,81 +6,55 @@ namespace XiaoXiIme.Cli.Tests;
 public class DefaultDictionaryPackageBuilderTests
 {
     [Fact]
-    public void Build_WhenNativeSourcesAreValidThenCreatesFullPinyinPackage()
+    public void BuildEmitsOnlySharedAndShapeDirectories()
     {
         var root = CreateRoot();
-        var sourceDirectory = CreateSources(root);
-        var hostOutputDirectory = Path.Combine(root, "host");
+        var output = Path.Combine(root, "release");
+        DefaultDictionaryPackageBuilder.Build(CreateSources(root), output);
 
-        DefaultDictionaryPackageBuilder.Build(sourceDirectory, hostOutputDirectory);
-
-        var dictionary = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.FullPinyinPackageDirectoryName));
-        Assert.Equal("你好", Assert.Single(dictionary.Query(new ImeDictionaryQuery("nihao"))).Text);
+        Assert.Equal(new[] { "Shape", "Shared" }, Directory.GetDirectories(Path.Combine(output, "Dictionaries"))
+            .Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void Build_WhenNativeSourcesAreValidThenCreatesXiaoheDoublePinyinPackage()
+    public void BuildPlacesMoqiInIndependentDirectory()
     {
         var root = CreateRoot();
-        var sourceDirectory = CreateSources(root);
-        var hostOutputDirectory = Path.Combine(root, "host");
+        var output = Path.Combine(root, "release");
+        DefaultDictionaryPackageBuilder.Build(CreateSources(root), output);
 
-        DefaultDictionaryPackageBuilder.Build(sourceDirectory, hostOutputDirectory);
-
-        var dictionary = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.XiaoheDoublePinyinPackageRelativePath));
-        Assert.Equal("你好", Assert.Single(dictionary.Query(new ImeDictionaryQuery("nihc"))).Text);
+        Assert.Equal("rb", Assert.Single(DictionaryPackageLoader.LoadShape(Path.Combine(output, "Dictionaries", "Shape", "Moqi"))).ShapeCode);
     }
 
     [Fact]
-    public void Build_WhenProjectTermUsesNormalizedLetterNameReadingThenCreatesBothPackages()
+    public void BuildRejectsMissingRequiredSource()
     {
         var root = CreateRoot();
-        var sourceDirectory = CreateSources(root);
-        var hostOutputDirectory = Path.Combine(root, "host");
 
-        DefaultDictionaryPackageBuilder.Build(sourceDirectory, hostOutputDirectory);
+        Assert.Throws<InvalidOperationException>(() => DefaultDictionaryPackageBuilder.Build(root, Path.Combine(root, "release")));
+    }
 
-        var fullPinyin = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.FullPinyinPackageDirectoryName));
-        var xiaohe = DictionaryPackageLoader.Load
-            (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.XiaoheDoublePinyinPackageRelativePath));
-        Assert.Equal("IME", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("aimuyi"))).Text);
-        Assert.Equal("IME", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("aimuyi"))).Text);
-        Assert.Equal("XiaoXiIme", Assert.Single(fullPinyin.Query(new ImeDictionaryQuery("xiaoxiaimuyi"))).Text);
-        Assert.Equal("XiaoXiIme", Assert.Single(xiaohe.Query(new ImeDictionaryQuery("xnxiaimuyi"))).Text);
-        Assert.Empty(xiaohe.Query(new ImeDictionaryQuery("xiaoxiaimuyi")));
+    [Theory]
+    [InlineData("phonetic/xiaoxiime-project-terms.phonetic.tsv")]
+    [InlineData("symbols/sewzc-default.symbols.tsv")]
+    public void ReleaseCompilerRejectsMissingMandatorySource(string relativePath)
+    {
+        var root = CreateRoot();
+        var source = CreateSources(root);
+        File.Delete(Path.Combine(source, relativePath));
+
+        Assert.Throws<FileNotFoundException>(() => DictionaryPackageCompiler.BuildDistribution(source, Path.Combine(root, "release")));
     }
 
     [Fact]
-    public void Build_WhenPhoneticSourceIsMissingThenDoesNotCreatePackage()
+    public void IntegrationPreflightRejectsMissingShippedShape()
     {
         var root = CreateRoot();
-        var sourceDirectory = Path.Combine(root, "sources");
-        Directory.CreateDirectory(sourceDirectory);
-        var hostOutputDirectory = Path.Combine(root, "host");
+        var output = Path.Combine(root, "release");
+        DefaultDictionaryPackageBuilder.Build(CreateSources(root), output);
+        File.Delete(Path.Combine(output, "Dictionaries", "Shape", "Moqi", "shapes.bin"));
 
-        Assert.Throws<InvalidOperationException>
-            (() => DefaultDictionaryPackageBuilder.Build(sourceDirectory, hostOutputDirectory));
-        Assert.False
-        (
-            Directory.Exists
-                (Path.Combine(hostOutputDirectory, DefaultDictionaryPackageBuilder.FullPinyinPackageDirectoryName))
-        );
-    }
-
-    [Fact]
-    public void EnsureRequiredSources_WhenRequiredTsvIsMissingThenReportsConvertCommand()
-    {
-        var root = CreateRoot();
-        var sourceDirectory = Path.Combine(root, "sources");
-        Directory.CreateDirectory(sourceDirectory);
-
-        var exception = Assert.Throws<InvalidOperationException>
-            (() => DefaultDictionaryPackageBuilder.EnsureRequiredSources(sourceDirectory));
-
-        Assert.Contains("dictionary-convert-sewzc", exception.Message);
+        Assert.Contains("shapes.bin", IntegrationTestRunner.VerifyHostDictionaryPackages(output));
     }
 
     private static string CreateSources(string root)
@@ -89,18 +63,13 @@ public class DefaultDictionaryPackageBuilderTests
         Directory.CreateDirectory(Path.Combine(sourceDirectory, "phonetic"));
         Directory.CreateDirectory(Path.Combine(sourceDirectory, "shape"));
         Directory.CreateDirectory(Path.Combine(sourceDirectory, "symbols"));
-        File.WriteAllText
-            (Path.Combine(sourceDirectory, "phonetic", "sewzc-default.phonetic.tsv"), "你好\tni hao\t100\n你\tni\t90");
+        File.WriteAllText(Path.Combine(sourceDirectory, "phonetic", "sewzc-default.phonetic.tsv"), "你好\tni hao\t100\n你\tni\t90");
         XiaoXiImeProjectTerms.WriteTo(Path.Combine(sourceDirectory, XiaoXiImeProjectTerms.OutputRelativePath));
         File.WriteAllText(Path.Combine(sourceDirectory, "shape", "sewzc-moqi.shape.tsv"), "你\trb\t亻尔");
         File.WriteAllText(Path.Combine(sourceDirectory, "symbols", "sewzc-default.symbols.tsv"), "/xh\t★\t☆");
         return sourceDirectory;
     }
 
-    private static string CreateRoot()
-    {
-        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme.Cli.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(path);
-        return path;
-    }
+    private static string CreateRoot() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),
+        "XiaoXiIme.Cli.Tests", Guid.NewGuid().ToString("N"))).FullName;
 }

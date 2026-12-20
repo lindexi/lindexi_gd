@@ -21,12 +21,8 @@ public class NaturalCodeHostTests
     {
         var root = Path.Combine(Path.GetTempPath(), "XiaoXiIme-natural-host", Guid.NewGuid().ToString("N"));
         var package = DictionaryPackageLocations.ResolvePackageDirectory
-            (inputScheme: "naturalCodeDoublePinyin", baseDirectory: root);
-        DictionaryPackageCompiler.Compile
-        (
-            [new PhoneticDictionaryEntry("fixture", reading, 1)], package,
-            new DictionaryPackageParameters { InputScheme = "naturalCodeDoublePinyin" }
-        );
+            (baseDirectory: root);
+        DictionaryPackageCompiler.Compile([new PhoneticDictionaryEntry("fixture", reading, 1)], package);
         using var host = new ImeHostService
         (
             inputScheme: "naturalCodeDoublePinyin", hostBaseDirectory: root,

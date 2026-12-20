@@ -74,21 +74,7 @@ static async Task<int> BuildAsync(string executableDirectory, string? outputDire
 
         operation = "CompileDictionaries";
         path = Path.Combine(root.FullName, "data", "dictionaries");
-        var phonetic = FindSources(path, "*.phonetic.tsv");
-        var shape = FindSources(path, "*.shape.tsv");
-        var symbols = FindSources(path, "*.symbols.tsv");
-        foreach (var scheme in PhoneticSchemeCatalog.All.Where(item => item.ProductScheme.HasValue))
-        {
-            path = DictionaryPackageLocations.GetDistributionPackageDirectory(staging, scheme.SchemeId);
-            LocalDictionaryPackageManager.Update(new LocalDictionaryPackageUpdate
-            {
-                PhoneticSourcePaths = phonetic,
-                ShapeSourcePaths = shape,
-                SymbolSourcePaths = symbols,
-                Parameters = new DictionaryPackageParameters { InputScheme = scheme.SchemeId },
-            }, path);
-            DictionaryPackageLoader.Load(path);
-        }
+        DictionaryPackageCompiler.BuildDistribution(path, staging);
 
         operation = "CommitOutput";
         path = output;
@@ -237,9 +223,6 @@ static async Task RestoreRuntimeAsync(DotNetSdk sdk, string artifacts, string de
         Directory.Delete(restoreDirectory, recursive: true);
     }
 }
-
-static string[] FindSources(string root, string pattern) =>
-    Directory.GetFiles(root, pattern, SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
 
 static void CopyDirectory(string source, string destination, string? excludedFile = null)
 {

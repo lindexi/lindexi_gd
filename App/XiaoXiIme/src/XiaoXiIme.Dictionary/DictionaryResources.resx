@@ -49,10 +49,11 @@
     <value>Text exceeds the maximum supported length.</value>
   </data>
   <data name="InvalidCandidateData" xml:space="preserve"><value>The candidate shard contains invalid data.</value></data>
-  <data name="InvalidCandidateId" xml:space="preserve"><value>An index references an invalid candidate identifier.</value></data>
+  <data name="MissingReleaseDictionarySource" xml:space="preserve"><value>A mandatory release dictionary source is missing.</value></data>
+  <data name="InvalidReleaseDictionaryProbe" xml:space="preserve"><value>The release phonetic and Moqi dictionaries do not contain the required reference entry.</value></data>
+  <data name="DictionaryOutputMustBeEmpty" xml:space="preserve"><value>The release Dictionaries directory must be empty before building.</value></data>
   <data name="InvalidCompilerEntry" xml:space="preserve"><value>A compiler entry contains invalid text, reading, or frequency.</value></data>
-  <data name="UnsupportedInputSchemeReading" xml:space="preserve"><value>Reading '{0}' cannot be projected to input scheme '{1}'.</value></data>
-  <data name="InvalidCompilerParameters" xml:space="preserve"><value>The dictionary compiler parameters are not supported.</value></data>
+
   <data name="InvalidDictionaryPackage" xml:space="preserve"><value>Dictionary package '{0}' is invalid: {1}</value></data>
   <data name="InvalidIndexData" xml:space="preserve"><value>The dictionary index contains invalid or duplicate keys.</value></data>
   <data name="InvalidManifest" xml:space="preserve"><value>The dictionary manifest is empty or invalid.</value></data>

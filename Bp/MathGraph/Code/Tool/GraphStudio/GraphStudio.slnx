@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="GraphStudio/GraphStudio.csproj" />
+  <Project Path="GraphStudio.Tests/GraphStudio.Tests.csproj" />
+</Solution>

@@ -1,6 +1,3 @@
-using System.IO.Pipes;
-using System.Security.Cryptography;
-using System.Text;
 using Avalonia.Threading;
 using XiaoXiIme.ImeIpc;
 
@@ -9,13 +6,10 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 internal sealed class ProductUiEntry : IDisposable
 {
     private readonly Mutex _mutex;
-    private readonly string _pipe;
-    private readonly CancellationTokenSource _shutdown = new();
-    private Task? _listener;
+    private readonly IDisposable? _listener;
     private Action<bool>? _open;
     private Action? _exit;
-    private bool? _pending;
-    private bool _pendingExit;
+    private ProductUiCommand? _pending;
     private bool _disposed;
     internal bool IsOwner { get; }
 
@@ -23,10 +17,8 @@ internal sealed class ProductUiEntry : IDisposable
     {
         var positional = args.Where(arg => arg is not "--settings" and not "--exit" and not "--serve" and not "--demand-start").ToArray();
         var server = positional.Length > 0 ? positional[0] : XiaoXiImeIpcOptions.Default.ServerName;
-        var identity = Convert.ToHexString
-            (SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName + "\0" + (profileIdentity ?? server))));
-        _pipe = "XiaoXiIme_ProductUi_" + identity;
-        _mutex = new Mutex(false, "Local\\" + _pipe);
+        var ipc = new ProductUiIpc(profileIdentity ?? server);
+        _mutex = new Mutex(false, ipc.MutexName);
         try
         {
             IsOwner = _mutex.WaitOne(0);
@@ -38,27 +30,24 @@ internal sealed class ProductUiEntry : IDisposable
 
         if (IsOwner)
         {
-            _listener = ListenAsync(_shutdown.Token);
+            try
+            {
+                _listener = ipc.Listen(command => Dispatcher.UIThread.Post(() => Dispatch(command)));
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
         else
         {
-            try
+            Dispose();
+            if (!args.Contains("--demand-start"))
             {
-                if (args.Contains("--demand-start"))
-                {
-                    return;
-                }
-
-                using var client = new NamedPipeClientStream
-                    (".", _pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-                client.Connect(3000);
-                client.WriteByte(args.Contains("--exit") ? (byte)2 : args.Contains("--settings") ? (byte)1 : (byte)0);
-            }
-            finally
-            {
-                _disposed = true;
-                _mutex.Dispose();
-                _shutdown.Dispose();
+                var command = args.Contains("--exit") ? ProductUiCommand.Exit :
+                    args.Contains("--settings") ? ProductUiCommand.Settings : ProductUiCommand.Open;
+                ipc.SendAsync(command).GetAwaiter().GetResult();
             }
         }
     }
@@ -72,84 +61,34 @@ internal sealed class ProductUiEntry : IDisposable
 
         _exit = exit;
         _open = open;
-        if (_pendingExit)
-        {
-            _pendingExit = false;
-            exit();
-            return;
-        }
-
         if (_pending is { } pending)
         {
             _pending = null;
-            open(pending);
+            Dispatch(pending);
         }
     }
 
-    private async Task ListenAsync(CancellationToken cancellationToken)
+    private void Dispatch(ProductUiCommand command)
     {
-        try
+        if (_disposed)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            return;
+        }
+
+        if (_open is null || _exit is null)
+        {
+            if (_pending != ProductUiCommand.Exit)
             {
-                await using var server = new NamedPipeServerStream
-                (
-                    _pipe, PipeDirection.In, 1, PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
-                );
-                await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-                var buffer = new byte[1];
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
-                try
-                {
-                    if (await server.ReadAsync(buffer, timeout.Token).ConfigureAwait(false) == 1)
-                    {
-                        Dispatcher.UIThread.Post
-                        (() =>
-                            {
-                                if (_disposed)
-                                {
-                                    return;
-                                }
-
-                                if (buffer[0] == 2)
-                                {
-                                    if (_exit is { } exit)
-                                    {
-                                        exit();
-                                    }
-                                    else
-                                    {
-                                        _pendingExit = true;
-                                    }
-
-                                    return;
-                                }
-
-                                if (_open is { } open)
-                                {
-                                    open(buffer[0] == 1);
-                                }
-                                else
-                                {
-                                    _pending = buffer[0] == 1;
-                                }
-                            }
-                        );
-                    }
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                }
+                _pending = command;
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        else if (command == ProductUiCommand.Exit)
         {
+            _exit();
         }
-        catch (IOException exception)
+        else
         {
-            System.Diagnostics.Trace.WriteLine(exception.GetType().Name);
+            _open(command == ProductUiCommand.Settings);
         }
     }
 
@@ -164,15 +103,17 @@ internal sealed class ProductUiEntry : IDisposable
         _open = null;
         _exit = null;
         _pending = null;
-        _shutdown.Cancel();
-        // The listener never waits on the UI thread. Release the pipe before ownership.
-        _listener?.GetAwaiter().GetResult();
-        if (IsOwner)
+        try
         {
-            _mutex.ReleaseMutex();
+            _listener?.Dispose();
         }
-
-        _mutex.Dispose();
-        _shutdown.Dispose();
+        finally
+        {
+            if (IsOwner)
+            {
+                _mutex.ReleaseMutex();
+            }
+            _mutex.Dispose();
+        }
     }
 }

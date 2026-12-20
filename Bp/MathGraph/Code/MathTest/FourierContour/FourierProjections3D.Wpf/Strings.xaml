@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="WindowTitle">三维傅里叶投影</sys:String>
+    <sys:String x:Key="Description">内置空间曲线 · 无需模型 · 使用标准三维坐标，Y 向上</sys:String>
+    <sys:String x:Key="AxisProjectionsTitle">X / Y / Z 轴投影</sys:String>
+    <sys:String x:Key="SpatialViewportTitle">三维轨迹</sys:String>
+    <sys:String x:Key="Play">播放</sys:String>
+    <sys:String x:Key="Pause">暂停</sys:String>
+    <sys:String x:Key="Step">单步</sys:String>
+    <sys:String x:Key="Reset">重置</sys:String>
+    <sys:String x:Key="Ready">就绪</sys:String>
+    <sys:String x:Key="Playing">播放中</sys:String>
+    <sys:String x:Key="Paused">已暂停</sys:String>
+    <sys:String x:Key="Completed">已闭合</sys:String>
+    <sys:String x:Key="FrameFormat">第 {0} / {1} 步　·　{2:F3} 弧度</sys:String>
+    <sys:String x:Key="PositionFormat">X {0:G6}　 Y {1:G6}　 Z {2:G6}</sys:String>
+    <sys:String x:Key="OrderLabel">阶数</sys:String>
+    <sys:String x:Key="OrderEnabled">启用所选阶</sys:String>
+    <sys:String x:Key="OffsetLabel">偏移</sys:String>
+    <sys:String x:Key="CoefficientsLabel">本阶系数</sys:String>
+    <sys:String x:Key="Apply">应用系数</sys:String>
+    <sys:String x:Key="EditorHint">输入后按 Enter 或点击“应用系数”；应用后从第 0 步开始。</sys:String>
+    <sys:String x:Key="InvalidNumber">请输入有限数值，小数点使用“.”。</sys:String>
+    <sys:String x:Key="Applied">系数已应用。</sys:String>
+    <sys:String x:Key="RestoreView">恢复视角</sys:String>
+    <sys:String x:Key="RotationXLabel">X 轴旋转</sys:String>
+    <sys:String x:Key="RotationYLabel">Y 轴旋转</sys:String>
+    <sys:String x:Key="RotationZLabel">Z 轴旋转</sys:String>
+    <sys:String x:Key="RotationHint">聚焦滑块后，使用方向键微调角度。</sys:String>
+</ResourceDictionary>

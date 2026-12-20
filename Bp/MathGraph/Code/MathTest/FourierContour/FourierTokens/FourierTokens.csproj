@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);FOURIER_TOKENS_CLI</DefineConstants>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FourierTokens.Tests" />
+    <ProjectReference Include="../FourierNet/FourierNet.csproj" />
+    <ProjectReference Include="../../../../../minimind实验/MiniMind/MiniMind/MiniMind.csproj" />
+    <Compile Include="../FourierNet/ContourGeometryLoss.cs" Link="ContourGeometryLoss.cs" />
+  </ItemGroup>
+</Project>

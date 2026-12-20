@@ -1,4 +1,8 @@
 <Solution>
+  <Project Path="Tests/FolderSync.Tests/FolderSync.Tests.csproj" />
+  <Project Path="App/FolderSync/FolderSync.csproj" />
+  <Project Path="Tests/FolderSync.Core.Tests/FolderSync.Core.Tests.csproj" />
+  <Project Path="Lib/FolderSync.Core/FolderSync.Core.csproj" />
   <Folder Name="/Lib/">
     <Project Path="Lib/VirtualFileExplorer/VirtualFileExplorer.csproj" />
   </Folder>

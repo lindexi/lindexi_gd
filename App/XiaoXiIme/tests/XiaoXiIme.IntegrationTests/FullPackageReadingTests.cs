@@ -19,8 +19,8 @@ public class FullPackageReadingTests(ProductionDictionaryFixture fixture)
         (
             DictionaryPackageLocations.ResolvePackageDirectory
             (
-                inputScheme: scheme, baseDirectory: fixture.HostRoot
-            )
+                baseDirectory: fixture.HostRoot
+            ), scheme
         );
         var lexicon = dictionary.GetLexicon();
         var root = Path.Combine(AppContext.BaseDirectory, "DictionarySources", "phonetic");

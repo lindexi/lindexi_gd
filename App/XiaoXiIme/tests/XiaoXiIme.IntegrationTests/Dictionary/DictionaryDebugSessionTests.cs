@@ -273,8 +273,8 @@ public class DictionaryDebugSessionTests(ProductionDictionaryFixture fixture)
         (
             DictionaryPackageLocations.ResolvePackageDirectory
             (
-                inputScheme: scheme, baseDirectory: fixture.HostRoot
-            )
+                baseDirectory: fixture.HostRoot
+            ), scheme
         )
     );
 

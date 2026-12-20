@@ -54,9 +54,12 @@ public sealed partial class ImeContext
         internal Dictionary<string, ImeProjectionEntry[]> Projections { get; }
         internal Dictionary<string, string[]> Shapes { get; }
         internal Dictionary<ImePhoneticEntry, ImeLookupAlias[]> Aliases { get; }
-        internal Dictionary<string, int[]> Starts { get; }
-        internal Dictionary<string, List<int>>? InitialStarts { get; }
+        internal CanonicalReadingRanges Readings { get; }
+        internal Dictionary<string, (string Syllable, ImeProjectionEntry Projection)[]> InputCodes { get; }
+        internal Dictionary<char, (string Syllable, ImeProjectionEntry Projection)[]> InputPrefixes { get; }
+        internal Dictionary<string, int[]> AliasStarts { get; }
         internal double LogFrequencyMass { get; }
+        internal int InputWindow { get; }
 
         internal DecodingIndex(ImeLexicon lexicon, IReadOnlyList<ImeFuzzyRule> rules, DecodingIndex? previous)
         {
@@ -64,6 +67,9 @@ public sealed partial class ImeContext
             Rules = rules;
             LogFrequencyMass = lexicon.RankingLogFrequencyMass ?? Math.Log
                 (1d + lexicon.Entries.Sum(e => 1d + Math.Max(0, EntryFrequency(e))));
+            Readings = CanonicalReadingRanges.ForEntries(lexicon.Entries);
+            InputWindow = Math.Max(2, lexicon.Projection.Entries.Select(entry => entry.Input.Length)
+                .Concat(lexicon.LookupAliases.Select(alias => alias.Input.Length)).DefaultIfEmpty().Max());
             if (previous is not null && ReferenceEquals(lexicon.Entries, previous.Lexicon.Entries) &&
                 ReferenceEquals(lexicon.Projection, previous.Lexicon.Projection) &&
                 ReferenceEquals(lexicon.ShapeEntries, previous.Lexicon.ShapeEntries) &&
@@ -72,8 +78,9 @@ public sealed partial class ImeContext
             {
                 Projections = previous.Projections;
                 Shapes = previous.Shapes;
-                Starts = previous.Starts;
-                InitialStarts = previous.InitialStarts;
+                InputCodes = previous.InputCodes;
+                InputPrefixes = previous.InputPrefixes;
+                AliasStarts = previous.AliasStarts;
                 Syllables = previous.Syllables;
                 Aliases = previous.Aliases;
                 return;
@@ -91,8 +98,9 @@ public sealed partial class ImeContext
             {
                 Projections = previous.Projections;
                 Shapes = previous.Shapes;
-                Starts = previous.Starts;
-                InitialStarts = previous.InitialStarts;
+                InputCodes = previous.InputCodes;
+                InputPrefixes = previous.InputPrefixes;
+                AliasStarts = previous.AliasStarts;
                 Syllables = new(lexicon.Entries.Count);
                 Aliases = new(lexicon.Entries.Count);
                 for (var i = 0; i < lexicon.Entries.Count; i++)
@@ -128,46 +136,22 @@ public sealed partial class ImeContext
                 s => ComponentAliases(s, rules).SelectMany(a => byComponent[a]).ToHashSet()
                     .OrderBy(p => projectionOrder[p]).ToArray(), StringComparer.Ordinal
             );
-            var layoutProjection = lexicon.Projection;
-            if (layoutProjection.SupportsInitialShorthand)
-            {
-                InitialStarts = new(StringComparer.Ordinal);
-            }
+            var projectedSyllables = Projections.SelectMany(pair => pair.Value.Select(p => (Syllable: pair.Key, Projection: p))).ToArray();
+            InputCodes = projectedSyllables.GroupBy(item => item.Projection.Input, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+            InputPrefixes = projectedSyllables.Where(item => item.Projection.Input.Length > 1)
+                .GroupBy(item => item.Projection.Input[0]).ToDictionary(group => group.Key, group => group.ToArray());
 
-            Shapes = lexicon.ShapeEntries.GroupBy(s => s.Text, StringComparer.Ordinal).ToDictionary
+            Shapes = (IsFullPinyin(lexicon.Projection) ? [] : lexicon.ShapeEntries).GroupBy(s => s.Text, StringComparer.Ordinal).ToDictionary
             (
                 g => g.Key,
                 g => g.Select(s => s.ShapeCode).Distinct().ToArray(), StringComparer.Ordinal
             );
             var aliases = lexicon.LookupAliases.ToLookup(a => (a.Text, a.CanonicalReading));
             Aliases = lexicon.Entries.ToDictionary(e => e, e => aliases[(e.Text, e.CanonicalReading)].ToArray());
-            var starts = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-            for (var i = 0; i < lexicon.Entries.Count; i++)
-            {
-                var entry = lexicon.Entries[i];
-                var projections = Projections[Syllables[entry][0]];
-                AddStarts(starts, projections.Select(p => p.Input).Concat(Aliases[entry].Select(a => a.Input)), i);
-                if (InitialStarts is not null)
-                {
-                    AddStarts(InitialStarts, projections.Where(p => p.Initial.Length > 0 &&
-                        layoutProjection.IsInitialKey(p.Input[0])).Select(p => p.Input[..1]), i);
-                }
-            }
-
-            Starts = starts.ToDictionary(p => p.Key, p => p.Value.ToArray(), StringComparer.Ordinal);
-
-            static void AddStarts(Dictionary<string, List<int>> index, IEnumerable<string> codes, int entryIndex)
-            {
-                foreach (var code in codes.Distinct(StringComparer.Ordinal))
-                {
-                    if (!index.TryGetValue(code, out var indices))
-                    {
-                        index.Add(code, indices = []);
-                    }
-
-                    indices.Add(entryIndex);
-                }
-            }
+            AliasStarts = lexicon.Entries.SelectMany((entry, index) => Aliases[entry].Select(alias => (alias.Input, index)))
+                .GroupBy(item => item.Input, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Select(item => item.index).Distinct().ToArray(), StringComparer.Ordinal);
         }
 
         internal string[] CharacterShapes(string text) => Shapes.GetValueOrDefault(text) ?? [];

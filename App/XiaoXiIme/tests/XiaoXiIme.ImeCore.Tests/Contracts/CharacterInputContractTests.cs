@@ -8,11 +8,8 @@ public class CharacterInputContractTests
     [Theory]
     [InlineData('0')]
     [InlineData('2')]
-    [InlineData('!')]
-    [InlineData(',')]
     [InlineData('-')]
     [InlineData('=')]
-    [InlineData(';')]
     [InlineData('\'')]
     public void WhenIdleOrdinaryCharacterThenHostOwnsIt(char character)
     {
@@ -28,10 +25,26 @@ public class CharacterInputContractTests
     }
 
     [Theory]
-    [InlineData("ni", ',', "你,")]
-    [InlineData("ni", '!', "你!")]
+    [InlineData(',', "，")]
+    [InlineData('.', "。")]
+    [InlineData('!', "！")]
+    [InlineData('?', "？")]
+    [InlineData(';', "；")]
+    public void WhenIdleChinesePunctuationThenCommitsMappedCharacter(char character, string expected)
+    {
+        var context = CreateContext();
+        var key = ImeKey.FromCharacter(character);
+        var owns = ImeContext.ShouldProcessKey(key, context.Snapshot);
+        var result = context.ProcessKey(key);
+        Assert.Equal((true, true, expected, ""),
+            (owns, result.Handled, result.CommitText, result.Snapshot.Composition.Reading));
+    }
+
+    [Theory]
+    [InlineData("ni", ',', "你，")]
+    [InlineData("ni", '!', "你！")]
     [InlineData("ni", '/', "你/")]
-    [InlineData("zzzz", '.', "zzzz.")]
+    [InlineData("zzzz", '.', "zzzz。")]
     public void WhenCompositionMeetsPunctuationThenCommitsExactlyOnce(string reading, char character, string expected)
     {
         var context = CreateContext();
@@ -65,7 +78,7 @@ public class CharacterInputContractTests
         var index = context.Snapshot.Candidates.ToList().FindIndex(c => c.Text == "呢" && c.Reading == "ni");
         var first = context.ProcessKey(ImeKey.FromCharacter((char)('1' + index)));
         var last = context.ProcessKey(ImeKey.FromCharacter('!'));
-        Assert.Equal(("呢好!", ""), (first.CommitText + last.CommitText, last.Snapshot.Composition.Reading));
+        Assert.Equal(("呢好！", ""), (first.CommitText + last.CommitText, last.Snapshot.Composition.Reading));
     }
 
     [Fact]
@@ -93,7 +106,7 @@ public class CharacterInputContractTests
         );
         context.SetComposition("xi'an");
         var result = context.ProcessKey(ImeKey.FromCharacter('!'));
-        Assert.Equal("西安!", result.CommitText);
+        Assert.Equal("西安！", result.CommitText);
     }
 
     [Fact]

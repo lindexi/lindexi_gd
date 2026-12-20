@@ -124,7 +124,7 @@ internal sealed class DictionaryDebugSettings : IDisposable
                 (
                     () => DictionaryPackageLoader.Load
                     (
-                        DictionaryPackageLocations.ResolvePackageDirectory(packagePath, inputScheme: nextScheme)
+                        DictionaryPackageLocations.ResolvePackageDirectory(packagePath), nextScheme
                     ), lifetime.Token
                 );
                 if (dictionary.InputScheme != nextScheme)

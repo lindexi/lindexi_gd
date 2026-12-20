@@ -61,10 +61,11 @@ public class SoundShapeIndependentOracleTests
         {
             var expected = new HashSet<string>(StringComparer.Ordinal);
             var sentences = new List<(string Signature, int Missing, double Weight, int Count)>();
+            var hasWholeEntry = false;
             Walk(0, "", [], []);
             var best = sentences.OrderBy(p => p.Missing).ThenByDescending(p => p.Weight).ThenBy
                 (p => p.Count).FirstOrDefault();
-            if (best.Signature is not null)
+            if (!hasWholeEntry && best.Signature is not null)
             {
                 expected.Add(best.Signature);
             }
@@ -120,6 +121,8 @@ public class SoundShapeIndependentOracleTests
                         if (start == 0)
                         {
                             expected.Add(signature);
+                            hasWholeEntry |= end == input.Length && evidence.Where(e => e.Kind == ImeEvidenceKind.Phonetic)
+                                .All(e => e.Range.Length == 2);
                         }
                         else if (end == input.Length)
                         {

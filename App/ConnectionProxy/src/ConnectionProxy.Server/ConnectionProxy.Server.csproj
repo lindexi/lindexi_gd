@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot Condition="'$(RuntimeIdentifier)' == 'linux-x64'">true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ConnectionProxy.Tests" />
+    <ProjectReference Include="../ConnectionProxy.Core/ConnectionProxy.Core.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.1" />
+    <PackageReference Include="PublishAotClang" Version="1.*" PrivateAssets="all" Condition="'$(OS)' == 'Windows_NT' and '$(PublishAot)' == 'true'" />
+  </ItemGroup>
+</Project>

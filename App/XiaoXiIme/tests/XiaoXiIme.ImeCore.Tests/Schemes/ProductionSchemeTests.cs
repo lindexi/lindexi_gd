@@ -75,14 +75,14 @@ public class ProductionSchemeTests
     [InlineData("abcDoublePinyin")]
     [InlineData("jiajiaDoublePinyin")]
     [InlineData("naturalCodeDoublePinyin")]
-    public void SemicolonRemainsUnhandledOutsideSemicolonSchemes(string scheme)
+    public void SemicolonCommitsChinesePunctuationOutsideSemicolonSchemes(string scheme)
     {
         var context = new ImeContext
         (
             new InMemoryImeDictionary
                 (new ImeLexicon([new("字", "zi", 1)], [], ImeProjectionDefinition.ForScheme(scheme), 1))
         );
-        Assert.False(context.ProcessKey(ImeKey.FromCharacter(';')).Handled);
+        Assert.Equal("\uFF1B", context.ProcessKey(ImeKey.FromCharacter(';')).CommitText);
     }
 
     [Theory]
@@ -97,14 +97,14 @@ public class ProductionSchemeTests
     }
 
     [Theory]
-    [InlineData("", false)]
-    [InlineData("ni", true)]
-    public void FullPinyinOwnsSemicolonOnlyDuringComposition(string reading, bool expected)
+    [InlineData("", "\uFF1B")]
+    [InlineData("ni", "\u4F60\uFF1B")]
+    public void FullPinyinCommitsSemicolonWithAnyPendingComposition(string reading, string expected)
     {
         var context = new ImeContext(CanonicalDictionaryFixture.Create([new ImeCandidate("你", "ni", 1)]));
         context.SetComposition(reading);
 
-        Assert.Equal(expected, context.ProcessKey(ImeKey.FromCharacter(';')).Handled);
+        Assert.Equal(expected, context.ProcessKey(ImeKey.FromCharacter(';')).CommitText);
     }
 
     [Theory]
@@ -173,6 +173,23 @@ public class ProductionSchemeTests
         var context = CreateSchemeContext(scheme, new ImePhoneticEntry("\u7532\u4E59", reading, 1));
 
         Assert.Equal("\u7532\u4E59", Assert.Single(context.QueryInterpretations(input).Candidates, IsComplete).Candidate.Text);
+    }
+
+    [Theory]
+    [InlineData("bq")]
+    [InlineData("BQ")]
+    public void PhoneticOnlyXiaoheAcceptsShorthandInEitherCase(string input)
+    {
+        var dictionary = new InMemoryImeDictionary(new ImeLexicon(
+            [new("fixture", "bi qi", 1)], [], ImeProjectionDefinition.XiaoheDoublePinyin, 1));
+        var context = new ImeContext(dictionary, new ImeInputOptions
+        {
+            CasePolicy = ImeShapeCasePolicy.LowercaseOnly,
+            Placement = ImeShapePlacement.Both,
+            LengthPolicy = ImeShapeLengthPolicy.OptionalOneOrTwo
+        }, null);
+
+        Assert.Equal("bi qi", Assert.Single(context.QueryInterpretations(input).Candidates, IsComplete).Candidate.Reading);
     }
 
     [Theory]

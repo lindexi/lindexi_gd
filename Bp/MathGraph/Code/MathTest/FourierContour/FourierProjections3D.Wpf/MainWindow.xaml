@@ -1,0 +1,171 @@
+<Window x:Class="FourierProjections3D.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource WindowTitle}" Width="1000" Height="640"
+        MinWidth="880" MinHeight="560" WindowStartupLocation="CenterScreen"
+        Background="#0A1424" Foreground="#EDF5FF" UseLayoutRounding="True" Language="zh-CN">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Strings.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style TargetType="Button">
+                <Setter Property="Padding" Value="12,3" />
+                <Setter Property="Margin" Value="0,0,8,0" />
+                <Setter Property="MinHeight" Value="28" />
+            </Style>
+            <Style TargetType="TextBox">
+                <Setter Property="MinWidth" Value="60" />
+                <Setter Property="Margin" Value="0,0,6,0" />
+                <Setter Property="Padding" Value="3,2" />
+            </Style>
+            <Style TargetType="Label">
+                <Setter Property="Foreground" Value="#EDF5FF" />
+                <Setter Property="Padding" Value="0,0,5,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style TargetType="Slider">
+                <Setter Property="Minimum" Value="-180" />
+                <Setter Property="Maximum" Value="180" />
+                <Setter Property="SmallChange" Value="1" />
+                <Setter Property="LargeChange" Value="15" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="Panel" TargetType="Border">
+                <Setter Property="Background" Value="#142239" />
+                <Setter Property="BorderBrush" Value="#2C415F" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="5" />
+                <Setter Property="Padding" Value="10" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="12" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="2*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,8">
+            <TextBlock Text="{StaticResource WindowTitle}" FontSize="22" FontWeight="SemiBold" />
+            <TextBlock Text="{StaticResource Description}" Foreground="#B3C6DF" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource Panel}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{StaticResource AxisProjectionsTitle}"
+                           FontWeight="SemiBold" Margin="0,0,0,6" />
+                <Grid x:Name="AxisProjectionsHost" ClipToBounds="True" />
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Panel}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{StaticResource SpatialViewportTitle}"
+                           FontWeight="SemiBold" Margin="0,0,0,6" />
+                <Grid x:Name="SpatialViewportHost" ClipToBounds="True" />
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="2*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.ColumnSpan="3" Style="{StaticResource Panel}" Margin="0,0,0,8" Padding="10,6">
+                <WrapPanel VerticalAlignment="Center">
+                    <Button x:Name="PlayButton" Content="{StaticResource Play}" />
+                    <Button x:Name="StepButton" Content="{StaticResource Step}" />
+                    <Button x:Name="ResetButton" Content="{StaticResource Reset}" />
+                    <TextBlock x:Name="PlaybackState" Foreground="#5EEAD4" VerticalAlignment="Center" Margin="4,0,12,0" />
+                    <TextBlock x:Name="StepValue" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <TextBlock x:Name="PositionValue" VerticalAlignment="Center" />
+                </WrapPanel>
+            </Border>
+
+            <Border Grid.Row="1" Style="{StaticResource Panel}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Label Content="{StaticResource OrderLabel}" Target="{Binding ElementName=OrderSelector}" />
+                        <ComboBox x:Name="OrderSelector" Width="58" Margin="0,0,12,0" />
+                        <CheckBox x:Name="OrderEnabledCheckBox" Content="{StaticResource OrderEnabled}"
+                                  Foreground="#EDF5FF" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="{StaticResource OffsetLabel}" Width="62" VerticalAlignment="Center" />
+                        <Label Content="x0" Target="{Binding ElementName=OffsetX}" />
+                        <TextBox x:Name="OffsetX" Width="78" />
+                        <Label Content="y0" Target="{Binding ElementName=OffsetY}" />
+                        <TextBox x:Name="OffsetY" Width="78" />
+                        <Label Content="z0" Target="{Binding ElementName=OffsetZ}" />
+                        <TextBox x:Name="OffsetZ" Width="78" />
+                    </StackPanel>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{StaticResource CoefficientsLabel}" VerticalAlignment="Center" />
+                        <UniformGrid Grid.Column="1" Rows="1">
+                            <StackPanel><Label Content="ax" Target="{Binding ElementName=Ax}" /><TextBox x:Name="Ax" /></StackPanel>
+                            <StackPanel><Label Content="bx" Target="{Binding ElementName=Bx}" /><TextBox x:Name="Bx" /></StackPanel>
+                            <StackPanel><Label Content="ay" Target="{Binding ElementName=Ay}" /><TextBox x:Name="Ay" /></StackPanel>
+                            <StackPanel><Label Content="by" Target="{Binding ElementName=By}" /><TextBox x:Name="By" /></StackPanel>
+                            <StackPanel><Label Content="az" Target="{Binding ElementName=Az}" /><TextBox x:Name="Az" /></StackPanel>
+                            <StackPanel><Label Content="bz" Target="{Binding ElementName=Bz}" /><TextBox x:Name="Bz" /></StackPanel>
+                        </UniformGrid>
+                    </Grid>
+                    <DockPanel LastChildFill="True">
+                        <Button x:Name="ApplyButton" Content="{StaticResource Apply}" />
+                        <TextBlock x:Name="EditorStatus" Text="{StaticResource EditorHint}" TextWrapping="Wrap"
+                                   Foreground="#FCD888" VerticalAlignment="Center" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Panel}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="28" />
+                            <RowDefinition Height="28" />
+                            <RowDefinition Height="28" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="46" />
+                        </Grid.ColumnDefinitions>
+                        <Label Content="{StaticResource RotationXLabel}" Target="{Binding ElementName=RotationX}" />
+                        <Slider x:Name="RotationX" Grid.Column="1" />
+                        <TextBlock Grid.Column="2" Text="{Binding Value, ElementName=RotationX, StringFormat={}{0:0}°}"
+                                   TextAlignment="Right" VerticalAlignment="Center" />
+                        <Label Grid.Row="1" Content="{StaticResource RotationYLabel}" Target="{Binding ElementName=RotationY}" />
+                        <Slider x:Name="RotationY" Grid.Row="1" Grid.Column="1" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Value, ElementName=RotationY, StringFormat={}{0:0}°}"
+                                   TextAlignment="Right" VerticalAlignment="Center" />
+                        <Label Grid.Row="2" Content="{StaticResource RotationZLabel}" Target="{Binding ElementName=RotationZ}" />
+                        <Slider x:Name="RotationZ" Grid.Row="2" Grid.Column="1" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding Value, ElementName=RotationZ, StringFormat={}{0:0}°}"
+                                   TextAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <Button x:Name="RestoreViewButton" Content="{StaticResource RestoreView}" HorizontalAlignment="Left" />
+                    <TextBlock Text="{StaticResource RotationHint}" Foreground="#B3C6DF" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

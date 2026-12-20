@@ -49,7 +49,7 @@ public partial class App : Application
         catch (Exception ex) when (ex is COMException or Win32Exception or InvalidOperationException or
                                    IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            Trace.TraceError("Automated capture failed: {0}", ex);
+            Trace.TraceError($"[App][RunCapture] WindowHandle=0x{(options.Window ?? foreground):X} OutputPath={options.OutputPath} Error={ex}");
             Console.Error.WriteLine($"{FindResource("CommandFailed")} {ex.Message}");
         }
         finally
@@ -110,12 +110,15 @@ public partial class App : Application
                 await csv.FlushAsync();
                 if (!overlayClosed)
                 {
-                    overlay.RenderReading(stopped, fps);
+                    overlay.RenderReading(stopped, fps, capture.FailureCode);
                 }
 
                 if (stopped)
                 {
-                    Console.Error.WriteLine(FindResource("CaptureStopped"));
+                    var message = capture.FailureCode is int code
+                        ? string.Format(CultureInfo.CurrentCulture, (string)FindResource("CaptureReadFailed"), code)
+                        : (string)FindResource("TargetClosed");
+                    Console.Error.WriteLine(message);
                     return 1;
                 }
                 if (finished)

@@ -1,0 +1,56 @@
+<Window x:Class="MathGraph.OddNodeFractal.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{StaticResource Title}" Width="1200" Height="800" MinWidth="660" MinHeight="440"
+        FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="13" Background="#EDF2F8"
+        Foreground="#172D47" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="13,6"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="MinHeight" Value="32"/>
+    </Style>
+  </Window.Resources>
+  <Grid Margin="18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel Margin="0,0,0,12">
+      <TextBlock Text="{StaticResource Title}" FontSize="26" FontWeight="SemiBold"/>
+      <TextBlock Text="{StaticResource Subtitle}" Foreground="#486079" Margin="0,3,0,0"/>
+    </StackPanel>
+    <Border Grid.Row="1" Background="White" BorderBrush="#D1DFED" BorderThickness="1"
+            CornerRadius="8" Padding="10,8" Margin="0,0,0,10">
+      <DockPanel LastChildFill="False">
+        <StackPanel Orientation="Horizontal">
+          <Label Content="{StaticResource NodeCountLabel}" Target="{Binding ElementName=NodeCount}" VerticalAlignment="Center"/>
+          <TextBox x:Name="NodeCount" Width="68" Text="5" Padding="6,4" Margin="0,0,8,0"
+                   VerticalContentAlignment="Center" AutomationProperties.Name="{StaticResource NodeCountLabel}"
+                   KeyDown="NodeCountKeyDown"/>
+          <Button Content="{StaticResource Create}" Click="CreateClick"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Content="{StaticResource ZoomOut}" Click="ZoomOutClick"/>
+          <Button Content="{StaticResource ZoomIn}" Click="ZoomInClick"/>
+          <Button Content="{StaticResource Fit}" Click="FitClick" Margin="0"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border x:Name="Viewport" Grid.Row="2" Background="White" BorderBrush="#D1DFED"
+            BorderThickness="1" Padding="1" CornerRadius="8"/>
+    <Grid Grid.Row="3" Margin="0,9,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="{StaticResource GraphHint}" TextWrapping="Wrap" Foreground="#486079"/>
+        <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Margin="12,0,0,0">
+        <TextBlock Text="{StaticResource Legend}" HorizontalAlignment="Right" Foreground="#486079"/>
+        <TextBlock x:Name="Stats" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

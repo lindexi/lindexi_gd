@@ -152,10 +152,9 @@ public class ImeContextTests
         DictionaryPackageCompiler.Compile
         (
             [new PhoneticDictionaryEntry("你", "ni", 100)],
-            packagePath,
-            new DictionaryPackageParameters { InputScheme = DictionaryPackageLocations.XiaoheDoublePinyinInputScheme }
+            packagePath
         );
-        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath));
+        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath, DictionaryPackageLocations.XiaoheDoublePinyinInputScheme));
         context.ProcessKey(ImeKey.FromCharacter('n'));
         var composition = context.ProcessKey(ImeKey.FromCharacter('i'));
 
@@ -172,10 +171,9 @@ public class ImeContextTests
         DictionaryPackageCompiler.Compile
         (
             XiaoXiImeProjectTerms.Parse(),
-            packagePath,
-            new DictionaryPackageParameters { InputScheme = DictionaryPackageLocations.XiaoheDoublePinyinInputScheme }
+            packagePath
         );
-        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath));
+        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath, DictionaryPackageLocations.XiaoheDoublePinyinInputScheme));
         ImeProcessResult result = default!;
 
         foreach (var character in "xnxiaimuyi")
@@ -698,6 +696,17 @@ public class ImeContextTests
     }
 
     [Fact]
+    public void WhenCommittingRawReadingThenCandidateIsNotSelected()
+    {
+        var context = CreateContext();
+        context.SetComposition("ni");
+
+        var result = context.ProcessKey(new ImeKey(ImeKeyKind.Enter));
+
+        Assert.Equal(("ni", false), (result.CommitText, result.Snapshot.IsComposing));
+    }
+
+    [Fact]
     public void ProcessKey_EscapeClearsComposition()
     {
         var context = CreateContext();
@@ -741,14 +750,21 @@ public class ImeContextTests
     }
 
     [Fact]
-    public void ProcessKey_WhenUppercaseShapeStartsCompositionThenQueriesSingleCharacters()
+    public void ProcessKey_WhenOnlyUppercaseShapeIsEnteredThenDoesNotMakeCandidates()
     {
         var context = new ImeContext(new MultiResourceDictionary());
 
         var result = context.ProcessKey(ImeKey.FromCharacter('A'));
 
-        Assert.Equal("A", result.Snapshot.Composition.Reading);
-        Assert.Collection(result.Snapshot.Candidates, candidate => Assert.Equal("你", candidate.Text));
+        Assert.Empty(result.Snapshot.Candidates);
+    }
+
+    [Fact]
+    public void QueryShape_WhenDoublePinyinHasShapeDataThenReturnsDiagnosticMatch()
+    {
+        var context = new ImeContext(new MultiResourceDictionary());
+
+        Assert.Equal("你", Assert.Single(context.QueryShape("a")).Text);
     }
 
     [Fact]
@@ -781,14 +797,12 @@ public class ImeContextTests
         Assert.Collection(result.Snapshot.Candidates, candidate => Assert.Equal("一", candidate.Text));
     }
 
-    [Theory]
-    [InlineData("A")]
-    [InlineData("/xh")]
-    public void ProcessKey_WhenNonPhoneticCandidateCommittedThenDoesNotReportLearning(string input)
+    [Fact]
+    public void ProcessKey_WhenSymbolCandidateCommittedThenDoesNotReportLearning()
     {
         var learningCount = 0;
         var context = new ImeContext(new MultiResourceDictionary(), _ => learningCount++);
-        foreach (var character in input)
+        foreach (var character in "/xh")
         {
             context.ProcessKey(ImeKey.FromCharacter(character));
         }
@@ -806,7 +820,7 @@ public class ImeContextTests
         private static readonly ImeLexicon Lexicon = new
         (
             [new("你", "ni", 100), new("呢", "ni", 90)],
-            [new("你", "ab", "fixture")], ImeProjectionDefinition.FullPinyin, 1
+            [new("你", "ab", "fixture")], ImeProjectionDefinition.XiaoheDoublePinyin, 1
         );
 
         private static readonly IReadOnlyList<ImeCandidate> PhoneticCandidates =

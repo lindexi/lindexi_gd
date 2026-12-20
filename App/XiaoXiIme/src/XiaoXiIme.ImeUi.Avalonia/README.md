@@ -103,7 +103,7 @@ B1/B2/B3 已由主智能体独立复核并修复，后续独立复核由主监�
 
 ## 产品入口与本轮验证
 
-`XiaoXiIme.ImeUi.Avalonia.exe <server-name>` 进入 IPC 产品模式；加 `--settings` 打开设置。重复入口复用现有进程，普通入口恢复隐藏栏。关于显示 SeWZC 署名、版本和诊断。方案保存下次 Host 启动生效，不热切换；草稿取消不持久化。设置默认 `%LOCALAPPDATA%/XiaoXiIme/product-settings.json`；正式全拼包为应用目录 `XiaoXiIme.DictionaryPackage`，小鹤为 `XiaoXiIme.DictionaryPackages/xiaoheDoublePinyin`。
+`XiaoXiIme.ImeUi.Avalonia.exe <server-name>` 进入 IPC 产品模式；加 `--settings` 打开设置。重复入口复用现有进程，普通入口恢复隐藏栏。关于显示 SeWZC 署名、版本和诊断。方案保存下次 Host 启动生效，不热切换；草稿取消不持久化。设置默认 `%LOCALAPPDATA%/XiaoXiIme/product-settings.json`；所有方案共用发布根下的 `Dictionaries/Shared`；双拼可使用 `Dictionaries/Shape/Moqi`，全拼不使用形码。
 
 已修复无 NativeMenuExporter 时保存隐藏被直接拒绝、导致应用后取消仍为 revision0/显示的问题；恢复依赖现有单实例入口而非要求原生托盘导出器。原精确断言保留，测试限时等待真实 revision 和 UI 保存完成。代码已在最终验证前冻结。
 
@@ -111,7 +111,7 @@ B1/B2/B3 已由主智能体独立复核并修复，后续独立复核由主监�
 
 真实窗口入口：`XiaoXiIme.SandboxRunner.exe product-ui-validation <ui-executable> <package-root> <output-directory>`，报告 `product-ui-report.json`，隔离设置 `product-settings.json`。目前包含真实栏 HWND/标题点击前台 HWND、设置单实例、Host/IPC 保存重启和隐藏恢复；尚缺关于/真实设置应用取消默认按钮驱动、EDIT/HIMC 同时观测和正常退出（现强杀清理）。该轮未真实执行，不能宣称覆盖全部产品验收。
 
-真实 EDIT/HIMC 和原 xx/单/多三个场景沿用 `imm32-validation` 的 IMM 编排，不由假 Host 会话代替。下一轮最小负载为 Windows runner/UI/Host/CLI 加正式两套 package，先执行产品入口，再执行 IMM 编排；任务根 `sandbox-output`/`final-evidence` 保存 IMM 证据。详细冻结记录与真实待办见工作区 `Docs/product-ui-v1-design.md`、`Docs/next-session-handoff.md`。独立只读复核仍由主智能体另派。
+真实 EDIT/HIMC 和原 xx/单/多三个场景沿用 `imm32-validation` 的 IMM 编排，不由假 Host 会话代替。运行时使用包含 `Dictionaries/Shared` 和 `Dictionaries/Shape/Moqi` 的完整发布负载；先执行产品入口，再执行 IMM 编排。任务根 `sandbox-output`/`final-evidence` 保存 IMM 证据。
 
 ## 独立词库调试
 
@@ -119,7 +119,7 @@ B1/B2/B3 已由主智能体独立复核并修复，后续独立复核由主监�
 
 运行：`dotnet run --project src/XiaoXiIme.ImeUi.Avalonia/XiaoXiIme.ImeUi.Avalonia.csproj`。
 
-只加载预编译 package，不读取或编译 TSV、不使用回退词库。默认从应用输出目录加载 `XiaoXiIme.DictionaryPackage`；其他已支持方案通过设置选择，使用输出目录下的 `XiaoXiIme.DictionaryPackages/<scheme>`。产品不读取旧方案或词库环境变量。修改词库后需另行编译并重启调试应用。加载在后台执行，标题仅显示简短状态；日志区记录实际 package 路径、加载状态、完整异常与堆栈及按键处理结果，不占用结果 TextBox。
+只加载预编译 package，不读取或编译 TSV、不使用回退词库。默认从应用输出目录的 `Dictionaries/Shared` 加载；方案在设置中选择，不改变词库目录。双拼独立加载 `Dictionaries/Shape/Moqi`。重新编译完整负载后重启调试应用。加载在后台执行，标题仅显示简短状态；日志区记录实际 package 路径、加载状态、完整异常与堆栈及按键处理结果，不占用结果 TextBox。
 
 支持字母、数字 1–9 选词、空格提交候选、Enter 提交 reading、退格、Esc 取消、上下选择、PageUp/PageDown 翻页、左右移动组合光标、Home/End 选择首末候选及 `/` 符号输入。TextBox 仅接收本地核心的提交结果；窗口与 TextBox 禁用系统输入法通道，拦截 TextInput，不将系统输入法文本送入核心。失去窗口激活时取消组合并隐藏候选窗口，关闭主窗口退出应用。
 

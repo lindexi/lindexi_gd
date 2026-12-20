@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+  <sys:String x:Key="Title">奇数节点分形</sys:String>
+  <sys:String x:Key="Subtitle">有向图 · 可逆节点替换</sys:String>
+  <sys:String x:Key="NodeCountLabel">模板节点数</sys:String>
+  <sys:String x:Key="Create">创建 / 重设</sys:String>
+  <sys:String x:Key="ZoomIn">放大</sys:String>
+  <sys:String x:Key="ZoomOut">缩小</sys:String>
+  <sys:String x:Key="Fit">适应窗口</sys:String>
+  <sys:String x:Key="GraphHint">单击节点展开 · 右击模块收起 · 拖动画布平移 · 滚轮缩放</sys:String>
+  <sys:String x:Key="Legend">S0 / S1 入口　 T 出口</sys:String>
+  <sys:String x:Key="GraphStats">模板 {0:N0}　叶节点 {1:N0}　有向边 {2:N0}　展开 {3:N0}</sys:String>
+  <sys:String x:Key="InvalidNodeCount">请输入大于或等于 3 的奇数。</sys:String>
+  <sys:String x:Key="NodeCountOutsideModelRange">输入超出了图模型的整数范围（最大可表示值：{0:N0}）。</sys:String>
+  <sys:String x:Key="ConfirmCreateLargeGraph">将创建包含 {0:N0} 个叶节点的图。这可能耗时较长或超出可用内存。是否继续？</sys:String>
+  <sys:String x:Key="ConfirmExpandLargeGraph">展开后将有 {0:N0} 个叶节点。这可能耗时较长或超出可用内存。是否继续？</sys:String>
+  <sys:String x:Key="ConfirmDeepExpansion">将展开第 {1:N0} 层的节点，展开后共有 {0:N0} 个叶节点。深层嵌套可能耗时较长或超出运行资源。是否继续？</sys:String>
+  <sys:String x:Key="GraphReset">已创建初始图。</sys:String>
+  <sys:String x:Key="Expanded">已展开 {0}。</sys:String>
+  <sys:String x:Key="Collapsed">已收起 {0} 及其内部展开。</sys:String>
+  <sys:String x:Key="ForwardGroup">{0}　正向 (2→1)</sys:String>
+  <sys:String x:Key="ReverseGroup">{0}　反向 (1→2)</sys:String>
+  <sys:String x:Key="LeafHint">{0} · 入度 {1} / 出度 {2} · 单击展开</sys:String>
+  <sys:String x:Key="GroupHint">{0} · 右击收起</sys:String>
+</ResourceDictionary>

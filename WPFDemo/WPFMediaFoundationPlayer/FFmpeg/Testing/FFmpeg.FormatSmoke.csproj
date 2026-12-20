@@ -4,7 +4,27 @@
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FFmpeg.PlayerDemo/FFmpeg.PlayerDemo.csproj" ReferenceOutputAssembly="false" />
+    <Content Include="../../../Video/视频.mp4" Link="player/self-test.mp4"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <Import Project="../Native/FFmpeg.Native.targets" />
+  <Target Name="StageFormatFixtures" AfterTargets="Build" DependsOnTargets="IncludeFFmpegNative">
+    <MSBuild Projects="../FFmpeg.PlayerDemo/FFmpeg.PlayerDemo.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_PlayerAssembly" />
+    </MSBuild>
+    <PropertyGroup>
+      <_PlayerDirectory>@(_PlayerAssembly->'%(RootDir)%(Directory)')</_PlayerDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PlayerFile Include="$(_PlayerDirectory)**/*" Exclude="$(_PlayerDirectory)probe-result.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PlayerFile)" DestinationFiles="@(_PlayerFile->'$(TargetDir)player/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(FFmpegNativeDirectory)/ffmpeg.exe;@(_FFmpegNativeFile)" DestinationFolder="$(TargetDir)fixture-encoder"
+          SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="StageTestEncoder" BeforeTargets="CopyFilesToPublishDirectory" DependsOnTargets="IncludeFFmpegNative">
     <Copy SourceFiles="$(FFmpegNativeDirectory)/ffmpeg.exe;@(_FFmpegNativeFile)" DestinationFolder="$(PublishDir)fixture-encoder" />
   </Target>

@@ -164,6 +164,36 @@ public class ImeExportsTests
         Assert.False(ImeModuleRuntime.ShouldProcessVirtualKey(ImeConstants.VkTab));
     }
 
+    [Theory]
+    [InlineData(0x31u)]
+    [InlineData(0x61u)]
+    public unsafe void ImeProcessKeyManaged_WhenIdleThenPassesDigitToEditor(uint virtualKey)
+    {
+        var handled = ImeExports.ImeProcessKeyManaged(0, virtualKey, 0, null);
+
+        Assert.False(handled);
+    }
+
+    [Fact]
+    public unsafe void WhenCapsLockIsOnThenImeProcessKeyLeavesLetterToWindows()
+    {
+        var state = stackalloc byte[256];
+        new Span<byte>(state, 256).Clear();
+        state[0x14] = 1;
+
+        Assert.False(ImeExports.ImeProcessKeyManaged(0, ImeConstants.VkA, 0, state));
+    }
+
+    [Fact]
+    public unsafe void WhenCapsLockIsOnThenImeToAsciiProducesNoCompositionMessages()
+    {
+        var state = stackalloc byte[256];
+        new Span<byte>(state, 256).Clear();
+        state[0x14] = 1;
+
+        Assert.Equal(0u, ImeExports.ImeToAsciiExManaged(ImeConstants.VkA, 0, state, 0, 0, 0));
+    }
+
     [Fact]
     public unsafe void ImeProcessKeyManaged_ReturnsFalseForKeyUp()
     {

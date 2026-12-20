@@ -72,13 +72,16 @@ public sealed class ImeHostBridge : IDisposable
         {
             if (_disposed)
             {
+                ImeFocusDiagnostics.Record("target-disposed", DescribeInputTarget(request));
                 return;
             }
 
+            ImeFocusDiagnostics.Record("target-queued", DescribeInputTarget(request));
             if (_inputTargets.Last is { } last && last.Value.OwnerId == request.OwnerId &&
                 last.Value.ContextKey == request.ContextKey && last.Value.SessionId == request.SessionId &&
                 last.Value.Active == request.Active)
             {
+                ImeFocusDiagnostics.Record("target-coalesced", DescribeInputTarget(last.Value));
                 last.Value = request;
             }
             else
@@ -108,19 +111,25 @@ public sealed class ImeHostBridge : IDisposable
 
             try
             {
-                await _client.UpdateInputTargetAsync(request).ConfigureAwait(false);
+                var response = await _client.UpdateInputTargetAsync(request).ConfigureAwait(false);
+                ImeFocusDiagnostics.Record("target-ack", $"{DescribeInputTarget(request)} accepted={response.Accepted}");
                 _lastError = null;
             }
             catch (ImeHostUnavailableException exception)
             {
+                ImeFocusDiagnostics.Record("target-unavailable", DescribeInputTarget(request));
                 _lastError = exception.Message;
             }
             catch (Exception exception)
             {
+                ImeFocusDiagnostics.Record("target-failed", $"{DescribeInputTarget(request)} error={exception.GetType().Name}");
                 ImeLifecycleDiagnostics.RecordBoundaryFailure(nameof(SendInputTargetUpdatesAsync), exception);
             }
         }
     }
+
+    private static string DescribeInputTarget(ImeInputTargetUpdate request) =>
+        $"seq={request.SequenceNumber} himc=0x{request.ContextKey} session={request.SessionId} active={request.Active} hwnd=0x{request.Anchor?.WindowHandle:X}";
 
     public ImeProcessResult ProcessKey(ImeKey key) => ProcessKey(key, ImeSessionId.Default);
 

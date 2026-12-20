@@ -6,7 +6,7 @@ namespace XiaoXiIme.ImeCore.Tests;
 public class SoundShapeReviewRegressionTests
 {
     [Fact]
-    public void R02_WholeWordAndSegmentedPathsBothSurvive()
+    public void R02_CompleteWholeWordSuppressesSegmentedPaths()
     {
         var lexicon = InventedSoundShapeFixture.Lexicon("A") with
         {
@@ -15,7 +15,7 @@ public class SoundShapeReviewRegressionTests
         var context = new ImeContext(new InMemoryImeDictionary(lexicon), InventedSoundShapeFixture.Options(), null);
         Assert.Equal
         (
-            new[] { 1, 2 }, context.QueryInterpretations("nihc").Candidates.Where(c => c.Candidate.Text == "你好")
+            new[] { 1 }, context.QueryInterpretations("nihc").Candidates.Where(c => c.Candidate.Text == "你好")
                 .SelectMany(c => c.Interpretations).Select(p => p.Segments.Count).Distinct().Order().ToArray()
         );
     }

@@ -948,12 +948,8 @@ public class ImeHostBridgeTests
         var buffer = new byte[256];
         var scheme = input == "xiaoxiaimuyi" ? "fullPinyin" : "xiaoheDoublePinyin";
         var packagePath = Path.Combine(Path.GetTempPath(), "ConversionListSemantics", Guid.NewGuid().ToString("N"));
-        DictionaryPackageCompiler.Compile
-        (
-            XiaoXiImeProjectTerms.Parse(), packagePath,
-            new DictionaryPackageParameters { InputScheme = scheme }
-        );
-        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath));
+        DictionaryPackageCompiler.Compile(XiaoXiImeProjectTerms.Parse(), packagePath);
+        var context = new ImeContext(DictionaryPackageLoader.Load(packagePath, scheme));
         var interpretations = context.QueryInterpretations(input).Candidates;
         Assert.Equal(new[] { "XiaoXiIme", "小希IME", "小希" }, interpretations.Select(c => c.Candidate.Text));
         Assert.Equal
@@ -1328,17 +1324,7 @@ public class ImeHostBridgeTests
     {
         var hostRoot = Path.Combine(Path.GetTempPath(), $"XiaoXiIme_ImeModule_{Guid.NewGuid():N}");
         var entries = XiaoXiImeProjectTerms.Parse();
-        DictionaryPackageCompiler.Compile
-        (
-            entries,
-            Path.Combine(hostRoot, DictionaryPackageLocations.FullPinyinPackageDirectoryName)
-        );
-        DictionaryPackageCompiler.Compile
-        (
-            entries,
-            Path.Combine(hostRoot, DictionaryPackageLocations.XiaoheDoublePinyinPackageRelativePath),
-            new DictionaryPackageParameters { InputScheme = DictionaryPackageLocations.XiaoheDoublePinyinInputScheme }
-        );
+        DictionaryPackageCompiler.Compile(entries, DictionaryPackageLocations.GetDistributionPackageDirectory(hostRoot));
         var options = new XiaoXiImeIpcOptions($"XiaoXiIme_ImeModule_{Guid.NewGuid():N}");
         return new HostFixture
         (

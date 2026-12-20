@@ -23,8 +23,7 @@ public class ProductUiFaultTests(CandidateWindowScreenshotFixture fixture)
         XiaoXiIme.Dictionary.DictionaryPackageCompiler.Compile
         (
             new[] { new XiaoXiIme.Dictionary.PhoneticDictionaryEntry("你好", "ni hao", 200) },
-            Path.Combine(root, XiaoXiIme.Dictionary.DictionaryPackageLocations.XiaoheDoublePinyinPackageRelativePath),
-            new XiaoXiIme.Dictionary.DictionaryPackageParameters { InputScheme = "xiaoheDoublePinyin" }
+            XiaoXiIme.Dictionary.DictionaryPackageLocations.GetDistributionPackageDirectory(root)
         );
         using var host = new ImeHostService
             (new("Authority_" + Guid.NewGuid().ToString("N")), hostBaseDirectory: root, productSettingsPath: path);

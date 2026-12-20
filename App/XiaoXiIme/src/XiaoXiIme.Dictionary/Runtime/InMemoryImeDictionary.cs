@@ -54,8 +54,7 @@ public sealed class InMemoryImeDictionary : IImeDictionary, IShapeDictionary
             .Take(Math.Max(0, maxCount)).ToArray();
     }
 
-    private readonly Dictionary<string, List<ImeCandidate>> _entries;
-    private readonly Dictionary<string, List<ImeCandidate>> _prefixEntries;
+    private readonly (string Reading, ImeCandidate Candidate)[] _entries;
 
     /// <summary>Creates a lookup-only dictionary. Engine use requires the canonical ImeLexicon constructor.</summary>
     public InMemoryImeDictionary(IEnumerable<ImeCandidate> entries)
@@ -67,29 +66,7 @@ public sealed class InMemoryImeDictionary : IImeDictionary, IShapeDictionary
             (candidate => !string.IsNullOrWhiteSpace(candidate.Reading) &&
                           !string.IsNullOrWhiteSpace(candidate.Text)
             )
-            .GroupBy(candidate => DictionaryPackageFormat.NormalizeLookupKey(candidate.Reading), StringComparer.Ordinal)
-            .ToDictionary
-            (
-                group => group.Key,
-                group => group
-                    .Select(candidate => candidate)
-                    .ToList(),
-                StringComparer.Ordinal
-            );
-        _prefixEntries = new(StringComparer.Ordinal);
-        foreach (var (key, candidates) in _entries)
-        {
-            for (var length = 1; length < key.Length; length++)
-            {
-                var prefix = key[..length];
-                if (!_prefixEntries.TryGetValue(prefix, out var matches))
-                {
-                    _prefixEntries.Add(prefix, matches = []);
-                }
-
-                matches.AddRange(candidates);
-            }
-        }
+            .Select(candidate => (DictionaryPackageFormat.NormalizeLookupKey(candidate.Reading), candidate)).ToArray();
     }
 
     public static InMemoryImeDictionary CreateDefault() => CreateMinimalFallback();
@@ -127,29 +104,24 @@ public sealed class InMemoryImeDictionary : IImeDictionary, IShapeDictionary
             return [];
         }
 
+        if (_lexicon is { } lexicon)
+        {
+            var reading = DictionaryPackageFormat.NormalizeInput(query.Input);
+            var matches = CanonicalReadingRanges.ForEntries(lexicon.Entries)
+                .Find(reading, query.MatchMode == ImeDictionaryMatchMode.ExactAndPrefix)
+                .Select(index => lexicon.Entries[index])
+                .Select(entry => new DictionaryCandidate(entry.Text, entry.CanonicalReading, entry.BaseFrequency,
+                    entry.SourceKind, entry.CanonicalReading == reading ? DictionaryCandidateMatchKind.Exact
+                        : DictionaryCandidateMatchKind.Prefix, entry.UserFrequency));
+            return DictionaryCandidateRanking.Rank(matches, query.MaxCount);
+        }
+
+        // Lookup-only dictionaries and persisted user keys retain their existing compact spelling.
         var input = DictionaryPackageFormat.NormalizeLookupKey(query.Input);
-        var ranked = new List<DictionaryCandidate>();
-        if (_entries.TryGetValue(input, out var exactCandidates))
-        {
-            ranked.AddRange
-            (
-                exactCandidates.Select
-                (candidate => ToRanked
-                    (
-                        candidate,
-                        DictionaryCandidateMatchKind.Exact
-                    )
-                )
-            );
-        }
-
-        if (query.MatchMode == ImeDictionaryMatchMode.ExactAndPrefix &&
-            _prefixEntries.TryGetValue(input, out var prefixCandidates))
-        {
-            ranked.AddRange
-                (prefixCandidates.Select(candidate => ToRanked(candidate, DictionaryCandidateMatchKind.Prefix)));
-        }
-
+        var ranked = _entries.Where(entry => entry.Reading == input ||
+            query.MatchMode == ImeDictionaryMatchMode.ExactAndPrefix && entry.Reading.StartsWith(input, StringComparison.Ordinal))
+            .Select(entry => ToRanked(entry.Candidate, entry.Reading == input
+                ? DictionaryCandidateMatchKind.Exact : DictionaryCandidateMatchKind.Prefix));
         return DictionaryCandidateRanking.Rank(ranked, query.MaxCount);
     }
 
@@ -162,8 +134,7 @@ public sealed class InMemoryImeDictionary : IImeDictionary, IShapeDictionary
             return [];
         }
 
-        var ranked = _entries.Values
-            .SelectMany(candidates => candidates)
+        var ranked = _entries.Select(entry => entry.Candidate)
             .Where(candidate => string.Equals(candidate.Text, text, StringComparison.Ordinal))
             .Select(candidate => ToRanked(candidate, DictionaryCandidateMatchKind.Exact));
         return DictionaryCandidateRanking.RankReadings(ranked, maxCount);
