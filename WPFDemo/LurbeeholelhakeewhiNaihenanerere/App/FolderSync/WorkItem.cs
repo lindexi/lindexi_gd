@@ -38,7 +38,7 @@ internal sealed class WorkItem(SyncConfiguration configuration, string? file = n
         Phase.Comparing => Resource("Scanning"),
         Phase.Syncing when Progress is { Stage: SyncStage.RestoreTime } => Resource("Restoring"),
         Phase.Syncing when Progress is { Total: > 0 } p => string.Format(Resource(p.Stage == SyncStage.Verify ? "VerifyBadge" : "SyncBadge"),
-            (p.Completed + (p.FileSize > 0 ? (double)p.BytesCopied / p.FileSize : 0)) / p.Total),
+            (p.Completed + p.FileFraction) / p.Total),
         Phase.Syncing => Resource("Writing"),
         Phase.Failed => "⚠",
         _ => Success ? "✓" : ""

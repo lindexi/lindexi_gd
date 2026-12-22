@@ -3,7 +3,10 @@
   <Project Path="App/FolderSync/FolderSync.csproj" />
   <Project Path="Tests/FolderSync.Core.Tests/FolderSync.Core.Tests.csproj" />
   <Project Path="Lib/FolderSync.Core/FolderSync.Core.csproj" />
+  <Project Path="Tests/VirtualFileExplorer.Core.Tests/VirtualFileExplorer.Core.Tests.csproj" />
+  <Project Path="Tests/VirtualFileExplorer.IntegrationTests/VirtualFileExplorer.IntegrationTests.csproj" />
   <Folder Name="/Lib/">
+    <Project Path="Lib/VirtualFileExplorer.Core/VirtualFileExplorer.Core.csproj" />
     <Project Path="Lib/VirtualFileExplorer/VirtualFileExplorer.csproj" />
   </Folder>
   <Project Path="App/YerrolemwaLearcaynarho/YerrolemwaLearcaynarho.csproj" />

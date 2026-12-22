@@ -1,155 +1,46 @@
 # VirtualFileExplorer 使用说明
 
-## 目标
+## 接入 WPF 控件
 
-本文档说明如何在宿主 WPF 项目中快速接入 `VirtualFileExplorer`，以及如何在默认能力之上进行界面定制。
-
-## 基础使用
-
-### 1. 准备文件管理器
-
-最基础的接入方式是构造一个 `VirtualFileManager` 实例，并赋值给 `FileExplorerUserControl.FileManager`。
-
-如果希望直接映射物理目录，可以使用 `PhysicalFileManager`。
-
-```csharp
-using VirtualFileExplorer.Core.PhysicalFileManagers;
-
-var fileManager = new PhysicalFileManager(@"C:\DemoFiles", "演示目录");
-FileExplorerUserControl.FileManager = fileManager;
-```
-
-### 2. 在 XAML 中放入控件
+在 WPF 宿主中引用 `Lib/VirtualFileExplorer/VirtualFileExplorer.csproj`。在窗口根元素声明 `xmlns:views="clr-namespace:VirtualFileExplorer.Views;assembly=VirtualFileExplorer"`，然后放入控件：
 
 ```xaml
-<Window x:Class="DemoApp.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:views="clr-namespace:VirtualFileExplorer.Views;assembly=VirtualFileExplorer">
-    <Grid>
-        <views:FileExplorerUserControl x:Name="FileExplorerUserControl" />
-    </Grid>
-</Window>
+<views:FileExplorerUserControl x:Name="Explorer" />
 ```
 
-### 3. 默认能力
+在窗口代码中导入 `VirtualFileExplorer.Core.PhysicalFileManagers`，然后在构造函数的 `InitializeComponent()` 之后设置管理器。以下示例要求 `C:\DemoFiles` 已存在：
 
-控件在默认状态下提供以下能力：
+```csharp
+Explorer.FileManager = new PhysicalFileManager(@"C:\DemoFiles", "演示目录");
+```
 
-- 面包屑导航
-- 返回上级
-- 刷新
-- 平铺模式与详细模式切换
-- 搜索、筛选、排序
-- 新建文件夹、重命名、复制、移动、删除
-- 文件夹目标选择对话框
-- 默认浅色主题样式
+控件默认从管理器的逻辑根 `/` 开始浏览。如需从现有子目录开始，在设置 `FileManager` 前设置 `BrowseRootPath`，例如 `Explorer.BrowseRootPath = VirtualPath.Root.Append("Projects");`（`VirtualPath` 位于 `VirtualFileExplorer.Core`）。此时返回上级和复制、移动的目标选择都不会超出 `/Projects`。这是浏览范围，不会改变管理器配置的访问边界。
 
-## 定制使用
+## 浏览和操作
 
-### 1. 替换平铺模式模板
+- 双击文件夹进入，或点击面包屑跳转。也可在地址栏输入逻辑地址后按 Enter：`/Projects` 从管理器根定位，`./Reports` 从当前目录定位。不要输入磁盘路径。
+- 可刷新目录、切换平铺和详细视图，并在当前目录中搜索、筛选和排序。
+- 可新建文件夹、重命名单项，以及复制、移动或删除所选条目。复制和移动通过对话框选择目标目录；确认删除文件夹后，其内容也会被删除。
 
-控件支持分别替换文件和文件夹的平铺模板。
+## 定制界面
+
+- 用 `TileFileTemplate`、`TileFolderTemplate` 分别替换平铺模板；`TileEntryTemplate` 用作通用后备模板。
+- 用 `ToolBarContent`、`NavigationContent`、`EmptyContent` 分别替换默认工具栏、导航区和空状态。
+- 模板绑定到条目快照，可直接绑定 `Name`。需要图标或格式化文本时，在资源中声明 `EntryDisplayConverter`，再绑定整个条目：
 
 ```xaml
 <Window.Resources>
-    <DataTemplate x:Key="CustomFileTileTemplate">
-        <Border Style="{StaticResource ExplorerTileCardStyle}">
-            <StackPanel>
-                <TextBlock FontFamily="Segoe Fluent Icons"
-                           FontSize="26"
-                           Foreground="{StaticResource ExplorerAccentBrush}"
-                           Text="{Binding IconGlyph}" />
-                <TextBlock Margin="0,12,0,0"
-                           FontWeight="SemiBold"
-                           Text="{Binding Name}"
-                           TextWrapping="Wrap"
-                           TextTrimming="CharacterEllipsis"
-                           MaxLines="2" />
-                <TextBlock Margin="0,8,0,0"
-                           Foreground="{StaticResource ExplorerMutedTextBrush}"
-                           Text="{Binding DisplayType}" />
-            </StackPanel>
-        </Border>
+    <views:EntryDisplayConverter x:Key="EntryDisplay" />
+    <DataTemplate x:Key="FileTile">
+        <StackPanel>
+            <TextBlock FontFamily="Segoe Fluent Icons"
+                       Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Icon}" />
+            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
     </DataTemplate>
 </Window.Resources>
-
-<views:FileExplorerUserControl x:Name="FileExplorerUserControl"
-                               TileFileTemplate="{StaticResource CustomFileTileTemplate}" />
 ```
 
-如果希望文件夹也使用宿主自己的模板，可以继续设置 `TileFolderTemplate`。
+给控件设置 `TileFileTemplate="{StaticResource FileTile}"` 即可使用上面的模板。转换器还支持 `Name`（含目录显示别名）、`Type`、`Size` 和 `ModifiedTime`。如果宿主自己的模板或窗口需要引用默认主题资源，请先在宿主资源中合并 `pack://application:,,,/VirtualFileExplorer;component/Themes/LightTheme.xaml`；使用默认控件不需要这一步。
 
-### 2. 替换导航区域
-
-控件默认使用 `BreadcrumbBarControl`。如果宿主希望替换导航区域，可以通过 `NavigationContent` 提供自定义内容。
-
-```xaml
-<views:FileExplorerUserControl>
-    <views:FileExplorerUserControl.NavigationContent>
-        <Border Padding="12" Background="#FFF5F8FD" CornerRadius="12">
-            <TextBlock Text="这里可以替换为宿主自己的导航区域" />
-        </Border>
-    </views:FileExplorerUserControl.NavigationContent>
-</views:FileExplorerUserControl>
-```
-
-### 3. 替换工具栏区域
-
-如果宿主需要完全接管顶部操作区，可以设置 `ToolBarContent`。
-
-```xaml
-<views:FileExplorerUserControl>
-    <views:FileExplorerUserControl.ToolBarContent>
-        <TextBlock VerticalAlignment="Center" Text="自定义工具栏" />
-    </views:FileExplorerUserControl.ToolBarContent>
-</views:FileExplorerUserControl>
-```
-
-### 4. 替换空状态区域
-
-当当前目录没有可显示项目时，可以替换默认空状态内容。
-
-```xaml
-<views:FileExplorerUserControl>
-    <views:FileExplorerUserControl.EmptyContent>
-        <Border Padding="24" Background="#FFF8FBFF" CornerRadius="16">
-            <StackPanel>
-                <TextBlock FontSize="18" FontWeight="SemiBold" Text="当前目录为空" />
-                <TextBlock Margin="0,8,0,0" Text="请创建文件夹或切换到其他目录。" />
-            </StackPanel>
-        </Border>
-    </views:FileExplorerUserControl.EmptyContent>
-</views:FileExplorerUserControl>
-```
-
-## 使用建议
-
-### 1. 平铺模板建议
-
-默认平铺项已经固定为圆角等宽高卡片。如果宿主自定义模板，建议继续保持固定宽高，并对名称使用以下策略：
-
-- 开启 `TextWrapping="Wrap"`
-- 设置 `MaxLines="2"`
-- 设置 `TextTrimming="CharacterEllipsis"`
-
-这样可以避免长名称撑开卡片尺寸。
-
-### 2. 详细模式建议
-
-详细模式基于 `ListView + GridView`，适合需要列宽拖拽、排序感知和多选的场景。若宿主需要自定义项样式，建议不要直接替换掉 `GridViewRowPresenter`，否则容易导致列内容显示异常。
-
-### 3. 物理文件系统使用建议
-
-如果使用 `PhysicalFileManager`：
-
-- 根目录会被限制在传入目录范围内。
-- 复制、移动、删除等操作不会越出根目录。
-- 示例应用中的演示方式可作为最小接入参考。
-
-## 相关文档
-
-- `Docs/Requirements.md`
-- `Docs/Design.md`
-- `Docs/CodeReviewAndUpdate.md`
-- `Docs/WpfMvvmBestPractices.md`
+完整接入示例见[示例窗口](../../../App/YerrolemwaLearcaynarho/MainWindow.xaml)及其[初始化代码](../../../App/YerrolemwaLearcaynarho/MainWindow.xaml.cs)。自定义管理器的契约见[虚拟文件层设计](VirtualFileLayer.md)。

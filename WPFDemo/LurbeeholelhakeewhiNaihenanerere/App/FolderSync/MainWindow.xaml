@@ -1,7 +1,8 @@
 <Window x:Class="FolderSync.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:core="clr-namespace:FolderSync.Core;assembly=FolderSync.Core" Title="文件夹同步" Width="1400" Height="760" MinWidth="900" MinHeight="540" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14">
+        xmlns:core="clr-namespace:FolderSync.Core;assembly=FolderSync.Core" xmlns:vfs="clr-namespace:VirtualFileExplorer.Core;assembly=VirtualFileExplorer.Core" Title="文件夹同步" Width="1400" Height="760" MinWidth="900" MinHeight="540" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14">
     <Window.Resources>
         <local:IndentConverter xmlns:local="clr-namespace:FolderSync" x:Key="Indent"/>
+        <local:SyncPathDisplay xmlns:local="clr-namespace:FolderSync" x:Key="SyncPathDisplay"/>
         <sys:Double xmlns:sys="clr-namespace:System;assembly=mscorlib" x:Key="SideWidth">234</sys:Double>
         <sys:Double xmlns:sys="clr-namespace:System;assembly=mscorlib" x:Key="ActionWidth">100</sys:Double>
         <Style x:Key="Side" TargetType="ContentControl">
@@ -14,13 +15,14 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <DataTemplate x:Key="Details" DataType="{x:Type core:Stamp}">
+        <DataTemplate DataType="{x:Type vfs:VirtualFileInfo}">
             <Grid VerticalAlignment="Center" Margin="6,0">
-                <TextBlock Text="{Binding Length, StringFormat={}{0:N0}}" Width="78" HorizontalAlignment="Left" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding Length}">
-                    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Folder}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                </TextBlock>
-                <TextBlock HorizontalAlignment="Right" Text="{Binding Modified, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Opacity="0.78"/>
+                <TextBlock Text="{Binding Length, StringFormat={}{0:N0}}" Width="78" HorizontalAlignment="Left" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding Length}"/>
+                <TextBlock HorizontalAlignment="Right" Text="{Binding LastWriteTime, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Opacity="0.78"/>
             </Grid>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vfs:VirtualFolderInfo}">
+            <TextBlock VerticalAlignment="Center" Margin="6,0" HorizontalAlignment="Right" Text="{Binding LastWriteTime, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Opacity="0.78"/>
         </DataTemplate>
         <BooleanToVisibilityConverter x:Key="Visible"/>
         <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -187,7 +189,7 @@
                 </TreeView.Resources>
                 <TreeView.ItemTemplate>
                     <HierarchicalDataTemplate ItemsSource="{Binding VisibleChildren}">
-                        <Grid MinHeight="34" Margin="4,0,17,0" ToolTip="{Binding Path}">
+                        <Grid MinHeight="34" Margin="4,0,17,0" ToolTip="{Binding Path, Converter={StaticResource SyncPathDisplay}}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding Enabled}" VerticalAlignment="Center"/>
                             <Border Grid.Column="3" BorderBrush="#40888888" BorderThickness="1,0"/>
@@ -211,13 +213,13 @@
 
                                 <TextBlock FontFamily="Segoe Fluent Icons" Margin="4,0,8,0" VerticalAlignment="Center">
                                     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE8A5;"/><Style.Triggers>
-                                        <DataTrigger Binding="{Binding Left.Folder}" Value="True"><Setter Property="Text" Value="&#xE8B7;"/></DataTrigger>
-                                        <DataTrigger Binding="{Binding Right.Folder}" Value="True"><Setter Property="Text" Value="&#xE8B7;"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Left.EntryType}" Value="{x:Static vfs:VirtualFileSystemEntryType.Folder}"><Setter Property="Text" Value="&#xE8B7;"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Right.EntryType}" Value="{x:Static vfs:VirtualFileSystemEntryType.Folder}"><Setter Property="Text" Value="&#xE8B7;"/></DataTrigger>
                                     </Style.Triggers></Style></TextBlock.Style>
                                 </TextBlock>
                                 <TextBlock Text="{Binding Name}" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <ContentControl Grid.Column="3" Width="{StaticResource SideWidth}" Content="{Binding Left}" ContentTemplate="{StaticResource Details}" Style="{StaticResource Side}"/>
+                            <ContentControl Grid.Column="3" Width="{StaticResource SideWidth}" Content="{Binding Left}" Style="{StaticResource Side}"/>
                             <TextBlock x:Name="RowAction" Grid.Column="1" Width="{StaticResource ActionWidth}" VerticalAlignment="Center" TextAlignment="Center" Padding="0,3">
                                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
                                     <DataTrigger Binding="{Binding Action}" Value="Create"><Setter Property="Text" Value="新建 →"/><Setter Property="Background" Value="#3025B76D"/></DataTrigger>
@@ -228,7 +230,7 @@
                                     <DataTrigger Binding="{Binding Action}" Value="Equal"><Setter Property="Text" Value="相同"/><Setter Property="Opacity" Value="0.7"/></DataTrigger>
                                 </Style.Triggers></Style></TextBlock.Style>
                             </TextBlock>
-                            <ContentControl Grid.Column="4" Width="{StaticResource SideWidth}" Content="{Binding Right}" ContentTemplate="{StaticResource Details}" Style="{StaticResource Side}"/>
+                            <ContentControl Grid.Column="4" Width="{StaticResource SideWidth}" Content="{Binding Right}" Style="{StaticResource Side}"/>
                         </Grid>
                     </HierarchicalDataTemplate>
                 </TreeView.ItemTemplate>

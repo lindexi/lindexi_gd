@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using VirtualFileExplorer.Core.PhysicalFileManagers;
 
@@ -13,20 +13,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        var demoRootPath = Path.Combine(Path.GetTempPath(), "VirtualFileExplorerDemo");
+        var demoRootPath = Path.Combine(Path.GetTempPath(), $"VirtualFileExplorerDemo-{Guid.NewGuid():N}");
         PrepareDemoDirectory(demoRootPath);
         FileExplorerUserControl.FileManager = new PhysicalFileManager(demoRootPath, "演示目录");
     }
 
     private static void PrepareDemoDirectory(string rootPath)
     {
-        if (Directory.Exists(rootPath))
-        {
-            Directory.Delete(rootPath, true);
-        }
-
-        Directory.CreateDirectory(rootPath);
-
         var projectsFolder = Directory.CreateDirectory(Path.Combine(rootPath, "项目资料"));
         var imagesFolder = Directory.CreateDirectory(Path.Combine(rootPath, "图片素材"));
         var archiveFolder = Directory.CreateDirectory(Path.Combine(projectsFolder.FullName, "归档"));

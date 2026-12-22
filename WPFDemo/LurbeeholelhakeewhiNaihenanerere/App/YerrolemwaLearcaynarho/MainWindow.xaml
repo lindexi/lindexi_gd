@@ -11,6 +11,7 @@
         Width="1180"
         Background="{StaticResource ExplorerSurfaceBrush}">
     <Window.Resources>
+        <views:EntryDisplayConverter x:Key="EntryDisplay" />
         <DataTemplate x:Key="IconFileTileTemplate">
             <Border Style="{StaticResource ExplorerTileCardStyle}">
                 <StackPanel>
@@ -23,7 +24,7 @@
                                    FontFamily="Segoe Fluent Icons"
                                    FontSize="24"
                                    Foreground="{StaticResource ExplorerAccentBrush}"
-                                   Text="{Binding IconGlyph}" />
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Icon}" />
                     </Border>
                     <TextBlock Margin="0,12,0,0"
                                FontWeight="SemiBold"
@@ -32,9 +33,9 @@
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock Margin="0,6,0,0"
                                Foreground="{StaticResource ExplorerMutedTextBrush}"
-                               Text="{Binding DisplayType}" />
+                               Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Type}" />
                     <TextBlock Foreground="{StaticResource ExplorerMutedTextBrush}"
-                               Text="{Binding DisplaySize}" />
+                               Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Size}" />
                 </StackPanel>
             </Border>
         </DataTemplate>

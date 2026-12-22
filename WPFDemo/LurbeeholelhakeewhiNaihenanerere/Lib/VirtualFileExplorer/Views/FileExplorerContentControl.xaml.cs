@@ -1,4 +1,3 @@
-using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -69,18 +68,18 @@ public partial class FileExplorerContentControl : UserControl
     {
         if (_viewModel is not null)
         {
-            _viewModel.SelectedEntries.CollectionChanged -= OnViewModelSelectedEntriesChanged;
+            _viewModel.SelectionUpdated -= OnViewModelSelectionUpdated;
         }
 
         _viewModel = e.NewValue as FileExplorerViewModel;
         if (_viewModel is not null)
         {
-            _viewModel.SelectedEntries.CollectionChanged += OnViewModelSelectedEntriesChanged;
+            _viewModel.SelectionUpdated += OnViewModelSelectionUpdated;
             ApplySelectionFromViewModel();
         }
     }
 
-    private void OnViewModelSelectedEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void OnViewModelSelectionUpdated(object? sender, EventArgs e)
     {
         ApplySelectionFromViewModel();
     }
@@ -92,12 +91,12 @@ public partial class FileExplorerContentControl : UserControl
             return;
         }
 
-        var selectedIds = _viewModel.SelectedEntries.Select(entry => entry.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var selectedPaths = _viewModel.SelectedEntries.Select(entry => entry.Path).ToHashSet();
         _isUpdatingSelection = true;
         try
         {
-            SyncSelection(TileListBox, selectedIds, _viewModel.SelectedEntry);
-            SyncSelection(DetailsListView, selectedIds, _viewModel.SelectedEntry);
+            SyncSelection(TileListBox, selectedPaths, _viewModel.SelectedEntry?.Path);
+            SyncSelection(DetailsListView, selectedPaths, _viewModel.SelectedEntry?.Path);
         }
         finally
         {
@@ -105,31 +104,33 @@ public partial class FileExplorerContentControl : UserControl
         }
     }
 
-    private static void SyncSelection(ListBox listBox, HashSet<string> selectedIds, VirtualFileSystemEntry? primarySelection)
+    private static void SyncSelection(ListBox listBox, HashSet<VirtualPath> selectedPaths, VirtualPath? primaryPath)
     {
-        ArgumentNullException.ThrowIfNull(listBox);
-        ArgumentNullException.ThrowIfNull(selectedIds);
-
         var matchingEntries = listBox.Items.OfType<VirtualFileSystemEntry>()
-            .Where(entry => selectedIds.Contains(entry.Id))
+            .Where(entry => selectedPaths.Contains(entry.Path))
             .ToList();
-        var resolvedPrimarySelection = primarySelection is null
-            ? matchingEntries.FirstOrDefault()
-            : listBox.Items.OfType<VirtualFileSystemEntry>().FirstOrDefault(entry => string.Equals(entry.Id, primarySelection.Id, StringComparison.OrdinalIgnoreCase));
+        var primary = matchingEntries.FirstOrDefault(entry => entry.Path == primaryPath) ?? matchingEntries.FirstOrDefault();
 
         if (listBox.SelectionMode == SelectionMode.Single)
         {
-            listBox.SelectedItem = resolvedPrimarySelection;
+            listBox.SelectedItem = primary;
+            return;
+        }
+
+        if (listBox.SelectedItems.OfType<VirtualFileSystemEntry>().ToHashSet().SetEquals(matchingEntries) && listBox.SelectedItem == primary)
+        {
             return;
         }
 
         listBox.SelectedItems.Clear();
-        foreach (var entry in matchingEntries)
+        if (primary is not null)
+        {
+            listBox.SelectedItems.Add(primary);
+        }
+        foreach (var entry in matchingEntries.Where(entry => entry != primary))
         {
             listBox.SelectedItems.Add(entry);
         }
-
-        listBox.SelectedItem = resolvedPrimarySelection;
     }
 
     private static IReadOnlyList<VirtualFileSystemEntry> GetSelectedEntries(Selector selector)
@@ -153,7 +154,7 @@ public partial class FileExplorerContentControl : UserControl
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_viewModel is null || _isUpdatingSelection)
+        if (_viewModel is null || _isUpdatingSelection || _viewModel.IsUpdatingEntries || e.OriginalSource != sender)
         {
             return;
         }

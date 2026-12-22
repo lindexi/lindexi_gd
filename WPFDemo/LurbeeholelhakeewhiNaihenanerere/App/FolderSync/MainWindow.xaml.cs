@@ -255,12 +255,12 @@ public partial class MainWindow : Window
             SyncStage.RestoreTime => "Finishing",
             _ => "Execution"
         });
-        var fraction = progress.FileSize > 0 ? (double)progress.BytesCopied / progress.FileSize : 0;
+        var fraction = progress.FileFraction;
         Meter.IsIndeterminate = progress.Stage == SyncStage.RestoreTime;
         Meter.Value = (progress.Completed + fraction) / Math.Max(1, progress.Total);
         Percent.Text = Meter.IsIndeterminate ? "" : string.Format(Text("PhasePercent"), Meter.Value);
         Activity.Text = Text(progress.Stage.ToString());
-        CurrentPath.Text = progress.Path;
+        CurrentPath.Text = SyncPathDisplay.Format(progress.Path);
         Details.Text = string.Format(Text(checking ? "CheckedCount" : "DoneCount"), progress.Completed, progress.Total);
         if (progress.FileSize > 0) Details.Text += string.Format(Text("FileCount"), fraction);
     }
@@ -283,7 +283,7 @@ public partial class MainWindow : Window
         item.Notify();
         Render();
         var config = item.Configuration;
-        var plan = await SyncPlan.CompareAsync(config.Source, config.Target, config.Rules, config.CompareContent, token);
+        var plan = await LocalSync.CompareAsync(config, token);
         token.ThrowIfCancellationRequested();
         if (config.Excluded is { Count: > 0 }) plan.Filter(config.Excluded);
         Watch(plan.Items);
@@ -328,12 +328,13 @@ public partial class MainWindow : Window
             }
             item.Phase = Phase.Completed;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             item.Error = Text(item.Phase == Phase.Syncing ? "Cancelled" : "CompareCancelled");
             item.Phase = Phase.Idle;
         }
-        catch (Exception error) when (WorkspaceFile.IsFileError(error) || error is InvalidOperationException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or System.Security.SecurityException)
         {
             Trace.WriteLine($"[FolderSync][Run] TaskFile={item.FilePath} Source={item.Configuration.Source} Target={item.Configuration.Target} Stage={item.Phase} Error={error}");
             item.Error = $"{Text(item.Phase == Phase.Syncing ? "Failed" : "CompareFailed")} {error.Message}";

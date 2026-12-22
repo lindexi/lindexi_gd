@@ -6,9 +6,11 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/MemoryFileManager.cs" Link="TestSupport/MemoryFileManager.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.10.0" />
     <PackageReference Include="xunit" Version="2.9.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <ProjectReference Include="../../Lib/FolderSync.Core/FolderSync.Core.csproj" />
+    <ProjectReference Include="../../Lib/VirtualFileExplorer.Core/VirtualFileExplorer.Core.csproj" />
   </ItemGroup>
 </Project>

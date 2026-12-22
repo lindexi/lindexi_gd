@@ -1,3 +1,5 @@
+using VirtualFileExplorer.Core;
+using VirtualFileExplorer.Core.PhysicalFileManagers;
 using Xunit;
 
 namespace FolderSync.Core.Tests;
@@ -7,8 +9,13 @@ public class SyncPlanTests
     private readonly string left = Directory.CreateTempSubdirectory().FullName;
     private readonly string right = Directory.CreateTempSubdirectory().FullName;
 
-    private Task<SyncPlan> CompareAsync(string rules = "", bool content = false) =>
-        SyncPlan.CompareAsync(left, right, rules, content, CancellationToken.None);
+    private Task<SyncPlan> CompareAsync(string rules = "", bool content = false) => CompareRootsAsync(left, right, rules, content);
+
+    private static async Task<SyncPlan> CompareRootsAsync(string source, string target, string rules = "", bool content = false)
+    {
+        var manager = new PhysicalFileManager(new Dictionary<string, string> { ["source"] = source, ["target"] = target });
+        return await SyncPlan.CompareAsync(manager, VirtualPath.Root.Append("source"), VirtualPath.Root.Append("target"), rules, content, CancellationToken.None);
+    }
 
     [Fact]
     public async Task SelectedLinkedRootSupportsCopyAndDeletion()
@@ -16,7 +23,7 @@ public class SyncPlanTests
         var alias = Directory.CreateSymbolicLink(Path.Combine(Directory.CreateTempSubdirectory().FullName, "Code"), right);
         File.WriteAllText(Path.Combine(right, "old"), "old");
         File.WriteAllText(Path.Combine(left, "new"), "new");
-        var plan = await SyncPlan.CompareAsync(left, alias.FullName + "\\", "", false, CancellationToken.None);
+        var plan = await CompareRootsAsync(left, alias.FullName + Path.DirectorySeparatorChar);
         await plan.ApplyAsync(CancellationToken.None);
         Assert.Equal(["new"], new DirectoryInfo(right).GetFiles().Select(file => file.Name));
     }
@@ -26,7 +33,7 @@ public class SyncPlanTests
     {
         var alias = Directory.CreateSymbolicLink(Path.Combine(Directory.CreateTempSubdirectory().FullName, "alias"), left);
         var nested = Directory.CreateDirectory(Path.Combine(alias.FullName, "nested"));
-        var error = await Assert.ThrowsAsync<IOException>(() => SyncPlan.CompareAsync(left, nested.FullName, "", false, CancellationToken.None));
+        var error = await Assert.ThrowsAsync<IOException>(() => CompareRootsAsync(left, nested.FullName));
         Assert.Contains("相互包含", error.Message);
     }
 
@@ -210,12 +217,12 @@ public class SyncPlanTests
         await plan.ApplyAsync(CancellationToken.None, updates.Add);
         Assert.Equal(new SyncProgress[]
         {
-            new(SyncStage.Verify, "new", 0, 2),
-            new(SyncStage.Verify, "old", 1, 2),
-            new(SyncStage.Copy, "new", 0, 2, 0, 3),
-            new(SyncStage.Copy, "new", 0, 2, 3, 3),
-            new(SyncStage.Delete, "old", 1, 2),
-            new(SyncStage.Completed, "", 2, 2)
+            new(SyncStage.Verify, VirtualPath.Parse("new"), 0, 2),
+            new(SyncStage.Verify, VirtualPath.Parse("old"), 1, 2),
+            new(SyncStage.Copy, VirtualPath.Parse("new"), 0, 2, 0, 3),
+            new(SyncStage.Copy, VirtualPath.Parse("new"), 0, 2, 3, 3),
+            new(SyncStage.Delete, VirtualPath.Parse("old"), 1, 2),
+            new(SyncStage.Completed, VirtualPath.RelativeRoot, 2, 2)
         }, updates);
     }
 
@@ -238,7 +245,7 @@ public class SyncPlanTests
     public async Task NestedRootsAreRejected()
     {
         var nested = Directory.CreateDirectory(Path.Combine(left, "nested"));
-        await Assert.ThrowsAsync<IOException>(() => SyncPlan.CompareAsync(left, nested.FullName, "", false, CancellationToken.None));
+        await Assert.ThrowsAsync<IOException>(() => CompareRootsAsync(left, nested.FullName));
     }
 
     [Fact]
