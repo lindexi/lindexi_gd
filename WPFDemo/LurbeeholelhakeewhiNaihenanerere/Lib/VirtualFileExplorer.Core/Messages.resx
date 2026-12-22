@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="InvalidName" xml:space="preserve"><value>无效的名称段。</value></data>
+  <data name="InvalidPath" xml:space="preserve"><value>无效的逻辑路径。</value></data>
+  <data name="AbsolutePathRequired" xml:space="preserve"><value>需要绝对逻辑路径。</value></data>
+  <data name="RelativePathRequired" xml:space="preserve"><value>需要相对逻辑路径。</value></data>
+  <data name="ProtectedRoot" xml:space="preserve"><value>无法对受保护的根位置执行此操作。</value></data>
+  <data name="MountsRequired" xml:space="preserve"><value>至少需要一个挂载目录。</value></data>
+  <data name="PhysicalRootRequired" xml:space="preserve"><value>需要完整的物理目录路径。</value></data>
+  <data name="MissingEntry" xml:space="preserve"><value>未找到条目：{0}</value></data>
+  <data name="DirectoryRequired" xml:space="preserve"><value>需要可访问的目录：{0}</value></data>
+  <data name="FileRequired" xml:space="preserve"><value>需要可访问的文件：{0}</value></data>
+  <data name="PhysicalName" xml:space="preserve"><value>名称不能映射到物理目录：{0}</value></data>
+  <data name="NameCollision" xml:space="preserve"><value>名称无法唯一映射到物理条目：{0}</value></data>
+  <data name="LinkNotSupported" xml:space="preserve"><value>不支持访问或更改此链接或重解析点：{0}</value></data>
+  <data name="RootChanged" xml:space="preserve"><value>物理根的指向已发生变化：{0}</value></data>
+  <data name="TargetExists" xml:space="preserve"><value>目标已存在：{0}</value></data>
+  <data name="Changed" xml:space="preserve"><value>条目状态已发生变化，请重新检查：{0}</value></data>
+  <data name="ExpectedFile" xml:space="preserve"><value>替换文件时必须提供其预期快照；新建时不能提供预期条目。</value></data>
+  <data name="Overlap" xml:space="preserve"><value>源与目标目录不能相同或相互包含：{0}、{1}</value></data>
+  <data name="SyntheticRoot" xml:space="preserve"><value>虚拟挂载根没有对应的物理目录。</value></data>
+  <data name="CleanupFailed" xml:space="preserve"><value>操作失败，且未能清理暂存条目：{0}</value></data>
+  <data name="PhysicalOperationNotSupported" xml:space="preserve"><value>此平台不支持所需的物理文件操作。</value></data>
+  <data name="PhysicalOperationFailed" xml:space="preserve"><value>物理文件操作失败：{0}。{1}</value></data>
+</root>

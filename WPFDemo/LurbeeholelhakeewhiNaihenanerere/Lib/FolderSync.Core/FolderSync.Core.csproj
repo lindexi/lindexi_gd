@@ -4,4 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../VirtualFileExplorer.Core/VirtualFileExplorer.Core.csproj" />
+  </ItemGroup>
 </Project>

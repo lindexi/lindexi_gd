@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Changed" xml:space="preserve"><value>比较后路径已发生变化，请重新比较：{0}</value></data>
+  <data name="DuplicateName" xml:space="preserve"><value>目录包含重名项：{0}</value></data>
+</root>

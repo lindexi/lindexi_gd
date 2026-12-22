@@ -11,6 +11,11 @@ public partial class FolderPickerWindow : Window
     private VirtualFolderInfo? _selectedFolder;
 
     public FolderPickerWindow(VirtualFileManager fileManager, VirtualFolderInfo initialFolder, string title)
+        : this(fileManager, fileManager?.RootFolder.Path ?? VirtualPath.Root, initialFolder, title)
+    {
+    }
+
+    private FolderPickerWindow(VirtualFileManager fileManager, VirtualPath browseRoot, VirtualFolderInfo initialFolder, string title)
     {
         ArgumentNullException.ThrowIfNull(fileManager);
         ArgumentNullException.ThrowIfNull(initialFolder);
@@ -21,22 +26,26 @@ public partial class FolderPickerWindow : Window
 
         InitializeComponent();
         Title = title;
+        _viewModel.RunUiActionAsync = action => ExplorerUiAction.RunAsync(this, action);
+        _viewModel.DisplayMode = FileExplorerDisplayMode.Details;
+        _viewModel.SelectionMode = SelectionMode.Single;
+        _viewModel.EntryFilter = FileExplorerEntryFilter.FoldersOnly;
         DataContext = _viewModel;
         PickerContentControl.EntryInvoked += OnEntryInvoked;
 
-        Loaded += async (_, _) =>
-        {
-            _viewModel.DisplayMode = FileExplorerDisplayMode.Details;
-            _viewModel.SelectionMode = SelectionMode.Single;
-            _viewModel.EntryFilter = FileExplorerEntryFilter.FoldersOnly;
-            await _viewModel.SetFileManagerAsync(fileManager);
-            await _viewModel.NavigateToFolderAsync(initialFolder);
-        };
+        Closed += (_, _) => _viewModel.CancelPendingOperations();
+        Loaded += async (_, _) => await _viewModel.RunUiActionAsync(() =>
+            _viewModel.InitializeBrowseRootAsync(fileManager, browseRoot, initialFolder.Path));
     }
 
     public static VirtualFolderInfo? PickFolder(Window? owner, VirtualFileManager fileManager, VirtualFolderInfo initialFolder, string title)
     {
-        var window = new FolderPickerWindow(fileManager, initialFolder, title)
+        return PickFolder(owner, fileManager, fileManager?.RootFolder.Path ?? VirtualPath.Root, initialFolder, title);
+    }
+
+    internal static VirtualFolderInfo? PickFolder(Window? owner, VirtualFileManager fileManager, VirtualPath browseRoot, VirtualFolderInfo initialFolder, string title)
+    {
+        var window = new FolderPickerWindow(fileManager, browseRoot, initialFolder, title)
         {
             Owner = owner
         };
@@ -46,19 +55,26 @@ public partial class FolderPickerWindow : Window
 
     private async void OnEntryInvoked(object? sender, EntryInvokedEventArgs e)
     {
-        await _viewModel.OpenEntryAsync(e.Entry);
+        await _viewModel.RunUiActionAsync(() => _viewModel.OpenEntryAsync(e.Entry));
     }
 
     private void OnUseCurrentFolderClick(object sender, RoutedEventArgs e)
     {
-        _selectedFolder = _viewModel.CurrentFolder;
-        DialogResult = _selectedFolder is not null;
+        ConfirmFolder(_viewModel.CurrentFolder);
     }
 
     private void OnConfirmClick(object sender, RoutedEventArgs e)
     {
-        _selectedFolder = _viewModel.SelectedEntry as VirtualFolderInfo ?? _viewModel.CurrentFolder;
-        DialogResult = _selectedFolder is not null;
+        ConfirmFolder(_viewModel.SelectedEntry as VirtualFolderInfo ?? _viewModel.CurrentFolder);
+    }
+
+    private void ConfirmFolder(VirtualFolderInfo? folder)
+    {
+        if (!_viewModel.IsBusy && folder is not null)
+        {
+            _selectedFolder = folder;
+            DialogResult = true;
+        }
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e)

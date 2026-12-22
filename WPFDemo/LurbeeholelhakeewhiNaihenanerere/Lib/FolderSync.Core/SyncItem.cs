@@ -1,15 +1,9 @@
 using System.ComponentModel;
+using VirtualFileExplorer.Core;
 
 namespace FolderSync.Core;
 
 public enum Change { Equal, Create, Replace, Delete, Conflict, Skipped, Mixed }
-
-public sealed record Stamp(bool Folder, long Length, DateTime Modified, DateTime Created, bool Link)
-{
-    internal static Stamp Read(FileSystemInfo entry) => new(entry is DirectoryInfo,
-        entry is FileInfo file ? file.Length : 0, entry.LastWriteTimeUtc, entry.CreationTimeUtc,
-        entry.Attributes.HasFlag(FileAttributes.ReparsePoint));
-}
 
 public sealed class SyncItem : INotifyPropertyChanged
 {
@@ -17,7 +11,7 @@ public sealed class SyncItem : INotifyPropertyChanged
     private bool? selected;
     private int checkedCount, partialCount, selectableCount;
 
-    internal SyncItem(string path, Stamp? left, Stamp? right, Change change, List<SyncItem> children)
+    internal SyncItem(VirtualPath path, VirtualFileSystemEntry? left, VirtualFileSystemEntry? right, Change change, List<SyncItem> children)
     {
         Path = path;
         Left = left;
@@ -38,10 +32,10 @@ public sealed class SyncItem : INotifyPropertyChanged
 
     public bool IsExpanded { get; set; }
     public bool IsHighlighted { get; set; }
-    public string Path { get; }
-    public string Name => System.IO.Path.GetFileName(Path);
-    public Stamp? Left { get; }
-    public Stamp? Right { get; private set; }
+    public VirtualPath Path { get; }
+    public string Name => Path.Name ?? string.Empty;
+    public VirtualFileSystemEntry? Left { get; }
+    public VirtualFileSystemEntry? Right { get; private set; }
     public Change Action { get; private set; }
     public IReadOnlyList<SyncItem> Children { get; private set; }
     public IReadOnlyList<SyncItem> VisibleChildren { get; private set; }
@@ -69,7 +63,7 @@ public sealed class SyncItem : INotifyPropertyChanged
     private bool IsVisible(IReadOnlySet<Change> hidden) =>
         VisibleChildren.Count > 0 || Action != Change.Mixed && !hidden.Contains(Action);
 
-    internal bool Refresh(Dictionary<SyncItem, Stamp?> changes, IReadOnlySet<Change> hidden)
+    internal bool Refresh(Dictionary<SyncItem, VirtualFileSystemEntry?> changes, IReadOnlySet<Change> hidden)
     {
         var changed = changes.TryGetValue(this, out var stamp);
         if (changed) Right = stamp;

@@ -17,6 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/MemoryFileManager.cs" Link="TestSupport/MemoryFileManager.cs" />
+    <ProjectReference Include="..\..\Lib\VirtualFileExplorer.Core\VirtualFileExplorer.Core.csproj" />
     <ProjectReference Include="..\..\Lib\VirtualFileExplorer\VirtualFileExplorer.csproj" />
   </ItemGroup>
 </Project>

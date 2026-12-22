@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using VirtualFileExplorer.Core;
@@ -14,7 +13,7 @@ public partial class FileExplorerUserControl : UserControl
     public FileExplorerUserControl()
     {
         InitializeComponent();
-        _viewModel = new FileExplorerViewModel();
+        _viewModel = new FileExplorerViewModel { RunUiActionAsync = ExecuteActionAsync };
         DataContext = _viewModel;
         _viewModel.SelectionMode = SelectionMode.Extended;
     }
@@ -82,15 +81,22 @@ public partial class FileExplorerUserControl : UserControl
     public static readonly DependencyProperty EmptyContentProperty = DependencyProperty.Register(
         nameof(EmptyContent), typeof(object), typeof(FileExplorerUserControl), new PropertyMetadata(null));
 
-    private static void OnFileManagerChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    /// <summary>设置可浏览的绝对逻辑起点；未设置时使用管理器的根。</summary>
+    public VirtualPath? BrowseRootPath
     {
-        var control = (FileExplorerUserControl)d;
-        control.ApplyFileManagerAsync((VirtualFileManager?)e.NewValue);
+        get => (VirtualPath?)GetValue(BrowseRootPathProperty);
+        set => SetValue(BrowseRootPathProperty, value);
     }
 
-    private async void ApplyFileManagerAsync(VirtualFileManager? fileManager)
+    public static readonly DependencyProperty BrowseRootPathProperty = DependencyProperty.Register(
+        nameof(BrowseRootPath), typeof(VirtualPath?), typeof(FileExplorerUserControl), new PropertyMetadata(null, OnFileManagerChanged));
+
+    private static async void OnFileManagerChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        await ExecuteActionAsync(() => _viewModel.SetFileManagerAsync(fileManager));
+        var control = (FileExplorerUserControl)d;
+        var manager = control.FileManager;
+        var root = control.BrowseRootPath ?? manager?.RootFolder.Path ?? VirtualPath.Root;
+        await control.ExecuteActionAsync(() => control._viewModel.SetFileManagerAsync(manager, root));
     }
 
     private async void OnEntryInvoked(object sender, EntryInvokedEventArgs e)
@@ -132,7 +138,7 @@ public partial class FileExplorerUserControl : UserControl
             return;
         }
 
-        var targetFolder = FolderPickerWindow.PickFolder(GetOwnerWindow(), FileManager, _viewModel.CurrentFolder, "选择复制目标文件夹");
+        var targetFolder = FolderPickerWindow.PickFolder(GetOwnerWindow(), FileManager, BrowseRootPath ?? FileManager.RootFolder.Path, _viewModel.CurrentFolder, "选择复制目标文件夹");
         if (targetFolder is null)
         {
             return;
@@ -148,7 +154,7 @@ public partial class FileExplorerUserControl : UserControl
             return;
         }
 
-        var targetFolder = FolderPickerWindow.PickFolder(GetOwnerWindow(), FileManager, _viewModel.CurrentFolder, "选择移动目标文件夹");
+        var targetFolder = FolderPickerWindow.PickFolder(GetOwnerWindow(), FileManager, BrowseRootPath ?? FileManager.RootFolder.Path, _viewModel.CurrentFolder, "选择移动目标文件夹");
         if (targetFolder is null)
         {
             return;
@@ -171,7 +177,7 @@ public partial class FileExplorerUserControl : UserControl
             summary += " 等项目";
         }
 
-        var result = MessageBox.Show(GetOwnerWindow(), $"确定删除 {summary} 吗？", "删除确认", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        var result = MessageBox.Show(GetOwnerWindow(), ExplorerMessages.Format("ConfirmRecursiveDelete", summary), "删除确认", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (result != MessageBoxResult.Yes)
         {
             return;
@@ -187,27 +193,7 @@ public partial class FileExplorerUserControl : UserControl
             : ListSortDirection.Ascending;
     }
 
-    private async Task ExecuteActionAsync(Func<Task> action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-
-        try
-        {
-            await action();
-        }
-        catch (InvalidOperationException exception)
-        {
-            MessageBox.Show(GetOwnerWindow(), exception.Message, "操作失败", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        catch (ArgumentException exception)
-        {
-            MessageBox.Show(GetOwnerWindow(), exception.Message, "输入无效", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        catch (IOException exception)
-        {
-            MessageBox.Show(GetOwnerWindow(), exception.Message, "文件操作失败", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
+    private Task ExecuteActionAsync(Func<Task> action) => ExplorerUiAction.RunAsync(GetOwnerWindow(), action);
 
     private Window? GetOwnerWindow()
     {

@@ -15,6 +15,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <local:EntryTemplateSelector x:Key="TileTemplateSelector" />
+            <local:EntryDisplayConverter x:Key="EntryDisplay" />
 
             <DataTemplate x:Key="DefaultTileFolderTemplate">
                 <Border Style="{StaticResource ExplorerTileCardStyle}">
@@ -28,14 +29,14 @@
                         <TextBlock FontFamily="Segoe Fluent Icons"
                                    FontSize="30"
                                    Foreground="{StaticResource ExplorerAccentBrush}"
-                                   Text="{Binding IconGlyph}" />
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Icon}" />
 
                         <TextBlock Grid.Row="1"
                                    Margin="0,12,0,0"
                                    VerticalAlignment="Top"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource ExplorerTextBrush}"
-                                   Text="{Binding Name}"
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Name}"
                                    TextTrimming="CharacterEllipsis"
                                    TextWrapping="Wrap"
                                    LineHeight="20"
@@ -45,7 +46,7 @@
                         <TextBlock Grid.Row="2"
                                    Margin="0,10,0,0"
                                    Foreground="{StaticResource ExplorerMutedTextBrush}"
-                                   Text="{Binding DisplayType}" />
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Type}" />
                     </Grid>
                 </Border>
             </DataTemplate>
@@ -63,14 +64,14 @@
                         <TextBlock FontFamily="Segoe Fluent Icons"
                                    FontSize="30"
                                    Foreground="{StaticResource ExplorerAccentBrush}"
-                                   Text="{Binding IconGlyph}" />
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Icon}" />
 
                         <TextBlock Grid.Row="1"
                                    Margin="0,12,0,0"
                                    VerticalAlignment="Top"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource ExplorerTextBrush}"
-                                   Text="{Binding Name}"
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Name}"
                                    TextTrimming="CharacterEllipsis"
                                    TextWrapping="Wrap"
                                    LineHeight="20"
@@ -80,12 +81,12 @@
                         <TextBlock Grid.Row="2"
                                    Margin="0,8,0,0"
                                    Foreground="{StaticResource ExplorerMutedTextBrush}"
-                                   Text="{Binding DisplayType}" />
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Type}" />
 
                         <TextBlock Grid.Row="3"
                                    Margin="0,4,0,0"
                                    Foreground="{StaticResource ExplorerMutedTextBrush}"
-                                   Text="{Binding DisplaySize}" />
+                                   Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Size}" />
                     </Grid>
                 </Border>
             </DataTemplate>
@@ -101,11 +102,11 @@
                                VerticalAlignment="Center"
                                FontFamily="Segoe Fluent Icons"
                                Foreground="{StaticResource ExplorerAccentBrush}"
-                               Text="{Binding IconGlyph}" />
+                               Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Icon}" />
                     <TextBlock Grid.Column="1"
                                VerticalAlignment="Center"
                                Foreground="{StaticResource ExplorerTextBrush}"
-                               Text="{Binding Name}"
+                               Text="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Name}"
                                TextTrimming="CharacterEllipsis" />
                 </Grid>
             </DataTemplate>
@@ -119,7 +120,6 @@
                  ItemsSource="{Binding Entries}"
                  MouseDoubleClick="OnEntryDoubleClick"
                  PreviewKeyDown="OnListPreviewKeyDown"
-                 SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                  SelectionChanged="OnSelectionChanged"
                  SelectionMode="{Binding SelectionMode}">
             <ListBox.Style>
@@ -144,7 +144,6 @@
                   ItemsSource="{Binding Entries}"
                   MouseDoubleClick="OnEntryDoubleClick"
                   PreviewKeyDown="OnListPreviewKeyDown"
-                  SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                   SelectionChanged="OnSelectionChanged"
                   SelectionMode="{Binding SelectionMode}">
             <ListView.Style>
@@ -160,9 +159,9 @@
             <ListView.View>
                 <GridView AllowsColumnReorder="True" ColumnHeaderContainerStyle="{StaticResource ExplorerGridViewColumnHeaderStyle}">
                     <GridViewColumn Width="320" Header="名称" CellTemplate="{StaticResource DetailsNameTemplate}" />
-                    <GridViewColumn Width="140" Header="类型" DisplayMemberBinding="{Binding DisplayType}" />
-                    <GridViewColumn Width="130" Header="大小" DisplayMemberBinding="{Binding DisplaySize}" />
-                    <GridViewColumn Width="190" Header="修改时间" DisplayMemberBinding="{Binding DisplayModifiedTime}" />
+                    <GridViewColumn Width="140" Header="类型" DisplayMemberBinding="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Type}" />
+                    <GridViewColumn Width="130" Header="大小" DisplayMemberBinding="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=Size}" />
+                    <GridViewColumn Width="190" Header="修改时间" DisplayMemberBinding="{Binding Converter={StaticResource EntryDisplay}, ConverterParameter=ModifiedTime}" />
                 </GridView>
             </ListView.View>
         </ListView>

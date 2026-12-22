@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="InvalidAddress"><value>请输入有效的逻辑目录路径。</value></data>
+  <data name="OutsideBrowseRoot"><value>目标路径不在浏览起点内。</value></data>
+  <data name="FolderUnavailable"><value>逻辑位置 {0} 不存在或不是目录。</value></data>
+  <data name="NoDirectoryContext"><value>当前没有可用的目录上下文，或正在执行其他操作。</value></data>
+  <data name="CreateFolder"><value>新建文件夹</value></data>
+  <data name="Rename"><value>重命名</value></data>
+  <data name="Copy"><value>复制</value></data>
+  <data name="Move"><value>移动</value></data>
+  <data name="Delete"><value>删除</value></data>
+  <data name="ChangeFailed"><value>{0}失败：{1}。已完成 {2} 项。{3}</value></data>
+  <data name="ChangeCanceled"><value>操作在处理 {1} 时取消，已完成 {0} 项。</value></data>
+  <data name="ReloadFailed"><value>已完成 {1} 项变更，但无法刷新目录 {0}：{2}</value></data>
+  <data name="FolderType"><value>文件夹</value></data>
+  <data name="FileType"><value>文件</value></data>
+  <data name="ExtensionType"><value>{0} 文件</value></data>
+  <data name="OperationFailed"><value>操作失败</value></data>
+  <data name="OperationCanceled"><value>操作已取消</value></data>
+  <data name="ConfirmRecursiveDelete"><value>确定删除 {0} 吗？如果包含文件夹，其所有内容也将被递归删除。</value></data>
+  <data name="CopyName"><value>{0} - 副本{1}</value></data>
+  <data name="NumberedCopyName"><value>{0} - 副本 ({2}){1}</value></data>
+  <data name="CopyNameUnavailable"><value>无法在 {0} 下为 {1} 生成可用的副本名称。</value></data>
+  <data name="NavigationFailed"><value>无法打开逻辑目录 {0}：{1}</value></data>
+</root>

@@ -50,7 +50,13 @@
             BorderThickness="1"
             CornerRadius="14"
             Padding="10,6">
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <DockPanel>
+            <TextBox x:Name="AddressBox" DockPanel.Dock="Right" MinWidth="160" Margin="8,0,0,0"
+                     AutomationProperties.Name="逻辑目录地址"
+                     Style="{StaticResource ExplorerLightTextBoxStyle}"
+                     KeyDown="OnAddressKeyDown"
+                     Text="{Binding CurrentFolderPath, Mode=OneWay}" />
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Breadcrumbs}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -112,6 +118,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-        </ScrollViewer>
+            </ScrollViewer>
+        </DockPanel>
     </Border>
 </UserControl>

@@ -1,21 +1,19 @@
 namespace VirtualFileExplorer.Core;
 
-/// <summary>
-/// ±íÊ¾Ïà¶ÔÂ·¾¶µÄÎÄ¼ş¼ĞÁ´½Ó
-/// </summary>
-/// ±ÈÈçµ±Ç°ËùÔÚµÄÊÇ C:\Abc\Def µÄÂ·¾¶£¬ÄÇ RelativeFolderLink ¾ÍÊÇÓÉ C:\ Abc\ Def\ Èı¸ö²¿·Ö×é³ÉµÄ
+/// <summary>è¡¨ç¤ºä»æµè§ˆèµ·ç‚¹åˆ°å½“å‰ç›®å½•çš„ä¸€ä¸ªé¢åŒ…å±‘é¡¹ã€‚</summary>
 public class RelativeFolderLink
 {
-    public RelativeFolderLink(string name, VirtualFolderInfo folder, bool isCurrent)
+    /// <summary>åˆ›å»ºæŒ‡å‘é€»è¾‘ç›®å½•çš„é¢åŒ…å±‘é¡¹ã€‚</summary>
+    public RelativeFolderLink(string name, VirtualPath path, bool isCurrent)
     {
         Name = name;
-        Folder = folder;
+        Path = path;
         IsCurrent = isCurrent;
     }
 
     public string Name { get; }
 
-    public VirtualFolderInfo Folder { get; }
+    public VirtualPath Path { get; }
 
     public bool IsCurrent { get; }
 

@@ -236,9 +236,10 @@ public class MainWindowTests(ITestOutputHelper output)
         var task = Path.Combine(root, "同步 任务.xml");
         var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
         var target = Directory.CreateDirectory(Path.Combine(root, "target")).FullName;
-        var copied = Path.Combine(target, "copy.txt");
+        var copied = Path.Combine(target, "nested", "copy.txt");
         var retained = Path.Combine(target, "retained.txt");
-        File.WriteAllText(Path.Combine(source, "copy.txt"), "data");
+        var sourceFolder = Directory.CreateDirectory(Path.Combine(source, "nested"));
+        File.WriteAllText(Path.Combine(sourceFolder.FullName, "copy.txt"), "data");
         File.WriteAllText(retained, "keep");
         new Core.SyncConfiguration("startup", source, target, Excluded: new HashSet<Core.Change> { Core.Change.Delete }).Save(task);
         var opened = new MainWindow(workspace, DotNetCampus.Cli.CommandLine.Parse(new[] { "--task-file", task }).As<StartupOptions>());
@@ -267,6 +268,16 @@ public class MainWindowTests(ITestOutputHelper output)
         Assert.False(File.Exists(copied));
         restored.Close();
         await UntilAsync(() => !restored.IsVisible);
+
+        var overlappingTask = Path.Combine(root, "overlap.xml");
+        new Core.SyncConfiguration("overlap", target, target).Save(overlappingTask);
+        var invalidOptions = DotNetCampus.Cli.CommandLine.Parse(new[] { "--auto-sync", "true", "--task-file", overlappingTask }).As<StartupOptions>();
+        var invalid = new MainWindow(workspace, invalidOptions);
+        invalid.Show();
+        await UntilAsync(() => ((TextBlock)invalid.FindName("Status")).Text.Contains("相互包含", StringComparison.Ordinal));
+        Assert.Equal("keep", File.ReadAllText(retained));
+        invalid.Close();
+        await UntilAsync(() => !invalid.IsVisible);
     }
 
     private static void AssertColumns(Window window)

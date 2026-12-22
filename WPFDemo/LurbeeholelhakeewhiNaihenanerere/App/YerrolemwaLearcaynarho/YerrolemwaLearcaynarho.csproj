@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Lib\VirtualFileExplorer.Core\VirtualFileExplorer.Core.csproj" />
     <ProjectReference Include="..\..\Lib\VirtualFileExplorer\VirtualFileExplorer.csproj" />
   </ItemGroup>
 
