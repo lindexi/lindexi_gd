@@ -22,6 +22,8 @@ public class CharacterParityTests
     [InlineData("/", Key.D2, 0x32, '2', false)]
     [InlineData("/2", Key.D1, 0x31, '!', true)]
     [InlineData("ni", Key.OemSemicolon, 0xBA, ';', false)]
+    [InlineData("", Key.OemQuotes, 0xDE, '\'', false)]
+    [InlineData("", Key.OemQuotes, 0xDE, '"', true)]
     [InlineData("ni", Key.OemQuotes, 0xDE, '\'', false)]
     [InlineData("ni'", Key.OemComma, 0xBC, ',', false)]
     public void WhenSameInputThenCoreExperienceAndFormalTranslatorAgree

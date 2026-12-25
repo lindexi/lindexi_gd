@@ -27,7 +27,7 @@ public static class InputTargetMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool LogicalToPhysicalPointForPerMonitorDPI(nint window, ref Point point);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
 

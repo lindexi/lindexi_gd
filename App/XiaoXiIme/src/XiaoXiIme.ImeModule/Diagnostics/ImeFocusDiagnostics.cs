@@ -34,6 +34,7 @@ internal static class ImeFocusDiagnostics
 
         var directory = Path.Combine(localData, "XiaoXiIme", "Logs");
         var path = Path.Combine(directory, $"ime-focus-{Environment.ProcessId}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.log");
+        var image = Path.GetFileName(Environment.ProcessPath);
         await foreach (var entry in Entries.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             var dropped = Interlocked.Exchange(ref s_dropped, 0);
@@ -45,7 +46,9 @@ internal static class ImeFocusDiagnostics
                 {
                     File.Move(path, path + ".1", overwrite: true);
                 }
-                await File.AppendAllTextAsync(path, $"{entry} dropped={dropped}\n").ConfigureAwait(false);
+                var header = file.Exists && file.Length < MaxFileBytes ? string.Empty :
+                    $"{DateTimeOffset.UtcNow:O} stage=process pid={Environment.ProcessId} image={image} arch={System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}\n";
+                await File.AppendAllTextAsync(path, $"{header}{entry} dropped={dropped}\n").ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

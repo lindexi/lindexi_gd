@@ -49,12 +49,15 @@ internal static class AsyncImmInput
     {
         if (!ImeIpcCircuit.Shared.TryEnter(out var circuitGeneration))
         {
+            ImeFocusDiagnostics.Record("input-suspended", $"himc=0x{context.Value:X}");
             return false;
         }
         var id = ImeInputIdentity.Resolve(context);
         var anchor = ImeCandidateAnchorReader.Read(context, id);
-        if (anchor is null || anchor.WindowHandle == 0 || anchor.WindowHandle != (long)GetFocus())
+        var focus = GetFocus();
+        if (anchor is null || anchor.WindowHandle == 0 || anchor.WindowHandle != (long)focus)
         {
+            ImeFocusDiagnostics.Record("input-focus-rejected", $"session={id} hwnd=0x{anchor?.WindowHandle:X} focus=0x{focus:X}");
             return false;
         }
 
@@ -72,6 +75,7 @@ internal static class AsyncImmInput
         var session = Sessions.GetOrAdd(id, _ => new Session(context, (nint)anchor.WindowHandle, dispatchWindow, circuitGeneration));
         if (session.CircuitGeneration != circuitGeneration || session.Failed || session.SwitchToEnglishSequence != 0)
         {
+            ImeFocusDiagnostics.Record("input-session-rejected", $"session={id} circuit={circuitGeneration} current={session.CircuitGeneration} failed={session.Failed} switching={session.SwitchToEnglishSequence}");
             return false;
         }
         SuspendedGenerations.TryRemove(id, out var resumeGeneration);
@@ -81,13 +85,18 @@ internal static class AsyncImmInput
         {
             session.SwitchToEnglishSequence = request.SequenceNumber;
         }
+        TraceInput("input-enqueue", request);
         if (Input.Writer.TryWrite(new ImeInputEvent(ReplyPipe, request)))
         {
             return true;
         }
+        TraceInput("input-queue-rejected", request);
         Invalidate(id);
         return false;
     }
+
+    private static void TraceInput(string stage, ImeProcessKeyRequest request) =>
+        ImeFocusDiagnostics.Record(stage, $"session={request.SessionId} generation={request.Generation} seq={request.SequenceNumber} hwnd=0x{request.Anchor?.WindowHandle:X}");
 
     private static async Task SendAsync()
     {
@@ -110,6 +119,7 @@ internal static class AsyncImmInput
             var request = input.Request;
             if (!Sessions.TryGetValue(request.SessionId, out var session) || session.Generation != request.Generation)
             {
+                TraceInput("input-stale", request);
                 continue;
             }
 
@@ -117,6 +127,7 @@ internal static class AsyncImmInput
             {
                 if (!ImeIpcCircuit.Shared.TryEnter(out var generation) || generation != session.CircuitGeneration || session.Failed)
                 {
+                    TraceInput("input-circuit-rejected", request);
                     FailInput(request);
                     continue;
                 }
@@ -132,6 +143,7 @@ internal static class AsyncImmInput
                     async () =>
                     {
                         var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                        TraceInput("input-send", request);
                         await Client.Value.SendInputAsync(input).ConfigureAwait(false);
                         lastSend = System.Diagnostics.Stopwatch.GetTimestamp();
                         var remaining = XiaoXiImeIpcOptions.DefaultRequestTimeout - System.Diagnostics.Stopwatch.GetElapsedTime(started);
@@ -140,12 +152,14 @@ internal static class AsyncImmInput
                 ).ConfigureAwait(false);
                 if (!sent)
                 {
+                    TraceInput("input-not-ready", request);
                     FailInput(request);
                 }
             }
             catch (Exception exception) when (ImeHostBridge.IsHostUnavailable(exception))
             {
                 lastSend = null;
+                TraceInput("input-send-failed", request);
                 ImeLifecycleDiagnostics.RecordFailure(nameof(SendCoreAsync), exception);
                 if (FailInput(request) && (exception is TimeoutException || exception.InnerException is TimeoutException))
                 {
@@ -158,6 +172,7 @@ internal static class AsyncImmInput
             }
             catch (Exception exception)
             {
+                TraceInput("input-send-error", request);
                 ImeLifecycleDiagnostics.RecordBoundaryFailure(nameof(SendAsync), exception);
                 FailInput(request);
             }
@@ -175,6 +190,7 @@ internal static class AsyncImmInput
             if (Volatile.Read(ref session.Received) < request.SequenceNumber &&
                 Sessions.TryGetValue(request.SessionId, out var current) && ReferenceEquals(session, current))
             {
+                TraceInput("input-reply-timeout", request);
                 if (FailInput(request))
                 {
                     RecordTimeout(session.CircuitGeneration);
@@ -225,7 +241,9 @@ internal static class AsyncImmInput
     {
         try
         {
-            return ReceiveCore(result, failed);
+            var accepted = ReceiveCore(result, failed);
+            ImeFocusDiagnostics.Record("input-reply", $"session={result.SessionId} generation={result.Generation} seq={result.ProcessedThroughSequence} failed={failed} accepted={accepted}");
+            return accepted;
         }
         catch (Exception exception)
         {

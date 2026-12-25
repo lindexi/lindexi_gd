@@ -22,6 +22,7 @@ public sealed partial class CandidateWindow : Window
     private nint _previousProcedure;
 
     internal event Action<CandidateWindowViewState, int>? CandidatePressed;
+    internal event Action<string>? Diagnostic;
 
     public CandidateWindow()
     {
@@ -53,13 +54,18 @@ public sealed partial class CandidateWindow : Window
             (GetWindowLongPtr(targetRoot, ExtendedStyle) & TopmostStyle) == 0 ||
             TryGetPlatformHandle() is not { } handle)
         {
+            Diagnostic?.Invoke($"raise-skipped root=0x{targetRoot:X} handle={TryGetPlatformHandle() is not null} windows={OperatingSystem.IsWindows()}");
             return;
         }
 
         if (!SetWindowPos(handle.Handle, TopmostWindow, 0, 0, 0, 0, NoSize | NoMove | NoActivate | NoOwnerZOrder))
         {
-            System.Diagnostics.Trace.TraceWarning("Could not raise the candidate window: {0}", Marshal.GetLastPInvokeError());
+            var error = Marshal.GetLastPInvokeError();
+            Diagnostic?.Invoke($"raise-failed error={error}");
+            System.Diagnostics.Trace.TraceWarning("Could not raise the candidate window: {0}", error);
+            return;
         }
+        Diagnostic?.Invoke("raise-success");
     }
 
     private void InstallNonActivation()
@@ -72,7 +78,13 @@ public sealed partial class CandidateWindow : Window
         var window = handle.Handle;
         SetWindowLongPtr(window, ExtendedStyle, GetWindowLongPtr(window, ExtendedStyle) | 0x08000000);
         _procedure = (hwnd, message, wParam, lParam) =>
-            message == 0x21 ? 3 : CallWindowProc(_previousProcedure, hwnd, message, wParam, lParam);
+        {
+            if (message is 0x0F or 0x18 or 0x82 or 0x7E or 0x2E0)
+            {
+                Diagnostic?.Invoke($"native-message hwnd=0x{hwnd:X} message=0x{message:X} wParam=0x{wParam:X}");
+            }
+            return message == 0x21 ? 3 : CallWindowProc(_previousProcedure, hwnd, message, wParam, lParam);
+        };
         _previousProcedure = SetWindowLongPtr(window, -4, Marshal.GetFunctionPointerForDelegate(_procedure));
     }
 

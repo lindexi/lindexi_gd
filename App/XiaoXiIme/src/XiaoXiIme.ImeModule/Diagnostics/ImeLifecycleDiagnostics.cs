@@ -21,6 +21,8 @@ internal static unsafe class ImeLifecycleDiagnostics
                 return;
             }
 
+            // The shared boundary file may be full or held by another process.
+            ImeFocusDiagnostics.Record("boundary-failure", $"source={source} type={exception?.GetType().Name} code=0x{(exception?.HResult ?? errorCode):X8} stack={exception?.StackTrace?.ReplaceLineEndings(" ")}");
             var directory = Path.Combine(localData, "XiaoXiIme", "Logs");
             Directory.CreateDirectory(directory);
             lock (SyncRoot)
