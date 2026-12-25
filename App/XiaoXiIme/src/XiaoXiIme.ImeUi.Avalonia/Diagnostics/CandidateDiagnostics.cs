@@ -1,13 +1,18 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text;
+using System.Threading.Channels;
 using Avalonia.Threading;
 
 namespace XiaoXiIme.ImeUi.Avalonia;
 
 internal sealed class CandidateDiagnostics : IDisposable
 {
-    private readonly BlockingCollection<string> _entries = new(4096);
-    private readonly Thread _writer;
+    private readonly record struct Entry(DateTimeOffset Timestamp, long Sequence, int ThreadId, string Fields);
+
+    private readonly Channel<Entry> _entries;
+    private readonly Timer _probeTimer;
+    private readonly Task _writer;
+    private long _heartbeat = Environment.TickCount64 + 30000;
     private readonly Dispatcher _dispatcher = Dispatcher.UIThread;
     private long _sequence;
     private long _dropped;
@@ -17,9 +22,14 @@ internal sealed class CandidateDiagnostics : IDisposable
 
     internal CandidateDiagnostics()
     {
-        // Independent of both the UI dispatcher and the IPC thread pool.
-        _writer = new Thread(Drain) { IsBackground = true, Name = "Candidate diagnostics" };
-        _writer.Start();
+        _entries = Channel.CreateBounded<Entry>(new BoundedChannelOptions(4096)
+        {
+            SingleReader = true,
+            AllowSynchronousContinuations = false,
+            FullMode = BoundedChannelFullMode.DropWrite
+        }, _ => Interlocked.Increment(ref _dropped));
+        _writer = Task.Run(DrainAsync);
+        _probeTimer = new Timer(CheckDispatcher, null, 1000, 1000);
         Write($"start pid={Environment.ProcessId} build={typeof(CandidateDiagnostics).Module.ModuleVersionId}");
     }
 
@@ -37,16 +47,20 @@ internal sealed class CandidateDiagnostics : IDisposable
 
     internal void Write(string fields)
     {
-        if (_stopping) return;
-        var line = $"{DateTimeOffset.UtcNow:O} event={Interlocked.Increment(ref _sequence)} tid={Environment.CurrentManagedThreadId} stage={fields}";
-        if (!_entries.TryAdd(line.ReplaceLineEndings(" ")))
-        {
-            Interlocked.Increment(ref _dropped);
-        }
+        if (_stopping || _writer.IsCompleted) return;
+        _entries.Writer.TryWrite(new Entry(DateTimeOffset.UtcNow, Interlocked.Increment(ref _sequence),
+            Environment.CurrentManagedThreadId, fields));
     }
 
-    private void CheckDispatcher(long now)
+    private void CheckDispatcher(object? state)
     {
+        if (_stopping || _writer.IsCompleted) return;
+        var now = Environment.TickCount64;
+        if (now >= _heartbeat)
+        {
+            _heartbeat = now + 30000;
+            Write($"heartbeat lastPhase={_phase} backlog={_entries.Reader.Count}");
+        }
         var pending = Interlocked.CompareExchange(ref _probe, now, 0);
         if (pending != 0)
         {
@@ -60,7 +74,7 @@ internal sealed class CandidateDiagnostics : IDisposable
         });
     }
 
-    private void Drain()
+    private async Task DrainAsync()
     {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!Path.IsPathFullyQualified(root))
@@ -82,30 +96,22 @@ internal sealed class CandidateDiagnostics : IDisposable
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Write($"retention-error hr={error.HResult:X}");
+            _entries.Writer.TryWrite(new Entry(DateTimeOffset.UtcNow, Interlocked.Increment(ref _sequence),
+                Environment.CurrentManagedThreadId, $"retention-error hr={error.HResult:X}"));
         }
-        var nextProbe = Environment.TickCount64;
-        var heartbeat = nextProbe + 30000;
         string? failure = null;
-        var batch = new List<string>(128);
-        while (!_stopping || _entries.Count != 0)
+        var batch = new StringBuilder();
+        while (await _entries.Reader.WaitToReadAsync().ConfigureAwait(false))
         {
-            var now = Environment.TickCount64;
-            if (!_stopping && now >= nextProbe)
-            {
-                CheckDispatcher(now);
-                nextProbe = now + 1000;
-                if (now >= heartbeat)
-                {
-                    Write($"heartbeat lastPhase={_phase} backlog={_entries.Count}");
-                    heartbeat = now + 30000;
-                }
-            }
-            if (!_entries.TryTake(out var entry, 250)) continue;
             batch.Clear();
-            batch.Add(entry);
-            while (batch.Count < 128 && _entries.TryTake(out var other)) batch.Add(other);
             var lost = Interlocked.Exchange(ref _dropped, 0);
+            if (lost != 0) batch.AppendLine($"{DateTimeOffset.UtcNow:O} stage=diagnostic-gap dropped={lost} reason={failure ?? "queue-full"}");
+            var count = 0;
+            while (count < 128 && _entries.Reader.TryRead(out var entry))
+            {
+                batch.AppendLine($"{entry.Timestamp:O} event={entry.Sequence} tid={entry.ThreadId} stage={entry.Fields.ReplaceLineEndings(" ")}");
+                count++;
+            }
             try
             {
                 Directory.CreateDirectory(directory);
@@ -113,17 +119,16 @@ internal sealed class CandidateDiagnostics : IDisposable
                 {
                     File.Move(path, path + ".1", overwrite: true);
                 }
-                using var output = new StreamWriter(path, append: true);
-                if (lost != 0) output.WriteLine($"{DateTimeOffset.UtcNow:O} stage=diagnostic-gap dropped={lost} reason={failure ?? "queue-full"}");
-                foreach (var line in batch) output.WriteLine(line);
+                await File.AppendAllTextAsync(path, batch.ToString()).ConfigureAwait(false);
                 failure = null;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 if (failure is null) Trace.TraceError("Candidate log unavailable: {0:X}", error.HResult);
                 failure = $"{error.GetType().Name}:0x{error.HResult:X}";
-                Interlocked.Add(ref _dropped, lost + batch.Count);
-                if (!_stopping) Thread.Sleep(250);
+                Interlocked.Add(ref _dropped, lost + count);
+                if (_stopping) return;
+                await Task.Delay(250).ConfigureAwait(false);
             }
         }
     }
@@ -132,6 +137,7 @@ internal sealed class CandidateDiagnostics : IDisposable
     {
         Write("stop");
         _stopping = true;
-        if (!_writer.Join(750)) Trace.TraceWarning("Candidate diagnostic flush timed out");
+        _probeTimer.Dispose();
+        _entries.Writer.TryComplete();
     }
 }
