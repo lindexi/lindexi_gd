@@ -10,6 +10,35 @@ namespace XiaoXiIme.IntegrationTests;
 
 public class CandidateAnchorTests
 {
+    [Theory]
+    [InlineData(248, 14, true, 262)]
+    [InlineData(234, 14, true, 248)]
+    [InlineData(248, 14, false, 248)]
+    [InlineData(262, 0, false, 262)]
+    public void AutomationCaret_UsesPhysicalInsertionEdge(int left, int width, bool previous, int x)
+    {
+        var editor = new PixelRect(209, 48, 985, 32);
+        var caret = CandidateWindowPlacement.ResolveCaret(editor, [left, 54, width, 18], previous);
+        Assert.Equal(new PixelRect(x, 54, 0, 18), caret);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(100, 54, 14, 18)]
+    [InlineData(248, 78, 14, 18)]
+    [InlineData(double.NaN, 54, 14, 18)]
+    public void AutomationCaret_RejectsInvalidGeometry(double x, double y, double width, double height)
+    {
+        var editor = new PixelRect(209, 48, 985, 32);
+        Assert.Null(CandidateWindowPlacement.ResolveCaret(editor, [x, y, width, height]));
+    }
+
+    [Fact]
+    public void AutomationCaret_EmptyRangeHasNoPosition()
+    {
+        Assert.Null(CandidateWindowPlacement.ResolveCaret(new PixelRect(209, 48, 985, 32), []));
+    }
+
     private static ImeHostService CreateHost() => new
     (
         productSettingsPath: Path.Combine

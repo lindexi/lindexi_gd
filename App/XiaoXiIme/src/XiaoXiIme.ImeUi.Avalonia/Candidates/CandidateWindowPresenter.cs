@@ -16,6 +16,8 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private readonly string? _statusFilePath;
     private readonly CandidateWindow _window;
     private Task? _refreshTask;
+    private Task<PixelRect?>? _automationQuery;
+    private long _presentationVersion;
     private CandidateWindowViewState? _displayedState;
     private string _visibilityTransition = "none";
 
@@ -85,7 +87,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
             }
 
             var state = await host.GetUiStateAsync(GetFocusRequest());
-            ApplyState(_controller.Update(state));
+            await ApplyStateAsync(_controller.Update(state));
         });
     }
 
@@ -110,7 +112,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
             {
                 var uiState = await _client!.GetUiStateAsync(GetFocusRequest()).ConfigureAwait(false);
                 var viewState = _controller.Update(uiState);
-                await Dispatcher.UIThread.InvokeAsync(() => ApplyState(viewState));
+                await Dispatcher.UIThread.InvokeAsync(() => ApplyStateAsync(viewState));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -129,8 +131,9 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
     }
 
-    private void ApplyState(CandidateWindowViewState state)
+    private async Task ApplyStateAsync(CandidateWindowViewState state)
     {
+        var version = ++_presentationVersion;
         if (!state.IsVisible)
         {
             HideWindow();
@@ -138,8 +141,44 @@ internal sealed class CandidateWindowPresenter : IDisposable
             return;
         }
 
+        PixelRect? automation = null;
+        if (OperatingSystem.IsWindows() && state.Anchor is { } anchor && anchor.SessionId == state.SessionId &&
+            (!anchor.IsValid || !InputTargetMethods.TryGetPhysicalPoint((nint)anchor.WindowHandle, anchor.ClientX, anchor.ClientY, out _)))
+        {
+            var focus = GetFocusRequest();
+            if (focus.FocusWindowHandle != anchor.WindowHandle || focus.FocusProcessId != anchor.ProcessId)
+            {
+                HideWindow();
+                return;
+            }
+
+            // UIA providers can block in another process. Bound both the wait and the number of workers.
+            using var budget = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
+            try
+            {
+                if (_automationQuery is { IsCompleted: false } pending)
+                {
+                    await pending.WaitAsync(budget.Token);
+                }
+                if (version != _presentationVersion || _shutdown.IsCancellationRequested)
+                {
+                    return;
+                }
+                _automationQuery = Task.Run(() => AutomationCandidateAnchor.Read(anchor.ProcessId));
+                automation = await _automationQuery.WaitAsync(budget.Token);
+            }
+            catch (OperationCanceledException) when (budget.IsCancellationRequested)
+            {
+                WriteStatus("automation-timeout", state);
+            }
+        }
+        if (version != _presentationVersion || _shutdown.IsCancellationRequested)
+        {
+            return;
+        }
+
         _window.DataContext = state;
-        if (!PositionWindow(state, out var usedFallback, out var targetRoot))
+        if (!PositionWindow(state, automation, out var usedFallback, out var targetRoot))
         {
             HideWindow();
             return;
@@ -172,7 +211,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
     }
 
-    private bool PositionWindow(CandidateWindowViewState state, out bool usedFallback, out nint targetRoot)
+    private bool PositionWindow(CandidateWindowViewState state, PixelRect? automation, out bool usedFallback, out nint targetRoot)
     {
         usedFallback = false;
         targetRoot = 0;
@@ -227,16 +266,30 @@ internal sealed class CandidateWindowPresenter : IDisposable
                     exclusion = new PixelRect(start.X, start.Y, end.X - start.X, end.Y - start.Y);
                 }
             }
+            else if (automation is { } editor)
+            {
+                point = new PixelPoint(editor.X, editor.Bottom);
+                top = editor.Y;
+            }
             else
             {
                 usedFallback = true;
-                if (InputTargetMethods.TryGetPhysicalPoint(window, 8, 24, out var origin))
+                if (GetPhysicalCursorPos(out var cursor))
+                {
+                    point = new PixelPoint(cursor.X, cursor.Y);
+                }
+                else if (GetWindowRect(window, out var bounds) && bounds.Right > bounds.Left && bounds.Bottom > bounds.Top &&
+                    InputTargetMethods.TryGetPhysicalPoint(window, 8, 24, out var origin))
                 {
                     point = new PixelPoint(origin.X, origin.Y);
                 }
-                else if (!anchor.IsValid)
+                else if (GetWindowRect(targetRoot, out bounds) && bounds.Right > bounds.Left && bounds.Bottom > bounds.Top)
                 {
-                    point = _window.Screens.Primary?.WorkingArea.Position ?? default;
+                    point = new PixelPoint((bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2);
+                }
+                else
+                {
+                    return false;
                 }
                 top = point.Y;
             }
@@ -264,6 +317,12 @@ internal sealed class CandidateWindowPresenter : IDisposable
 
     [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint GetAncestor(nint window, uint flags);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool GetWindowRect(nint window, out XiaoXiIme.ImeInterop.Rect bounds);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool GetPhysicalCursorPos(out XiaoXiIme.ImeInterop.Point point);
 
     private void HideWindow()
     {
