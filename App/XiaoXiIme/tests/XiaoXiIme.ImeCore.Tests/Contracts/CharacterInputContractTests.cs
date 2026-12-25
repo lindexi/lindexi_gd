@@ -10,7 +10,6 @@ public class CharacterInputContractTests
     [InlineData('2')]
     [InlineData('-')]
     [InlineData('=')]
-    [InlineData('\'')]
     public void WhenIdleOrdinaryCharacterThenHostOwnsIt(char character)
     {
         var context = CreateContext();
@@ -33,6 +32,8 @@ public class CharacterInputContractTests
     [InlineData('^', "……")]
     [InlineData('_', "——")]
     [InlineData('$', "￥")]
+    [InlineData('\'', "‘")]
+    [InlineData('"', "“")]
     public void WhenIdleChinesePunctuationThenCommitsMappedCharacter(char character, string expected)
     {
         var context = CreateContext();
@@ -49,6 +50,8 @@ public class CharacterInputContractTests
     [InlineData("ni", '^', "你……")]
     [InlineData("ni", '_', "你——")]
     [InlineData("ni", '$', "你￥")]
+    [InlineData("ni", '"', "你“")]
+    [InlineData("/", '\'', "/‘")]
     [InlineData("ni", '/', "你/")]
     [InlineData("zzzz", '.', "zzzz。")]
     public void WhenCompositionMeetsPunctuationThenCommitsExactlyOnce(string reading, char character, string expected)
@@ -95,6 +98,23 @@ public class CharacterInputContractTests
         var result = context.ProcessKey(ImeKey.FromCharacter('2'));
         Assert.Equal
             ((true, (string?)null, "/2"), (result.Handled, result.CommitText, result.Snapshot.Composition.Reading));
+    }
+
+    [Theory]
+    [InlineData("\"'ni hao '\"", "“‘你好’”")]
+    [InlineData("'ni'hao '", "‘你好’")]
+    [InlineData("\"ni\"", "“你”")]
+    public void WhenTypingQuotesThenOnlyCommittedQuotesAlternate(string input, string expected)
+    {
+        var context = CreateContext();
+        var text = new System.Text.StringBuilder();
+        foreach (var character in input)
+        {
+            var key = character == ' ' ? new ImeKey(ImeKeyKind.Space) : ImeKey.FromCharacter(character);
+            text.Append(context.ProcessKey(key).CommitText);
+        }
+
+        Assert.Equal(expected, text.ToString());
     }
 
     [Fact]

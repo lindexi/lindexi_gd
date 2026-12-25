@@ -15,6 +15,8 @@ public sealed partial class ImeContext
     private int _selection;
     private int _pageStart;
     private int _pageSize;
+    private bool _isSingleQuoteOpen;
+    private bool _isDoubleQuoteOpen;
     private const int CandidatePageSize = 9;
     private const int MaxCandidateCount = 100;
 
@@ -103,7 +105,7 @@ public sealed partial class ImeContext
         }
 
         return snapshot.IsComposing || IsAsciiLetter(character) || character == '/' ||
-               ToChinesePunctuation(character) is not null;
+               character is '\'' or '"' || ToChinesePunctuation(character) is not null;
     }
 
     public ImeProcessResult ProcessKey(ImeKey key)
@@ -335,7 +337,12 @@ public sealed partial class ImeContext
 
     private ImeProcessResult CommitBeforeCharacter(char character)
     {
-        var punctuation = ToChinesePunctuation(character);
+        var punctuation = character switch
+        {
+            '\'' => ToggleQuote(ref _isSingleQuoteOpen, "‘", "’"),
+            '"' => ToggleQuote(ref _isDoubleQuoteOpen, "“", "”"),
+            _ => ToChinesePunctuation(character)
+        };
         if (!IsComposing)
         {
             return new ImeProcessResult(Snapshot, punctuation, punctuation is not null);
@@ -356,6 +363,12 @@ public sealed partial class ImeContext
 
         text.Append(punctuation ?? character.ToString());
         return new ImeProcessResult(Snapshot, text.ToString(), true);
+    }
+
+    private static string ToggleQuote(ref bool isOpen, string opening, string closing)
+    {
+        isOpen = !isOpen;
+        return isOpen ? opening : closing;
     }
 
     private ImeProcessResult ProcessSymbolDigit(int candidateIndex)
