@@ -29,6 +29,12 @@ internal sealed class CandidateDiagnostics : IDisposable
         Write(phase);
     }
 
+    internal void WriteError(string stage, Exception error)
+    {
+        var native = error is System.ComponentModel.Win32Exception win32 ? $" win32={win32.NativeErrorCode}" : string.Empty;
+        Write($"{stage} level=error type={error.GetType().FullName} hr=0x{error.HResult:X8}{native} stack={error.StackTrace}");
+    }
+
     internal void Write(string fields)
     {
         if (_stopping) return;

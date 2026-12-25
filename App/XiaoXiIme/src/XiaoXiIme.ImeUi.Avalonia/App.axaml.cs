@@ -21,7 +21,7 @@ public sealed partial class App : Application
     /// <summary>Opens a product settings session without starting a Host; dispose it when the embedding UI exits.</summary>
     public IDisposable OpenProductSettings(XiaoXiImeIpcOptions? options = null)
     {
-        var product = new ProductUiController(options ?? XiaoXiImeIpcOptions.Default, controlsDemandStart: false);
+        var product = new ProductUiController(options ?? XiaoXiImeIpcOptions.Default, controlsDemandStart: false, diagnostics: null);
         product.OpenSettings();
         return product;
     }
@@ -135,7 +135,7 @@ public sealed partial class App : Application
                 ImeHostActivationSettings.SetSuppressed(false);
             }
 
-            var product = new ProductUiController(options, controlsDemandStart);
+            var product = new ProductUiController(options, controlsDemandStart, diagnostics);
             desktop.Exit += (_, _) => product.Dispose();
             ProductEntry?.Attach
             (
