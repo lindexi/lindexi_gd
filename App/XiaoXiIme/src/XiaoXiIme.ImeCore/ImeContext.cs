@@ -103,7 +103,7 @@ public sealed partial class ImeContext
         }
 
         return snapshot.IsComposing || IsAsciiLetter(character) || character == '/' ||
-               ToChinesePunctuation(character) != character;
+               ToChinesePunctuation(character) is not null;
     }
 
     public ImeProcessResult ProcessKey(ImeKey key)
@@ -259,22 +259,25 @@ public sealed partial class ImeContext
 
     private static bool IsCandidatePageCharacter(char character) => character is '-' or '=';
 
-    private static char ToChinesePunctuation(char character) => character switch
+    private static string? ToChinesePunctuation(char character) => character switch
     {
-        ',' => '，',
-        '.' => '。',
-        '!' => '！',
-        '?' => '？',
-        ':' => '：',
-        ';' => '；',
-        '(' => '（',
-        ')' => '）',
-        '[' => '【',
-        ']' => '】',
-        '<' => '《',
-        '>' => '》',
-        '\\' => '、',
-        _ => character
+        ',' => "，",
+        '.' => "。",
+        '!' => "！",
+        '?' => "？",
+        ':' => "：",
+        ';' => "；",
+        '(' => "（",
+        ')' => "）",
+        '[' => "【",
+        ']' => "】",
+        '<' => "《",
+        '>' => "》",
+        '\\' => "、",
+        '^' => "……",
+        '_' => "——",
+        '$' => "￥",
+        _ => null
     };
 
     private ImeProcessResult ProcessCharacter(char character)
@@ -335,9 +338,7 @@ public sealed partial class ImeContext
         var punctuation = ToChinesePunctuation(character);
         if (!IsComposing)
         {
-            return punctuation == character
-                ? new ImeProcessResult(Snapshot, null, false)
-                : new ImeProcessResult(Snapshot, punctuation.ToString(), true);
+            return new ImeProcessResult(Snapshot, punctuation, punctuation is not null);
         }
 
         var text = new System.Text.StringBuilder();
@@ -353,7 +354,7 @@ public sealed partial class ImeContext
             }
         }
 
-        text.Append(punctuation);
+        text.Append(punctuation ?? character.ToString());
         return new ImeProcessResult(Snapshot, text.ToString(), true);
     }
 

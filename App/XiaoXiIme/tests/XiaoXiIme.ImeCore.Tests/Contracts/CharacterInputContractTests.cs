@@ -30,6 +30,9 @@ public class CharacterInputContractTests
     [InlineData('!', "！")]
     [InlineData('?', "？")]
     [InlineData(';', "；")]
+    [InlineData('^', "……")]
+    [InlineData('_', "——")]
+    [InlineData('$', "￥")]
     public void WhenIdleChinesePunctuationThenCommitsMappedCharacter(char character, string expected)
     {
         var context = CreateContext();
@@ -43,6 +46,9 @@ public class CharacterInputContractTests
     [Theory]
     [InlineData("ni", ',', "你，")]
     [InlineData("ni", '!', "你！")]
+    [InlineData("ni", '^', "你……")]
+    [InlineData("ni", '_', "你——")]
+    [InlineData("ni", '$', "你￥")]
     [InlineData("ni", '/', "你/")]
     [InlineData("zzzz", '.', "zzzz。")]
     public void WhenCompositionMeetsPunctuationThenCommitsExactlyOnce(string reading, char character, string expected)
