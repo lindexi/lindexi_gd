@@ -96,7 +96,15 @@ internal sealed class StatusBarWindow : Window
         _mode.FontWeight = FontWeight.SemiBold;
         var hide = Add(panel, "Hide", "\uE921", null);
         hide.Click += async (_, _) => await _owner.ChangeVisibilityAsync(false);
-        var exit = Add(panel, "ForceExit", "\uE7E8", _owner.ForceExit);
+        var exit = Add(panel, "ForceExit", "\uE7E8", () =>
+        {
+            if (OperatingSystem.IsWindows() && (GetKeyState(0x11) < 0 || GetKeyState(0x10) < 0))
+            {
+                _owner.Restart();
+                return;
+            }
+            _owner.ForceExit();
+        });
         exit.Foreground = Brush.Parse("#A52A38");
         exit.IsEnabled = _owner.CanForceExit;
         Content = new Border
@@ -108,6 +116,9 @@ internal sealed class StatusBarWindow : Window
         Opened += (_, _) => InstallNonActivation();
         Closed += (_, _) => RestoreProcedure();
     }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern short GetKeyState(int virtualKey);
 
     private static Button Add(StackPanel panel, string key, string glyph, Action? action, bool icon = true)
     {

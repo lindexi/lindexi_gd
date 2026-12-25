@@ -13,7 +13,7 @@ internal sealed class ProductUiEntry : IDisposable
     private bool _disposed;
     internal bool IsOwner { get; }
 
-    internal ProductUiEntry(string[] args, string? profileIdentity = null)
+    internal ProductUiEntry(string[] args, string? profileIdentity = null, bool restart = false)
     {
         var positional = args.Where(arg => arg is not "--settings" and not "--exit" and not "--serve" and not "--demand-start").ToArray();
         var server = positional.Length > 0 ? positional[0] : XiaoXiImeIpcOptions.Default.ServerName;
@@ -21,7 +21,8 @@ internal sealed class ProductUiEntry : IDisposable
         _mutex = new Mutex(false, ipc.MutexName);
         try
         {
-            IsOwner = _mutex.WaitOne(0);
+            // The predecessor releases ownership after its IPC listener and host have shut down.
+            IsOwner = _mutex.WaitOne(restart ? 15000 : 0);
         }
         catch (AbandonedMutexException)
         {
@@ -43,7 +44,7 @@ internal sealed class ProductUiEntry : IDisposable
         else
         {
             Dispose();
-            if (!args.Contains("--demand-start"))
+            if (!restart && !args.Contains("--demand-start"))
             {
                 var command = args.Contains("--exit") ? ProductUiCommand.Exit :
                     args.Contains("--settings") ? ProductUiCommand.Settings : ProductUiCommand.Open;

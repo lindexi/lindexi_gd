@@ -12,6 +12,8 @@ internal static class Program
         try
         {
             var experience = args.Length == 0 || args[0] is "--dictionary-debug" or "--experience";
+            var restart = args is ["--serve", "--restart"];
+            if (restart) args = ["--serve"];
             var demandStart = args.Contains("--demand-start");
             string? identity = null;
             if (experience)
@@ -27,7 +29,7 @@ internal static class Program
             }
             try
             {
-                entry = new ProductUiEntry(args, identity);
+                entry = new ProductUiEntry(args, identity, restart);
             }
             catch (IOException exception)
             {
