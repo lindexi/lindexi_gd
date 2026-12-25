@@ -36,19 +36,17 @@ public static class ImeTransMsgBuilder
 
         if (!string.IsNullOrEmpty(result.CommitText))
         {
-            return
-            [
-                new TransMsg
-                {
-                    Message = ImeConstants.WmImeComposition,
-                    WParam = result.CommitText[0],
-                    LParam = (nint)ResultFlags,
-                },
-                new TransMsg
-                {
-                    Message = ImeConstants.WmImeEndComposition,
-                },
-            ];
+            var update = new TransMsg
+            {
+                Message = ImeConstants.WmImeComposition,
+                WParam = result.CommitText[0],
+                LParam = (nint)ResultFlags,
+            };
+            var end = new TransMsg { Message = ImeConstants.WmImeEndComposition };
+            // Some clients only consume result strings inside an active composition, even without preedit.
+            return wasComposing
+                ? [update, end]
+                : [new TransMsg { Message = ImeConstants.WmImeStartComposition }, update, end];
         }
 
         if (result.Snapshot.IsComposing)
