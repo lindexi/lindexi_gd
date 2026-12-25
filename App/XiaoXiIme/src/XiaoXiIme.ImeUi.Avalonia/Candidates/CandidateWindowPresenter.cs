@@ -274,7 +274,11 @@ internal sealed class CandidateWindowPresenter : IDisposable
             else
             {
                 usedFallback = true;
-                if (GetWindowRect(window, out var bounds) && bounds.Right > bounds.Left && bounds.Bottom > bounds.Top &&
+                if (GetPhysicalCursorPos(out var cursor))
+                {
+                    point = new PixelPoint(cursor.X, cursor.Y);
+                }
+                else if (GetWindowRect(window, out var bounds) && bounds.Right > bounds.Left && bounds.Bottom > bounds.Top &&
                     InputTargetMethods.TryGetPhysicalPoint(window, 8, 24, out var origin))
                 {
                     point = new PixelPoint(origin.X, origin.Y);
@@ -316,6 +320,9 @@ internal sealed class CandidateWindowPresenter : IDisposable
 
     [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
     private static extern bool GetWindowRect(nint window, out XiaoXiIme.ImeInterop.Rect bounds);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool GetPhysicalCursorPos(out XiaoXiIme.ImeInterop.Point point);
 
     private void HideWindow()
     {
