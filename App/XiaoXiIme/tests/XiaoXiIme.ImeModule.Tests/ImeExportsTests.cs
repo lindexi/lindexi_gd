@@ -1263,17 +1263,18 @@ public class ImeExportsTests
     }
 
     [Fact]
-    public void BuildMessages_CommitText_ReturnsResultAndEndCompositionMessages()
+    public void BuildMessages_DirectCommit_ReturnsStartResultAndEndCompositionMessages()
     {
         var result = new ImeToAsciiResult(true, "小希", ImeSessionSnapshot.Empty);
 
         var messages = ImeTransMsgBuilder.BuildMessages(result);
 
-        Assert.Equal(2, messages.Length);
-        Assert.Equal(ImeConstants.WmImeComposition, messages[0].Message);
-        Assert.Equal((nuint)'小', messages[0].WParam);
-        Assert.Equal((nint)(ImeConstants.GcsResultStr | ImeConstants.GcsResultClause), messages[0].LParam);
-        Assert.Equal(ImeConstants.WmImeEndComposition, messages[1].Message);
+        Assert.Equal(3, messages.Length);
+        Assert.Equal(ImeConstants.WmImeStartComposition, messages[0].Message);
+        Assert.Equal(ImeConstants.WmImeComposition, messages[1].Message);
+        Assert.Equal((nuint)'小', messages[1].WParam);
+        Assert.Equal((nint)(ImeConstants.GcsResultStr | ImeConstants.GcsResultClause), messages[1].LParam);
+        Assert.Equal(ImeConstants.WmImeEndComposition, messages[2].Message);
     }
 
     [Fact]
@@ -1315,19 +1316,15 @@ public class ImeExportsTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void BuildMessages_Commit_EndsExactlyOnce(bool wasComposing)
+    [InlineData(false, ImeConstants.WmImeStartComposition, ImeConstants.WmImeComposition, ImeConstants.WmImeEndComposition)]
+    [InlineData(true, ImeConstants.WmImeComposition, ImeConstants.WmImeEndComposition)]
+    public void BuildMessages_AsyncPunctuation_EndsExactlyOnce(bool wasComposing, params uint[] expected)
     {
-        var result = new ImeToAsciiResult(true, "你", ImeSessionSnapshot.Empty);
+        var result = new ImeToAsciiResult(true, "\uFF0C", ImeSessionSnapshot.Empty);
 
-        var messages = ImeTransMsgBuilder.BuildMessages(result, wasComposing);
+        var messages = ImeTransMsgBuilder.BuildMessages(result, wasComposing, includeLegacyFlags: false);
 
-        Assert.Equal
-        (
-            new[] { ImeConstants.WmImeComposition, ImeConstants.WmImeEndComposition },
-            messages.Select(message => message.Message)
-        );
+        Assert.Equal(expected, messages.Select(message => message.Message));
     }
 
     [Fact]
