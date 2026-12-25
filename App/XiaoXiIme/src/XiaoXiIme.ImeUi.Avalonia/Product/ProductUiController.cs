@@ -276,6 +276,31 @@ internal sealed class ProductUiController : IDisposable
 
     internal bool CanForceExit => OperatingSystem.IsWindows() && _controlsDemandStart;
 
+    internal void Restart()
+    {
+        if (!OperatingSystem.IsWindows() || !_controlsDemandStart || _disposed ||
+            Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
+
+        try
+        {
+            var launcher = Environment.ProcessPath;
+            if (launcher is null || !ImeHostActivationSettings.IsLocalLauncher(launcher))
+            {
+                launcher = ImeHostActivationSettings.ReadLauncher();
+            }
+            if (launcher is null) throw new InvalidOperationException("IME launcher unavailable");
+            var start = new ProcessStartInfo(launcher) { UseShellExecute = false, ArgumentList = { "ui", "--restart" } };
+            using var successor = Process.Start(start);
+            if (successor is null) throw new InvalidOperationException("IME restart failed");
+            desktop.Shutdown();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException
+                                      or Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceError("IME restart: {0}", error);
+        }
+    }
+
     internal void ForceExit()
     {
         if (!OperatingSystem.IsWindows() || !_controlsDemandStart || _disposed)

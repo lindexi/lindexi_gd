@@ -10,7 +10,6 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 public sealed partial class CandidateWindow : Window
 {
     private const int ExtendedStyle = -20;
-    private const int TopmostStyle = 0x00000008;
     private const uint NoSize = 0x0001;
     private const uint NoMove = 0x0002;
     private const uint NoActivate = 0x0010;
@@ -48,13 +47,11 @@ public sealed partial class CandidateWindow : Window
         return row?.PointToScreen(new global::Avalonia.Point(row.Bounds.Width / 2, row.Bounds.Height / 2));
     }
 
-    internal void RaiseAboveTopmostTarget(nint targetRoot)
+    internal void RaiseWithoutActivation()
     {
-        if (!OperatingSystem.IsWindows() || targetRoot == 0 ||
-            (GetWindowLongPtr(targetRoot, ExtendedStyle) & TopmostStyle) == 0 ||
-            TryGetPlatformHandle() is not { } handle)
+        if (!OperatingSystem.IsWindows() || TryGetPlatformHandle() is not { } handle)
         {
-            Diagnostic?.Invoke($"raise-skipped root=0x{targetRoot:X} handle={TryGetPlatformHandle() is not null} windows={OperatingSystem.IsWindows()}");
+            Diagnostic?.Invoke($"raise-skipped handle={TryGetPlatformHandle() is not null} windows={OperatingSystem.IsWindows()}");
             return;
         }
 

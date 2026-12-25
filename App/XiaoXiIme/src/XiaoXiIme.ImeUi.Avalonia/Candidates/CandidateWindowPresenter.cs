@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using XiaoXiIme.ImeIpc;
 using XiaoXiIme.ImeInterop;
@@ -14,7 +16,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private readonly CandidateWindowController _controller = new();
     private readonly CancellationTokenSource _shutdown = new();
     private readonly string? _statusFilePath;
-    private readonly CandidateWindow _window;
+    private CandidateWindow _window;
     private Task? _refreshTask;
     private Task<PixelRect?>? _automationQuery;
     private long _presentationVersion;
@@ -22,8 +24,111 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private readonly CandidateDiagnostics _diagnostics;
     private readonly DispatcherTimer _sample = new() { Interval = TimeSpan.FromSeconds(1) };
 
-    private void Sample(object? sender, EventArgs args) =>
-        _diagnostics.Write($"window-sample version={_presentationVersion} {CandidateNativeDiagnostics.Capture(_window)}");
+    private static readonly TimeSpan VerificationInterval = TimeSpan.FromMilliseconds(150);
+    private (uint Process, long Window)? _missedTarget;
+    private long _verifyAfter;
+    private long _retryAfter;
+    private int _attempt;
+
+    private void ResetRecovery()
+    {
+        _missedTarget = null;
+        _attempt = 0;
+        _sample.Interval = TimeSpan.FromSeconds(1);
+    }
+
+    private void Sample(object? sender, EventArgs args)
+    {
+        if (_shutdown.IsCancellationRequested || !_sample.IsEnabled) return;
+        var observation = CandidateNativeDiagnostics.Capture(_window, out var missed);
+        _diagnostics.Write($"window-sample version={_presentationVersion} {observation}");
+        if (!missed || _window.DataContext is not CandidateWindowViewState { IsVisible: true, Anchor: { } anchor } state)
+        {
+            if (_missedTarget is not null)
+            {
+                _diagnostics.Write($"recovery-check version={_presentationVersion} attempt={_attempt} missed={missed}");
+                ResetRecovery();
+            }
+            return;
+        }
+
+        var focus = GetFocusRequest();
+        if (focus.FocusWindowHandle != anchor.WindowHandle || focus.FocusProcessId != anchor.ProcessId ||
+            anchor.SessionId != state.SessionId || _host is not null && Volatile.Read(ref _refreshScheduled) != 0)
+        {
+            _diagnostics.Write($"recovery-deferred version={_presentationVersion} focus=0x{focus.FocusWindowHandle:X} pid={focus.FocusProcessId} pending={_refreshScheduled}");
+            ResetRecovery();
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        var key = (anchor.ProcessId, anchor.WindowHandle);
+        if (_missedTarget != key)
+        {
+            _missedTarget = key;
+            _attempt = 0;
+            _verifyAfter = now + 120;
+            _sample.Interval = VerificationInterval;
+            return;
+        }
+        if (now < _verifyAfter) return;
+        _verifyAfter = now + 120;
+        if (_attempt == 0)
+        {
+            _diagnostics.Phase($"recovery-raise version={_presentationVersion}");
+            _window.RaiseWithoutActivation();
+            _attempt = 1;
+            return;
+        }
+        if (_attempt == 2)
+        {
+            _diagnostics.Write($"recovery-miss-after-rebuild version={_presentationVersion}");
+            _attempt = 1;
+        }
+        if (now < _retryAfter)
+        {
+            _sample.Interval = TimeSpan.FromSeconds(1);
+            return;
+        }
+        _retryAfter = now + 15000;
+        _attempt = 2;
+        _sample.Interval = VerificationInterval;
+        RecreateWindow(state);
+    }
+
+    private void RecreateWindow(CandidateWindowViewState state)
+    {
+        var previous = _window;
+        _diagnostics.Phase($"recovery-rebuild version={_presentationVersion} session={state.SessionId} revision={state.CandidateRevision} old=0x{previous.TryGetPlatformHandle()?.Handle:X}");
+        CandidateWindow? replacement = null;
+        try
+        {
+            replacement = new CandidateWindow { DataContext = state, Position = previous.Position };
+            replacement.Diagnostic += _diagnostics.Write;
+            replacement.Show();
+            replacement.RaiseWithoutActivation();
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _diagnostics.Write($"recovery-create-failed type={error.GetType().Name} hr={error.HResult:X}");
+            replacement?.Close();
+            _attempt = 1;
+            return;
+        }
+        _window = replacement;
+        if (_host is not null)
+        {
+            previous.CandidatePressed -= SelectCandidate;
+            replacement.CandidatePressed += SelectCandidate;
+        }
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
+            ReferenceEquals(desktop.MainWindow, previous)) desktop.MainWindow = replacement;
+        previous.Diagnostic -= _diagnostics.Write;
+        previous.Close();
+        _diagnostics.Phase($"recovery-rebuilt version={_presentationVersion} {CandidateNativeDiagnostics.Capture(replacement)}");
+        if (_host is not null) ScheduleRefresh();
+    }
+
     private CandidateWindowViewState? _displayedState;
     private string _visibilityTransition = "none";
 
@@ -239,7 +344,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
             _window.Show();
         }
         _diagnostics.Phase($"raise version={version} calledShow={!wasVisible}");
-        _window.RaiseAboveTopmostTarget(targetRoot);
+        _window.RaiseWithoutActivation();
         _diagnostics.Phase($"show-result version={version} {CandidateNativeDiagnostics.Capture(_window)}");
         if (!_sample.IsEnabled) _sample.Start();
         var frameRequested = Environment.TickCount64;
@@ -391,6 +496,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private void HideWindow()
     {
         _sample.Stop();
+        ResetRecovery();
         _diagnostics.Phase($"hide version={_presentationVersion} wasVisible={_window.IsVisible}");
         if (_window.IsVisible)
         {
