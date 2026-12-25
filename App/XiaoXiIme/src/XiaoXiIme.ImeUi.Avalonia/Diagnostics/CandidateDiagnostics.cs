@@ -99,34 +99,56 @@ internal sealed class CandidateDiagnostics : IDisposable
             _entries.Writer.TryWrite(new Entry(DateTimeOffset.UtcNow, Interlocked.Increment(ref _sequence),
                 Environment.CurrentManagedThreadId, $"retention-error hr={error.HResult:X}"));
         }
+        const int maxFileBytes = 4 * 1024 * 1024;
         string? failure = null;
-        var batch = new StringBuilder();
+        var prefix = new char[128];
         while (await _entries.Reader.WaitToReadAsync().ConfigureAwait(false))
         {
-            batch.Clear();
-            var lost = Interlocked.Exchange(ref _dropped, 0);
-            if (lost != 0) batch.AppendLine($"{DateTimeOffset.UtcNow:O} stage=diagnostic-gap dropped={lost} reason={failure ?? "queue-full"}");
-            var count = 0;
-            while (count < 128 && _entries.Reader.TryRead(out var entry))
-            {
-                batch.AppendLine($"{entry.Timestamp:O} event={entry.Sequence} tid={entry.ThreadId} stage={entry.Fields.ReplaceLineEndings(" ")}");
-                count++;
-            }
+            long pending = 0;
             try
             {
                 Directory.CreateDirectory(directory);
-                if (new FileInfo(path) is { Exists: true, Length: >= 4 * 1024 * 1024 })
+                if (new FileInfo(path) is { Exists: true, Length: >= maxFileBytes })
                 {
                     File.Move(path, path + ".1", overwrite: true);
                 }
-                await File.AppendAllTextAsync(path, batch.ToString()).ConfigureAwait(false);
-                failure = null;
+
+                // StreamWriter buffers continuous input; flush before waiting for more entries.
+                await using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read,
+                    bufferSize: 1, FileOptions.Asynchronous);
+                await using var output = new StreamWriter(stream, new UTF8Encoding(false), 8192, leaveOpen: true);
+                do
+                {
+                    pending = Interlocked.Exchange(ref _dropped, 0);
+                    if (pending != 0 || failure is not null)
+                    {
+                        await output.WriteLineAsync($"{DateTimeOffset.UtcNow:O} stage=diagnostic-gap dropped={pending} reason={failure ?? "queue-full"}").ConfigureAwait(false);
+                    }
+                    while (stream.Position < maxFileBytes && _entries.Reader.TryRead(out var entry))
+                    {
+                        pending++;
+                        if (prefix.AsSpan().TryWrite($"{entry.Timestamp:O} event={entry.Sequence} tid={entry.ThreadId} stage=", out var length))
+                        {
+                            await output.WriteAsync(prefix.AsMemory(0, length)).ConfigureAwait(false);
+                            await output.WriteLineAsync(entry.Fields.ReplaceLineEndings(" ")).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            Interlocked.Increment(ref _dropped);
+                            pending--;
+                        }
+                    }
+                    await output.FlushAsync().ConfigureAwait(false);
+                    pending = 0;
+                    failure = null;
+                }
+                while (stream.Position < maxFileBytes && await _entries.Reader.WaitToReadAsync().ConfigureAwait(false));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 if (failure is null) Trace.TraceError("Candidate log unavailable: {0:X}", error.HResult);
                 failure = $"{error.GetType().Name}:0x{error.HResult:X}";
-                Interlocked.Add(ref _dropped, lost + count);
+                Interlocked.Add(ref _dropped, pending);
                 if (_stopping) return;
                 await Task.Delay(250).ConfigureAwait(false);
             }
