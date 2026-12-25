@@ -226,13 +226,25 @@ public sealed class ImeHostService : IDisposable
     /// <summary>Signals that candidate state should be read again by an in-process observer.</summary>
     public event Action? CandidateStateChanged;
 
+    /// <summary>Reports candidate routing decisions without input text. Subscribers must not block.</summary>
+    public event Action<string>? CandidateDiagnostic;
+
+    private static string InputId(ImeProcessKeyRequest request) =>
+        $"session={request.EffectiveSessionId} generation={request.Generation} seq={request.SequenceNumber}";
+
     public void Start()
     {
         try
         {
             if (_inputWorker is null)
             {
-                _ipcServer.RegisterInputEvents(input => _input.Writer.TryWrite(token => ProcessInputEventAsync(input, token)));
+                _ipcServer.RegisterInputEvents(input =>
+                {
+                    CandidateDiagnostic?.Invoke($"input-arrived {InputId(input.Request)} depth={_input.Reader.Count}");
+                    if (_input.Writer.TryWrite(token => ProcessInputEventAsync(input, token))) return true;
+                    CandidateDiagnostic?.Invoke($"input-queue-rejected {InputId(input.Request)} shutdown={_inputShutdown.IsCancellationRequested}");
+                    return false;
+                });
                 _inputWorker = Task.Run(() => DeliverInputAsync(_inputShutdown.Token));
             }
             _ipcServer.Start();
@@ -270,6 +282,7 @@ public sealed class ImeHostService : IDisposable
                 }
                 catch (Exception exception)
                 {
+                    CandidateDiagnostic?.Invoke($"input-worker-error type={exception.GetType().Name} hr={exception.HResult:X} at={exception.TargetSite?.Name}");
                     System.Diagnostics.Trace.TraceError("[ImeHost][InputWorker] {0}", exception);
                 }
             }
@@ -283,10 +296,12 @@ public sealed class ImeHostService : IDisposable
     private async Task ProcessInputEventAsync(ImeInputEvent input, CancellationToken token)
     {
         var request = input.Request;
+        CandidateDiagnostic?.Invoke($"input-dequeued {InputId(request)}");
         lock (_syncRoot)
         {
             if (_retiredTargets.Contains(request.SessionId) || request.Generation < _keyGenerations.GetValueOrDefault(request.SessionId))
             {
+                CandidateDiagnostic?.Invoke($"input-stale {InputId(request)} retired={_retiredTargets.Contains(request.SessionId)} current={_keyGenerations.GetValueOrDefault(request.SessionId)}");
                 return;
             }
             _replyPipes[request.SessionId] = (input.ReplyPipe, request.Generation);
@@ -351,7 +366,9 @@ public sealed class ImeHostService : IDisposable
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(XiaoXiImeIpcOptions.DefaultRequestTimeout);
+            CandidateDiagnostic?.Invoke($"reply-begin session={result.SessionId} generation={result.Generation} seq={result.ProcessedThroughSequence}");
             await _ipcServer.ApplyInputResultAsync(pipe, result, deadline.Token).ConfigureAwait(false);
+            CandidateDiagnostic?.Invoke($"reply-end session={result.SessionId} generation={result.Generation} seq={result.ProcessedThroughSequence}");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -360,6 +377,7 @@ public sealed class ImeHostService : IDisposable
         catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException
             or dotnetCampus.Ipc.Exceptions.IpcPeerConnectionBrokenException)
         {
+            CandidateDiagnostic?.Invoke($"reply-failed session={result.SessionId} generation={result.Generation} seq={result.ProcessedThroughSequence} type={exception.GetType().Name} hr={exception.HResult:X}");
             ClearFailedComposition(result.SessionId, result.Generation);
             System.Diagnostics.Trace.TraceError($"[ImeHost][SendResult] SessionId={result.SessionId}; Error={exception}");
         }
@@ -371,6 +389,7 @@ public sealed class ImeHostService : IDisposable
         {
             if (_keyGenerations.GetValueOrDefault(sessionId) == generation && _imeContexts.Remove(sessionId))
             {
+                CandidateDiagnostic?.Invoke($"composition-cleared session={sessionId} generation={generation}");
                 CandidateStateChanged?.Invoke();
             }
         }
@@ -390,6 +409,7 @@ public sealed class ImeHostService : IDisposable
                                                                    (request.OwnerId, out var previous) &&
                                                                request.SequenceNumber <= previous))
             {
+                CandidateDiagnostic?.Invoke($"target-rejected session={request.SessionId} seq={request.SequenceNumber} retired={_retiredTargets.Contains(request.SessionId)} missingOwner={string.IsNullOrWhiteSpace(request.OwnerId)} missingContext={string.IsNullOrWhiteSpace(request.ContextKey)} previous={_targetSequences.GetValueOrDefault(request.OwnerId ?? string.Empty)}");
                 return Task.FromResult(new ImeInputTargetUpdateResponse(false));
             }
 
@@ -432,6 +452,7 @@ public sealed class ImeHostService : IDisposable
                 }
             }
 
+            CandidateDiagnostic?.Invoke($"target-accepted session={request.SessionId} seq={request.SequenceNumber} active={request.Active} pid={request.Anchor?.ProcessId} hwnd=0x{request.Anchor?.WindowHandle:X} anchorMatches={request.Anchor?.SessionId == request.SessionId}");
             CandidateStateChanged?.Invoke();
             return Task.FromResult(new ImeInputTargetUpdateResponse(true));
         }
@@ -445,6 +466,7 @@ public sealed class ImeHostService : IDisposable
             var generation = _keyGenerations.GetValueOrDefault(sessionId);
             if (_retiredTargets.Contains(sessionId) || request.Generation < generation)
             {
+                CandidateDiagnostic?.Invoke($"key-stale {InputId(request)} retired={_retiredTargets.Contains(sessionId)} current={generation}");
                 return Task.FromResult
                 (
                     new ImeProcessKeyResponse
@@ -488,7 +510,9 @@ public sealed class ImeHostService : IDisposable
             {
                 var before = imeContext.Snapshot.Composition.Reading;
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                CandidateDiagnostic?.Invoke($"engine-begin {InputId(request)} anchor={request.Anchor?.ObservationSequence} cached={_anchors.GetValueOrDefault(sessionId)?.ObservationSequence}");
                 result = imeContext.ProcessKey(request.Key);
+                CandidateDiagnostic?.Invoke($"engine-end {InputId(request)} revision={imeContext.CandidateRevision} composing={result.Snapshot.IsComposing} candidates={result.Snapshot.Candidates.Count} handled={result.Handled} committed={result.CommitText is not null} elapsedMs={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}");
                 if (Environment.GetEnvironmentVariable("XIAOXIIME_LIFECYCLE_LOG") is not null)
                 {
                     Console.WriteLine
@@ -499,6 +523,7 @@ public sealed class ImeHostService : IDisposable
             }
             catch (Exception error)
             {
+                CandidateDiagnostic?.Invoke($"engine-error {InputId(request)} type={error.GetType().Name} hr={error.HResult:X} at={error.TargetSite?.Name}");
                 if (Environment.GetEnvironmentVariable("XIAOXIIME_LIFECYCLE_LOG") is not null)
                 {
                     Console.Error.WriteLine($"G02 key session={sessionId} key={request.Key} error={error}");
@@ -576,11 +601,19 @@ public sealed class ImeHostService : IDisposable
                 }
                 else
                 {
+                    var reason = focusWindow == 0 ? "no-focus" : matches.Length switch
+                    {
+                        0 => "no-anchor",
+                        1 => "inactive-target",
+                        _ => "ambiguous-anchors"
+                    };
+                    CandidateDiagnostic?.Invoke($"route-empty reason={reason} pid={request.FocusProcessId} hwnd=0x{focusWindow:X} matches={matches.Length} last={_lastActiveSessionId}");
                     return Task.FromResult(ImeUiState.FromSnapshot(ImeSessionSnapshot.Empty));
                 }
             }
 
             _anchors.TryGetValue(sessionId, out var anchor);
+            CandidateDiagnostic?.Invoke($"route-selected session={sessionId} pid={request.FocusProcessId} hwnd=0x{request.FocusWindowHandle:X} active={_activeTargets.ContainsValue(sessionId)} existing={_imeContexts.ContainsKey(sessionId)} observation={anchor?.ObservationSequence}");
             return Task.FromResult
             (
                 ImeUiState.FromSnapshot

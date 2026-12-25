@@ -9,8 +9,13 @@ internal static class AutomationCandidateAnchor
     private const int TextPattern2 = 10024;
     private const int EditControl = 50004;
 
-    internal static PixelRect? Read(uint processId)
+    internal static PixelRect? Read(uint processId, Action<string> report)
     {
+        PixelRect? Reject(string reason)
+        {
+            report(reason);
+            return null;
+        }
         if (!OperatingSystem.IsWindows())
         {
             return null;
@@ -20,16 +25,16 @@ internal static class AutomationCandidateAnchor
         {
             var automation = new CUIAutomation8();
             var element = automation.GetFocusedElement();
-            if (element is null || element.CurrentProcessId != processId || element.CurrentHasKeyboardFocus == 0 ||
-                element.CurrentIsOffscreen != 0 || element.CurrentIsPassword != 0)
-            {
-                return null;
-            }
+            if (element is null) return Reject("missing-element");
+            if (element.CurrentProcessId != processId) return Reject("wrong-process");
+            if (element.CurrentHasKeyboardFocus == 0) return Reject("no-keyboard-focus");
+            if (element.CurrentIsOffscreen != 0) return Reject("offscreen");
+            if (element.CurrentIsPassword != 0) return Reject("protected");
 
             var rect = element.CurrentBoundingRectangle;
             if (rect.right <= rect.left || rect.bottom <= rect.top)
             {
-                return null;
+                return Reject("empty-bounds");
             }
 
             var bounds = new PixelRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
@@ -39,7 +44,7 @@ internal static class AutomationCandidateAnchor
                 var caret = text.GetCaretRange(out var active);
                 if (active == 0 || caret is null)
                 {
-                    return null;
+                    return Reject("no-active-caret");
                 }
 
                 result = CandidateWindowPlacement.ResolveCaret(bounds, caret.GetBoundingRectangles());
@@ -62,12 +67,13 @@ internal static class AutomationCandidateAnchor
                 result = bounds;
             }
             var current = automation.GetFocusedElement();
-            return current is not null && automation.CompareElements(element, current) != 0 ? result : null;
+            if (current is null || automation.CompareElements(element, current) == 0) return Reject("focus-changed");
+            return result ?? Reject("no-geometry");
         }
         catch (Exception error) when (error is COMException or InvalidCastException or UnauthorizedAccessException)
         {
             System.Diagnostics.Trace.TraceWarning("UI Automation anchor unavailable: {0}", error.HResult);
-            return null;
+            return Reject($"{error.GetType().Name}:0x{error.HResult:X}");
         }
     }
 }

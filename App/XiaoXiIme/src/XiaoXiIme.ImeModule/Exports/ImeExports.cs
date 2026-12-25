@@ -211,6 +211,7 @@ public static unsafe class ImeExports
 
             if (capsLock)
             {
+                if (!isKeyUp) ImeLifecycleDiagnostics.RecordFocusEvent("key-route", $"himc=0x{inputContext:X} reason=caps-lock handled=False");
                 return false;
             }
 
@@ -240,6 +241,10 @@ public static unsafe class ImeExports
             if (traceDigit)
             {
                 ImeLifecycleDiagnostics.RecordDigitRoute(himc, classification, handled, route);
+            }
+            else
+            {
+                ImeLifecycleDiagnostics.RecordFocusEvent("key-route", $"himc=0x{inputContext:X} session={route.Session} reason={route.Reason} composing={route.LocalComposing} pending={route.Pending} handled={handled}");
             }
             ImeKeystrokeDiagnostics.RecordImeProcessKey(normalizedVirtualKey, handled);
             if (normalizedVirtualKey == 0x20)

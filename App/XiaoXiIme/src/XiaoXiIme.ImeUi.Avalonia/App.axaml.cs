@@ -98,6 +98,8 @@ public sealed partial class App : Application
         }
         else if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var diagnostics = new CandidateDiagnostics();
+            diagnostics.Phase("startup-settings");
             ProductValidationBounds.Start(desktop);
             var args = desktop.Args ?? [];
             var openSettings = args.Contains("--settings", StringComparer.Ordinal);
@@ -110,6 +112,7 @@ public sealed partial class App : Application
             {
                 Program.TraceStartup($"Loading engine and dictionaries; server={options.ServerName}");
             }
+            diagnostics.Phase($"startup-engine serve={serve}");
             var host = serve ? new ImeHostService
             (
                 options, productSettingsPath: validationSettingsPath,
@@ -117,8 +120,11 @@ public sealed partial class App : Application
             ) : null;
             if (host is not null)
             {
+                host.CandidateDiagnostic += diagnostics.Write;
+                diagnostics.Phase("startup-ipc");
                 Program.TraceStartup("Starting IPC listener");
                 host.Start();
+                diagnostics.Phase("ipc-ready");
                 Program.TraceStartup("IPC listener started");
             }
             desktop.Exit += (_, _) => host?.Dispose();
@@ -150,10 +156,11 @@ public sealed partial class App : Application
                 product.OpenSettings();
             }
 
+            diagnostics.Phase("startup-window");
             var window = new CandidateWindow();
             var presenter = host is null
-                ? new CandidateWindowPresenter(window, new XiaoXiImeIpcClient(options), statusFilePath)
-                : new CandidateWindowPresenter(window, host, statusFilePath);
+                ? new CandidateWindowPresenter(window, new XiaoXiImeIpcClient(options), statusFilePath, diagnostics)
+                : new CandidateWindowPresenter(window, host, statusFilePath, diagnostics);
 
             desktop.MainWindow = window;
             desktop.ShutdownMode = global::Avalonia.Controls.ShutdownMode.OnExplicitShutdown;

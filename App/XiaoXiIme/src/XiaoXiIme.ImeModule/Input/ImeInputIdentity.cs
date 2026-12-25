@@ -28,6 +28,7 @@ internal static class ImeInputIdentity
         var pointer = accessor.LockInputContext(himc);
         if (pointer == 0)
         {
+            ImeFocusDiagnostics.Record("identity-failed", $"step=lock-context himc=0x{himc.Value:X}");
             throw new InvalidOperationException();
         }
 
@@ -37,6 +38,7 @@ internal static class ImeInputIdentity
             var handle = accessor.ResizePrivateData(context->HPrivate, (uint)sizeof(ImePrivateData));
             if (handle == 0)
             {
+                ImeFocusDiagnostics.Record("identity-failed", $"step=resize-private himc=0x{himc.Value:X}");
                 throw new InvalidOperationException();
             }
 
@@ -44,6 +46,7 @@ internal static class ImeInputIdentity
             var data = (ImePrivateData*)accessor.LockPrivateData(handle);
             if (data == null)
             {
+                ImeFocusDiagnostics.Record("identity-failed", $"step=lock-private himc=0x{himc.Value:X}");
                 throw new InvalidOperationException();
             }
 
@@ -70,6 +73,8 @@ internal static class ImeInputIdentity
                 windowIdentity = (nint)Interlocked.Increment(ref s_windowIdentity);
                 if (!SetProp(window, WindowProperty, windowIdentity))
                 {
+                    var error = Marshal.GetLastPInvokeError();
+                    ImeFocusDiagnostics.Record("identity-failed", $"step=set-prop himc=0x{himc.Value:X} hwnd=0x{window:X} error={error}");
                     throw new InvalidOperationException();
                 }
             }
@@ -132,7 +137,7 @@ internal static class ImeInputIdentity
     [DllImport("user32.dll", EntryPoint = "GetPropW", CharSet = CharSet.Unicode)]
     private static extern nint GetProp(nint window, string name);
 
-    [DllImport("user32.dll", EntryPoint = "SetPropW", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", EntryPoint = "SetPropW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetProp(nint window, string name, nint value);
 }

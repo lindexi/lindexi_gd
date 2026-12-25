@@ -20,6 +20,7 @@ public static class CandidateWindowStateMapper
                 CompositionText = showReading ? uiState.Composition.Reading : uiState.Composition.DisplayText,
                 Anchor = uiState.Anchor,
                 SessionId = uiState.SessionId,
+                CandidateRevision = uiState.CandidateRevision,
                 GuidelineText = uiState.Guideline.Text,
                 AnchorX = uiState.AnchorX,
                 AnchorY = uiState.AnchorY,
