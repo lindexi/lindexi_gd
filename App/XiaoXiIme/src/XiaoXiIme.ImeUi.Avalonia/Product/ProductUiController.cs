@@ -17,6 +17,7 @@ internal sealed class ProductUiController : IDisposable
 {
     private readonly XiaoXiImeIpcClient _client;
     private readonly bool _controlsDemandStart;
+    private readonly CandidateDiagnostics? _diagnostics;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _modeTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly StatusBarWindow _bar;
@@ -30,8 +31,10 @@ internal sealed class ProductUiController : IDisposable
     private ImeSaveProductSettingsRequest? _uncertain;
     private ProductSettingsWindow? _uncertainWindow;
 
-    internal ProductUiController(XiaoXiImeIpcOptions options, bool controlsDemandStart)
+    internal ProductUiController(XiaoXiImeIpcOptions options, bool controlsDemandStart, CandidateDiagnostics? diagnostics)
     {
+        if (controlsDemandStart) ArgumentNullException.ThrowIfNull(diagnostics);
+        _diagnostics = diagnostics;
         _client = new(options);
         _controlsDemandStart = controlsDemandStart;
         _bar = new(this);
@@ -297,7 +300,7 @@ internal sealed class ProductUiController : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException
                                       or Win32Exception or InvalidOperationException)
         {
-            Trace.TraceError("IME restart: {0}", error);
+            _diagnostics?.WriteError("product-restart-failed", error);
         }
     }
 
@@ -324,7 +327,7 @@ internal sealed class ProductUiController : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException
                                       or Win32Exception or InvalidOperationException)
         {
-            Trace.TraceError("Force exit: {0}", error);
+            _diagnostics?.WriteError("product-force-exit-failed", error);
             MessageBox(owner, ProductResources.Text("ForceExitFailed"), ProductResources.Text("ForceExit"), 0x10);
         }
     }
