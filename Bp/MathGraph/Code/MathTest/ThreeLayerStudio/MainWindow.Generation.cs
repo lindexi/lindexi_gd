@@ -4,10 +4,10 @@ namespace GraphStudio;
 
 public partial class MainWindow
 {
-    internal void Generate(int m, int n, string input, string output)
+    internal void Generate(int m, int n, string input, string output, bool[,] orientation)
     {
         double height = Math.Max(500, (m + n - 1) * 76);
-        ThreeLayerGraph.Create(_session.Document, m, n, input, output, height);
+        ThreeLayerGraph.Create(_session.Document, m, n, input, output, height, orientation);
         LoadDocument();
         MarkChanged();
         Loaded += (_, _) =>
@@ -24,9 +24,8 @@ public partial class MainWindow
 
 internal static class ThreeLayerGraph
 {
-    internal static void Create(GraphDocument document, int m, int n, string input, string output, double height)
+    internal static void Create(GraphDocument document, int m, int n, string input, string output, double height, bool[,] orientation)
     {
-        bool[,] orientation = EdgeOrientation.Solve(m, n);
         Vertex[] Column(int count, int x) => Enumerable.Range(0, count)
             .Select(i => document.AddVertex(new Point(x, height * (i + 0.5) / count))).ToArray();
 

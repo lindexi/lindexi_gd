@@ -2,59 +2,103 @@ namespace GraphStudio;
 
 internal static class EdgeOrientation
 {
-    // 行是首、末层的点，列是中层的点。true 表示外围点指向中层点。
-    internal static bool[,] Solve(int m, int n)
+    // 外围点为行，中层点为列。1 表示外围点指向中层点。
+    internal static IEnumerable<bool[,]> Enumerate(int m, int n, CancellationToken token)
     {
-        int rows = m + n, columns = rows - 1;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(m);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(n);
+        int rows = checked(m + n), width = rows - 1;
         int low = Math.Min(m, n), high = Math.Max(m, n);
-        // 两种行和只相差 high-low，故只需记录选择较大行和的次数。
-        // 末层有一个外部输出，内部行和需减一。
-        var cost = new int[rows + 1, rows + 1];
-        var larger = new bool[rows + 1, rows + 1];
-        for (int i = 0; i < rows; i++)
-        {
-            for (int k = 0; k <= i + 1; k++)
-            {
-                int offset = i < m ? 0 : 1;
-                int small = k <= i ? cost[i, k] + Math.Abs(2 * (low - offset) - columns) : int.MaxValue;
-                int big = k > 0 ? cost[i, k - 1] + Math.Abs(2 * (high - offset) - columns) : int.MaxValue;
-                cost[i + 1, k] = Math.Min(small, big);
-                larger[i + 1, k] = big < small;
-            }
-        }
+        var matrix = new string[rows];
+        var degrees = new int[width];
+        return Visit(0, Enumerable.Repeat(string.Empty, width).ToArray());
 
-        // 行和总计必须等于列和总计。优先选择外围各点内边方向最均衡的方案。
-        foreach (int k in Enumerable.Range(0, rows + 1).OrderBy(k => cost[rows, k]))
+        IEnumerable<bool[,]> Visit(int row, string[] columns)
         {
-            int extra = low + k * (high - low) - n;
-            if (high != low && (extra < 0 || extra % (high - low) != 0)) continue;
-            int highColumns = high == low ? 0 : extra / (high - low);
-            if (highColumns > columns) continue;
-            int[] targets = new int[rows];
-            int count = k;
-            for (int i = rows - 1; i >= 0; i--)
+            token.ThrowIfCancellationRequested();
+            if (row == rows)
             {
-                bool big = larger[i + 1, count];
-                targets[i] = (big ? high : low) - (i < m ? 0 : 1);
-                if (big) count--;
+                var result = new bool[rows, width];
+                for (int i = 0; i < rows; i++)
+                    for (int j = 0; j < width; j++)
+                        result[i, j] = matrix[i][j] == '1';
+                yield return result;
+                yield break;
             }
 
-            int[] remaining = Enumerable.Range(0, columns).Select(j => j < highColumns ? high : low).ToArray();
-            var result = new bool[rows, columns];
-            // 二部图 Havel-Hakimi：优先填剩余需求最大的列，同需求时循环错开。
-            for (int i = 0; i < rows; i++)
+            int offset = row < m ? 0 : 1;
+            int left = rows - row - 1;
+            var bits = new char[width];
+            foreach (var pattern in Patterns(0, 0))
             {
-                int start = i * targets[i] % columns;
-                var order = Enumerable.Range(0, columns).OrderByDescending(j => remaining[j])
-                    .ThenBy(j => (j - start + columns) % columns).Take(targets[i]).ToArray();
-                foreach (int j in order)
+                if (row != 0 && row != m && string.CompareOrdinal(matrix[row - 1], pattern) > 0) continue;
+                matrix[row] = pattern;
+                if (!IsCanonical(matrix, row + 1, m, width, token)) continue;
+                var next = new string[width];
+                for (int j = 0; j < width; j++)
                 {
-                    result[i, j] = true;
-                    remaining[j]--;
+                    degrees[j] += pattern[j] - '0';
+                    next[j] = columns[j] + pattern[j];
+                }
+                foreach (var result in Visit(row + 1, next)) yield return result;
+                for (int j = 0; j < width; j++) degrees[j] -= pattern[j] - '0';
+            }
+
+            IEnumerable<string> Patterns(int j, int ones)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!CanReach(ones + offset, width - j)) yield break;
+                if (j == width)
+                {
+                    yield return new string(bits);
+                    yield break;
+                }
+                // 已处理行上相同的列可以互换，组内只生成先 0 后 1 的排列。
+                int first = j > 0 && columns[j] == columns[j - 1] ? bits[j - 1] - '0' : 0;
+                for (int bit = first; bit <= 1; bit++)
+                {
+                    if (!CanReach(degrees[j] + bit, left)) continue;
+                    bits[j] = (char)('0' + bit);
+                    foreach (var pattern in Patterns(j + 1, ones + bit)) yield return pattern;
                 }
             }
-            if (remaining.All(value => value == 0)) return result;
         }
-        throw new InvalidOperationException(Strings.Get("InvalidDocument"));
+
+        bool CanReach(int total, int free) => (total <= low && low <= total + free) ||
+                                               (total <= high && high <= total + free);
+    }
+
+    // 每个前缀只保留同层行置换、任意列置换下字典序最小的矩阵。
+    // 若前缀可以变小，保持后续行的位置不变也能使整张图变小。
+    private static bool IsCanonical(string[] matrix, int count, int m, int width, CancellationToken token)
+    {
+        var used = new bool[count];
+        return !HasSmaller(0, Enumerable.Repeat(string.Empty, width).ToArray());
+
+        bool HasSmaller(int depth, string[] prefixes)
+        {
+            if (depth == count) return false;
+            string? previous = null;
+            for (int i = depth < m ? 0 : m; i < (depth < m ? Math.Min(m, count) : count); i++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (used[i] || matrix[i] == previous) continue;
+                previous = matrix[i];
+                var next = new string[width];
+                for (int j = 0; j < width; j++) next[j] = prefixes[j] + matrix[i][j];
+                // 固定行顺序时，按列前缀排序就得到最小表示。
+                var sorted = (string[])next.Clone();
+                Array.Sort(sorted, StringComparer.Ordinal);
+                int comparison = 0;
+                for (int j = 0; j < width && comparison == 0; j++)
+                    comparison = sorted[j][depth] - matrix[depth][j];
+                if (comparison < 0) return true;
+                if (comparison > 0) continue;
+                used[i] = true;
+                if (HasSmaller(depth + 1, next)) return true;
+                used[i] = false;
+            }
+            return false;
+        }
     }
 }

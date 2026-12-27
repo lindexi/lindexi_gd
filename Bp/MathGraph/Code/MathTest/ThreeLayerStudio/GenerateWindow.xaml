@@ -2,6 +2,11 @@
   <Window.Resources>
     <sys:String xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="Input">输入{0}</sys:String>
     <sys:String xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="Output">输出{0}</sys:String>
+    <sys:String xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="GraphName">{0} 入 {1} 出 · 非同构图 #{2}</sys:String>
+    <sys:String xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="Progress">正在枚举，已找到 {0} 种</sys:String>
+    <sys:String xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="Finished">枚举完成，共 {0} 种非同构图</sys:String>
+    <sys:String xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="Stopped">已停止，已找到 {0} 种（未完成枚举）</sys:String>
+    <sys:String xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="Continue">已打开 {0} 张图。继续打开下一批（最多 {1} 张）吗？</sys:String>
   </Window.Resources>
   <StackPanel Margin="24">
     <TextBlock Text="生成三层回连图" FontSize="21" />
@@ -14,6 +19,13 @@
     <TextBlock Text="浅蓝为正向点，浅紫粗边为翻转点，灰色为外部端口。" TextWrapping="Wrap" Margin="0,6,0,0" />
     <TextBlock Text="M 与 N 相等时，内部点统一使用浅蓝色。" Margin="0,6,0,20" />
     <TextBlock Name="CapacityError" Visibility="Collapsed" Foreground="OrangeRed" TextWrapping="Wrap" Text="该图的边数超出 .NET 单个集合的容量。" />
-    <Button IsDefault="True" Click="Generate" Padding="12,7" HorizontalAlignment="Stretch">在新窗口中生成图</Button>
+    <TextBlock Text="忽略同层节点及端口编号，保留箭头方向。" Margin="0,0,0,8" />
+    <DockPanel>
+      <Button Name="StopButton" DockPanel.Dock="Right" Click="Stop" IsEnabled="False" Padding="12,7" Margin="8,0,0,0">停止</Button>
+      <Button Name="GenerateButton" IsDefault="True" Click="Generate" Padding="12,7">枚举非同构图并分别打开</Button>
+    </DockPanel>
+    <TextBlock Name="Status" Margin="0,10,0,6" />
+    <ListBox Name="Results" Height="156" DisplayMemberPath="Name" MouseDoubleClick="OpenSelected" ToolTip="双击切换到对应窗口，已关闭的图将重新生成。" />
+    <Button Click="ExitProcess" Margin="0,16,0,0" Padding="12,7" ToolTip="立即关闭本进程的所有窗口，丢弃未保存的更改。">退出进程（不保存）</Button>
   </StackPanel>
 </Window>
