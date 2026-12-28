@@ -111,8 +111,46 @@ internal static class Program
         await DragAsync(canvas, new Point(110, 263), new Point(510, 355));
         Check("deleted vertex leaves no incident edges", Count(1, 0));
 
+        await VerifyObjectsAsync(window, canvas, new Point(153, 310));
+
         FrameworkElement Tool(string key) => Descendants(window).OfType<RadioButton>().Single(button => AutomationProperties.GetAutomationId(button) == key);
         bool Count(int vertices, int edges) => Texts(window).Contains($"{vertices} 个顶点 · {edges} 条边");
+    }
+
+    private static async Task VerifyObjectsAsync(MainWindow window, FrameworkElement canvas, Point parent)
+    {
+        FrameworkElement Control(string id) => Descendants(window).OfType<FrameworkElement>()
+            .Single(element => AutomationProperties.GetAutomationId(element) == id);
+
+        await ClickAsync(Control("ConvertContainer"));
+        await ClickAsync(Control("DashedBorder"));
+        Check("container conversion keeps editable border style", ((CheckBox)Control("DashedBorder")).IsChecked == true);
+
+        var outside = new Point(400, 380);
+        var inside = parent + new Vector(50, 32);
+        await ClickAsync(Control("Vertex"));
+        await ClickAsync(canvas, outside);
+        await ClickAsync(Control("Select"));
+        await DragAsync(canvas, outside, inside);
+        await ClickAsync(canvas, parent + new Vector(-126, -78));
+        await ClickAsync(canvas, inside);
+        Check("closed container hides dropped member", Texts(window).Any(text => text.Contains("接下来：", StringComparison.Ordinal)));
+        await ClickAsync(canvas, parent + new Vector(0, 18));
+        await ClickAsync(canvas, inside);
+        Check("reopening restores dropped member selection", Texts(window).Contains("1 个顶点 · 0 条边"));
+
+        await ClickAsync(Control("TextTool"));
+        await ClickAsync(canvas, new Point(475, 290));
+        SendKey(0x47);
+        SendKey(0x0D);
+        await PauseAsync();
+        Check("in-place text commits as a document object", Texts(window).Contains("0 个顶点 · 0 条边 · 1 段文本"));
+        await ClickAsync(Control("Undo"));
+        Check("undo removes newly typed text in one step", !Texts(window).Contains("0 个顶点 · 0 条边 · 1 段文本"));
+        await ClickAsync(Control("Redo"));
+        await ClickAsync(Control("Select"));
+        await ClickAsync(canvas, new Point(480, 300));
+        Check("redo restores selectable text", Texts(window).Contains("0 个顶点 · 0 条边 · 1 段文本"));
     }
 
     private static async Task VerifyAlignmentAsync(FrameworkElement canvas, Point start)

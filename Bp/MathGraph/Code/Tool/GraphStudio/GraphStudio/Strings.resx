@@ -46,4 +46,15 @@
   <data name="Preview"><value>接下来：{0}、{1}、{2}</value></data>
   <data name="RestartPreview"><value>重新开始后：{0}、{1}、{2}</value></data>
   <data name="InvalidName"><value>使用同为大写或小写的英文字母，或以数字结尾的名称。</value></data>
+  <data name="Undo"><value>撤销</value></data>
+  <data name="Redo"><value>重做</value></data>
+  <data name="TextTool"><value>自由文本</value></data>
+  <data name="EditText"><value>编辑文字</value></data>
+  <data name="TextColor"><value>字色</value></data>
+  <data name="CountWithText"><value>{0} 个顶点 · {1} 条边 · {2} 段文本</value></data>
+  <data name="ConvertContainer"><value>转为超点</value></data>
+  <data name="DashedBorder"><value>虚线边框</value></data>
+  <data name="DashedLine"><value>虚线</value></data>
+  <data name="InvalidParent"><value>顶点的超点归属无效或形成循环：{0}</value></data>
+  <data name="InvalidText"><value>自由文本的标识、位置、内容或字号无效：{0}</value></data>
 </root>

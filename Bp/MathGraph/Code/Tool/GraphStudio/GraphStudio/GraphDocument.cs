@@ -17,14 +17,22 @@ internal sealed record Naming(bool Enabled, string Start, string Index)
     }
 }
 
-internal sealed record Vertex(Guid Id, double X, double Y, string Text, double FontSize, uint Fill, bool HasBorder, uint Border, double BorderWidth)
+internal sealed record Container(double Width, double Height, bool Collapsed = false);
+
+internal sealed record Vertex(Guid Id, double X, double Y, string Text, double FontSize, uint Fill, bool HasBorder, uint Border, double BorderWidth,
+    Guid? Parent = null, Container? Container = null, bool Dashed = false)
 {
     internal Point Position => new(X, Y);
 }
 
-internal sealed record Edge(Guid Id, Guid From, Guid To, bool Directed, string Text, double FontSize, uint Color, double Width);
+internal sealed record Edge(Guid Id, Guid From, Guid To, bool Directed, string Text, double FontSize, uint Color, double Width, bool Dashed = false);
 
-internal sealed record GraphData(int Version, Naming Naming, Vertex[] Vertices, Edge[] Edges);
+internal sealed record CanvasText(Guid Id, double X, double Y, string Text, double FontSize, uint Color)
+{
+    internal Point Position => new(X, Y);
+}
+
+internal sealed record GraphData(int Version, Naming Naming, Vertex[] Vertices, Edge[] Edges, CanvasText[]? Texts = null);
 
 internal sealed class GraphDocument
 {
@@ -33,7 +41,28 @@ internal sealed class GraphDocument
 
     internal IReadOnlyDictionary<Guid, Vertex> Vertices => _vertices;
     internal IReadOnlyDictionary<Guid, Edge> Edges => _edges;
+    private readonly Dictionary<Guid, CanvasText> _texts = [];
+    internal IReadOnlyDictionary<Guid, CanvasText> Texts => _texts;
     internal Naming Naming { get; private set; } = Naming.Default;
+
+    internal CanvasText AddText(Point position, string value)
+    {
+        var text = new CanvasText(Guid.NewGuid(), position.X, position.Y, value, 16, 0xFF142439);
+        _texts.Add(text.Id, text);
+        return text;
+    }
+
+    internal bool Replace(CanvasText text)
+    {
+        if (_texts[text.Id] == text) return false;
+        _texts[text.Id] = text;
+        return true;
+    }
+
+    internal IEnumerable<Guid> Ancestors(Vertex vertex)
+    {
+        for (var parent = vertex.Parent; parent is Guid id; parent = _vertices[id].Parent) yield return id;
+    }
 
     internal Vertex AddVertex(Point position)
     {
@@ -59,11 +88,13 @@ internal sealed class GraphDocument
 
     internal bool Delete(HashSet<Guid> ids)
     {
+        var removed = _vertices.Values.Where(v => ids.Contains(v.Id) || Ancestors(v).Any(ids.Contains)).Select(v => v.Id).ToHashSet();
         bool changed = false;
         foreach (var edge in _edges.Values)
-            if (ids.Contains(edge.Id) || ids.Contains(edge.From) || ids.Contains(edge.To))
+            if (ids.Contains(edge.Id) || removed.Contains(edge.From) || removed.Contains(edge.To))
                 changed |= _edges.Remove(edge.Id);
-        foreach (var id in ids) changed |= _vertices.Remove(id);
+        foreach (var id in removed) changed |= _vertices.Remove(id);
+        foreach (var id in ids) changed |= _texts.Remove(id);
         return changed;
     }
 
@@ -90,19 +121,34 @@ internal sealed class GraphDocument
         return true;
     }
 
-    internal GraphData Snapshot() => new(1, Naming, _vertices.Values.ToArray(), _edges.Values.ToArray());
+    internal GraphData Snapshot() => new(2, Naming, _vertices.Values.ToArray(), _edges.Values.ToArray(), _texts.Values.ToArray());
 
     internal static GraphDocument Restore(GraphData? data)
     {
-        if (data is null || data.Version != 1 || data.Naming is null || !data.Naming.TryRead(out _, out _) || data.Vertices is null || data.Edges is null)
+        if (data is null || data.Version is not (1 or 2) || data.Naming is null || !data.Naming.TryRead(out _, out _) || data.Vertices is null || data.Edges is null)
             throw new InvalidDataException(Strings.Get("InvalidDocument"));
 
         var document = new GraphDocument { Naming = data.Naming };
         foreach (var vertex in data.Vertices)
         {
             if (vertex is null || vertex.Id == Guid.Empty || !ValidPosition(vertex.Position) ||
-                vertex.Text is null || !ValidFont(vertex.FontSize) || !ValidWidth(vertex.BorderWidth) || !document._vertices.TryAdd(vertex.Id, vertex))
+                vertex.Text is null || (vertex.Container is Container c && (!ValidSize(c.Width, c.Height))) || !ValidFont(vertex.FontSize) || !ValidWidth(vertex.BorderWidth) || !document._vertices.TryAdd(vertex.Id, vertex))
                 throw new InvalidDataException(Strings.Format("InvalidVertex", vertex?.Id));
+        }
+
+        var validated = new HashSet<Guid>();
+        foreach (var vertex in data.Vertices)
+        {
+            var chain = new HashSet<Guid>();
+            for (var current = vertex; !validated.Contains(current.Id);)
+            {
+                if (!chain.Add(current.Id)) throw new InvalidDataException(Strings.Format("InvalidParent", vertex.Id));
+                if (current.Parent is not Guid parent) break;
+                if (!document._vertices.TryGetValue(parent, out var next) || next.Container is null)
+                    throw new InvalidDataException(Strings.Format("InvalidParent", current.Id));
+                current = next;
+            }
+            validated.UnionWith(chain);
         }
 
         foreach (var edge in data.Edges)
@@ -113,8 +159,17 @@ internal sealed class GraphDocument
                 throw new InvalidDataException(Strings.Format("InvalidEdge", edge?.Id));
         }
 
+        foreach (var text in data.Texts ?? [])
+        {
+            if (text is null || text.Id == Guid.Empty || !ValidPosition(text.Position) || string.IsNullOrWhiteSpace(text.Text) ||
+                !ValidFont(text.FontSize) || document._vertices.ContainsKey(text.Id) || document._edges.ContainsKey(text.Id) ||
+                !document._texts.TryAdd(text.Id, text)) throw new InvalidDataException(Strings.Format("InvalidText", text?.Id));
+        }
         return document;
     }
+
+    internal static bool ValidSize(double width, double height) => width >= 64 && height >= 56 &&
+        ValidPosition(new Point(width, height));
 
     // The position must support one-unit geometry offsets on both axes.
     internal static bool ValidPosition(Point point) =>

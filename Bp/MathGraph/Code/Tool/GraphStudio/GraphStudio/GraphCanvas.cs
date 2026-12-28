@@ -5,11 +5,11 @@ using System.Windows.Media;
 
 namespace GraphStudio;
 
-internal enum GraphTool { Select, Vertex, Directed, Undirected }
+internal enum GraphTool { Select, Vertex, Directed, Undirected, Text }
 
-internal sealed class GraphCanvas : FrameworkElement
+internal sealed partial class GraphCanvas : FrameworkElement
 {
-    private enum Gesture { None, Pan, Box, Move, Connect }
+    private enum Gesture { None, Pan, Box, Move, Connect, Resize }
 
     private static readonly Brush Accent = BrushFor(0xFF0078D4);
     private static readonly Brush TextInk = BrushFor(0xFF142439);
@@ -54,21 +54,27 @@ internal sealed class GraphCanvas : FrameworkElement
         }
     }
 
-    internal void Load(GraphDocument document)
+    internal void Load(GraphDocument document, bool resetView = true)
     {
         EndGesture();
         Document = document;
-        View = new();
-        RebuildPaths();
-        SetSelection([]);
+        if (resetView) View = new();
+        RefreshProjection();
+        if (resetView) SetSelection([]);
+        else PruneSelection();
     }
 
-    internal void Refresh() => RebuildPaths();
+    internal void Refresh() => RefreshProjection();
 
-    private void RebuildPaths()
+    private void RefreshProjection()
     {
+        _projection = new GraphProjection(Document);
         _paths.Clear();
-        foreach (var group in Document.Edges.Values.GroupBy(GraphGeometry.Pair))
+        var projected = Document.Edges.Values.Select(edge => edge with
+        {
+            From = _projection.Endpoint(edge.From).Id, To = _projection.Endpoint(edge.To).Id
+        });
+        foreach (var group in projected.Where(edge => edge.From != edge.To).GroupBy(GraphGeometry.Pair))
         {
             var first = Document.Vertices[group.Key.Item1];
             var second = Document.Vertices[group.Key.Item2];
@@ -89,12 +95,13 @@ internal sealed class GraphCanvas : FrameworkElement
     {
         drawing.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         drawing.PushTransform(new MatrixTransform(View.Matrix));
-        foreach (var edge in Document.Edges.Values)
+        DrawContainers(drawing);
+        foreach (var (pathId, path) in _paths)
         {
-            var path = _paths[edge.Id];
+            var edge = Document.Edges[pathId];
             var color = BrushFor(edge.Color);
             if (Selection.Contains(edge.Id)) drawing.DrawGeometry(null, new Pen(Accent, edge.Width + 4), path.Line);
-            drawing.DrawGeometry(null, new Pen(color, edge.Width), path.Line);
+            drawing.DrawGeometry(null, Stroke(color, edge.Width, edge.Dashed), path.Line);
             if (path.Arrow is not null) drawing.DrawGeometry(color, Selection.Contains(edge.Id) ? new Pen(Accent, 1) : null, path.Arrow);
         }
 
@@ -113,11 +120,12 @@ internal sealed class GraphCanvas : FrameworkElement
             else drawing.DrawLine(new Pen(Accent, 2) { DashStyle = DashStyles.Dash }, start.Position, end);
         }
 
-        foreach (var edge in Document.Edges.Values)
+        foreach (var (edgeId, edgePath) in _paths)
         {
+            var edge = Document.Edges[edgeId];
             if (edge.Text.Length == 0) continue;
             var text = Format(edge.Text, edge.FontSize);
-            var label = _paths[edge.Id].Label;
+            var label = edgePath.Label;
             var origin = new Point(label.X - text.Width / 2, label.Y - text.Height / 2);
             var bounds = new Rect(origin, new Size(text.Width, text.Height));
             bounds.Inflate(3, 1);
@@ -125,14 +133,15 @@ internal sealed class GraphCanvas : FrameworkElement
             drawing.DrawText(text, origin);
         }
 
-        foreach (var vertex in Document.Vertices.Values)
+        foreach (var vertex in _projection.Visible)
         {
+            if (GraphGeometry.IsExpanded(vertex)) continue;
             double radius = GraphGeometry.Radius;
             if (Selection.Contains(vertex.Id) || target?.Id == vertex.Id)
                 drawing.DrawEllipse(null, new Pen(Accent, 2), vertex.Position,
                     radius + (vertex.HasBorder ? vertex.BorderWidth / 2 : 0) + 3,
                     radius + (vertex.HasBorder ? vertex.BorderWidth / 2 : 0) + 3);
-            drawing.DrawEllipse(BrushFor(vertex.Fill), vertex.HasBorder ? new Pen(BrushFor(vertex.Border), vertex.BorderWidth) : null,
+            drawing.DrawEllipse(BrushFor(vertex.Fill), vertex.HasBorder ? Stroke(BrushFor(vertex.Border), vertex.BorderWidth, vertex.Dashed) : null,
                 vertex.Position, radius, radius);
             if (vertex.Text.Length != 0)
             {
@@ -141,6 +150,7 @@ internal sealed class GraphCanvas : FrameworkElement
                 drawing.DrawText(text, new Point(vertex.X - text.Width / 2, vertex.Y - text.Height / 2));
             }
         }
+        DrawCanvasObjects(drawing, target);
         drawing.Pop();
         DrawAlignmentGuides(drawing);
         if (_gesture == Gesture.Box && _dragged)
@@ -222,19 +232,11 @@ internal sealed class GraphCanvas : FrameworkElement
             case GraphTool.Undirected:
                 if (vertex is not null && Begin(Gesture.Connect)) _origin = vertex.Id;
                 break;
+            case GraphTool.Text:
+                if (GraphDocument.ValidPosition(position)) TextRequested?.Invoke(position);
+                break;
             default:
-                if (vertex is not null)
-                {
-                    if (!Selection.Contains(vertex.Id)) SetSelection([vertex.Id]);
-                    if (Begin(Gesture.Move))
-                    {
-                        _origin = vertex.Id;
-                        foreach (var id in Selection)
-                            if (Document.Vertices.TryGetValue(id, out var selected)) _moving.Add(id, selected);
-                    }
-                }
-                else if (HitEdge(position) is Guid edge) SetSelection([edge]);
-                else Begin(Gesture.Box);
+                SelectAt(position, vertex, e.ClickCount);
                 break;
         }
     }
@@ -253,8 +255,11 @@ internal sealed class GraphCanvas : FrameworkElement
             case Gesture.Pan:
                 View.Pan(delta, RenderSize);
                 break;
-            case Gesture.Move when _dragged && _origin is Guid anchor:
-                MoveVertices(_moving[anchor], distance / View.Scale, Keyboard.IsKeyDown(Key.LeftAlt) || Keyboard.IsKeyDown(Key.RightAlt));
+            case Gesture.Move when _dragged:
+                MoveObjects(distance / View.Scale, Keyboard.IsKeyDown(Key.LeftAlt) || Keyboard.IsKeyDown(Key.RightAlt));
+                break;
+            case Gesture.Resize when _dragged:
+                ResizeContainer(distance / View.Scale);
                 break;
         }
         InvalidateVisual();
@@ -267,12 +272,14 @@ internal sealed class GraphCanvas : FrameworkElement
         return true;
     }
 
-    private void MoveVertices(Vertex anchor, Vector freeShift, bool bypass)
+    private void MoveObjects(Vector freeShift, bool bypass)
     {
-        var alignment = VertexAlignment.Resolve(anchor, freeShift, _moving, Document, View, RenderSize, bypass);
+        Vertex? anchor = _origin is Guid id ? _moving[id] : null;
+        var alignment = anchor is null ? new VertexAlignment.Result(default, freeShift, null, null) :
+            VertexAlignment.Resolve(anchor, freeShift, _moving, Document, View, RenderSize, bypass, _projection);
         // Use the reference coordinates directly for the anchor: subtracting
         // and re-adding a large origin can round away the exact alignment.
-        Point Destination(Vertex vertex) => vertex.Id == anchor.Id ? alignment.Anchor : vertex.Position + alignment.Shift;
+        Point Destination(Vertex vertex) => vertex.Id == anchor?.Id ? alignment.Anchor : vertex.Position + alignment.Shift;
 
         foreach (var vertex in _moving.Values)
             if (!GraphDocument.ValidPosition(Destination(vertex)))
@@ -281,6 +288,8 @@ internal sealed class GraphCanvas : FrameworkElement
                 return;
             }
 
+        foreach (var text in _movingTexts)
+            if (!GraphDocument.ValidPosition(text.Position + alignment.Shift)) { _alignment = default; return; }
         _alignment = alignment;
         bool moved = false;
         foreach (var vertex in _moving.Values)
@@ -290,13 +299,23 @@ internal sealed class GraphCanvas : FrameworkElement
             if (current.Position != position)
                 moved |= Document.Replace(current with { X = position.X, Y = position.Y });
         }
-        if (moved) Changed();
+        foreach (var text in _movingTexts)
+        {
+            var position = text.Position + alignment.Shift;
+            moved |= Document.Replace(text with { X = position.X, Y = position.Y });
+        }
+        if (moved) RefreshProjection();
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         if (_gesture == Gesture.None || e.ChangedButton != (_gesture == Gesture.Pan ? _panButton : MouseButton.Left)) return;
         UpdatePointer(e.GetPosition(this));
+        if (_gesture == Gesture.Move)
+        {
+            if (_dragged) ApplyDrop();
+            else if (_pressedVertex is Guid pressed && !Selection.Contains(pressed)) SetSelection([pressed]);
+        }
         if (_gesture == Gesture.Box)
             SetSelection(_dragged ? BoxSelection() : []);
         if (_gesture == Gesture.Connect && _origin is Guid origin && new Rect(RenderSize).Contains(_pointer) &&
@@ -340,18 +359,27 @@ internal sealed class GraphCanvas : FrameworkElement
     private void EndGesture()
     {
         if (_gesture == Gesture.None) return;
+        bool commit = _dragged && _gesture is Gesture.Move or Gesture.Resize;
         _gesture = Gesture.None;
         _origin = null;
         _alignment = default;
         _moving.Clear();
+        _movingRoots.Clear();
+        _movingTexts = [];
+        _resizeVertex = null;
+        _pressedVertex = null;
+        if (commit) Changed();
         if (IsMouseCaptured) ReleaseMouseCapture();
         InvalidateVisual();
     }
 
     private Vertex? HitVertex(Point point, Guid? except = null)
     {
-        foreach (var vertex in Document.Vertices.Values.Reverse())
-            if (vertex.Id != except && GraphGeometry.Outline(vertex).FillContains(point)) return vertex;
+        for (int i = _projection.Visible.Length - 1; i >= 0; i--)
+        {
+            var vertex = _projection.Visible[i];
+            if (vertex.Id != except && GraphGeometry.IsPort(vertex, point, Math.Min(5 / View.Scale, 8))) return vertex;
+        }
         return null;
     }
 
@@ -360,7 +388,7 @@ internal sealed class GraphCanvas : FrameworkElement
         Edge? nearest = null;
         foreach (var edge in Document.Edges.Values.Reverse())
         {
-            var path = _paths[edge.Id];
+            if (!_paths.TryGetValue(edge.Id, out var path)) continue;
             if (path.Arrow?.FillContains(point) == true || path.Line.StrokeContains(new Pen(Brushes.Black, edge.Width), point)) return edge.Id;
             if (nearest is null && path.Line.StrokeContains(new Pen(Brushes.Black, edge.Width + Math.Min(32, 8 / View.Scale)), point)) nearest = edge;
         }
@@ -373,11 +401,13 @@ internal sealed class GraphCanvas : FrameworkElement
         if (bounds.Width == 0) bounds.Inflate(0.5 / View.Scale, 0);
         if (bounds.Height == 0) bounds.Inflate(0, 0.5 / View.Scale);
         var area = new RectangleGeometry(bounds);
-        foreach (var vertex in Document.Vertices.Values)
-            if (GraphGeometry.Intersects(GraphGeometry.Outline(vertex), area)) yield return vertex.Id;
+        foreach (var text in Document.Texts.Values)
+            if (bounds.IntersectsWith(TextBounds(text))) yield return text.Id;
+        foreach (var vertex in _projection.Visible)
+            if (GraphGeometry.Intersects(GraphGeometry.SelectableOutline(vertex), area)) yield return vertex.Id;
         foreach (var edge in Document.Edges.Values)
         {
-            var path = _paths[edge.Id];
+            if (!_paths.TryGetValue(edge.Id, out var path)) continue;
             if (GraphGeometry.Intersects(path.Line.GetWidenedPathGeometry(new Pen(Brushes.Black, edge.Width)), area) ||
                 (path.Arrow is not null && GraphGeometry.Intersects(path.Arrow, area))) yield return edge.Id;
         }
@@ -393,7 +423,7 @@ internal sealed class GraphCanvas : FrameworkElement
 
     private void Changed()
     {
-        RebuildPaths();
+        RefreshProjection();
         DocumentChanged?.Invoke();
     }
 }

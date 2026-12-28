@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "naming": {
+    "enabled": true,
+    "start": "A",
+    "index": "10"
+  },
+  "vertices": [
+    {
+      "id": "bbb48c53-1739-4397-981c-b916aa0b2702",
+      "x": 159,
+      "y": 209,
+      "text": "A",
+      "fontSize": 14,
+      "fill": 4293587967,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    },
+    {
+      "id": "4d236a0c-9dc8-4853-a352-92491e66b49d",
+      "x": 159,
+      "y": 382,
+      "text": "B",
+      "fontSize": 14,
+      "fill": 4293587967,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    },
+    {
+      "id": "1ede924d-2538-49f0-a2a5-bc229a65f333",
+      "x": 332,
+      "y": 209,
+      "text": "C",
+      "fontSize": 14,
+      "fill": 4293587967,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    },
+    {
+      "id": "197b20a0-7ee4-4e72-8c45-8e56b1c86282",
+      "x": 332,
+      "y": 382,
+      "text": "D",
+      "fontSize": 14,
+      "fill": 4293587967,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    },
+    {
+      "id": "600c6b21-a926-4a91-8a82-d30b8cbf53b8",
+      "x": 519,
+      "y": 289,
+      "text": "E",
+      "fontSize": 14,
+      "fill": 4293587967,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    },
+    {
+      "id": "7a78af10-031a-4cb0-bfca-e524f873b0cf",
+      "x": -5,
+      "y": 209,
+      "text": "I1",
+      "fontSize": 14,
+      "fill": 4294967295,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    },
+    {
+      "id": "368d72f6-afe7-4274-b0d7-0e924446016c",
+      "x": -5,
+      "y": 382,
+      "text": "I2",
+      "fontSize": 14,
+      "fill": 4294967295,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    },
+    {
+      "id": "e0cabb0f-7cdc-4e70-a209-87cb1aa17f0e",
+      "x": 703,
+      "y": 289,
+      "text": "O",
+      "fontSize": 14,
+      "fill": 4294967295,
+      "hasBorder": true,
+      "border": 4281755032,
+      "borderWidth": 1.5
+    }
+  ],
+  "edges": [
+    {
+      "id": "76e64bc7-b9cc-4f48-9403-966a79af12fc",
+      "from": "7a78af10-031a-4cb0-bfca-e524f873b0cf",
+      "to": "bbb48c53-1739-4397-981c-b916aa0b2702",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    },
+    {
+      "id": "2a76ac6f-ea75-4853-aaf6-f24978037d43",
+      "from": "368d72f6-afe7-4274-b0d7-0e924446016c",
+      "to": "4d236a0c-9dc8-4853-a352-92491e66b49d",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    },
+    {
+      "id": "80ee6444-b9e1-48d3-8aee-e02f5f5e1d1b",
+      "from": "600c6b21-a926-4a91-8a82-d30b8cbf53b8",
+      "to": "e0cabb0f-7cdc-4e70-a209-87cb1aa17f0e",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    },
+    {
+      "id": "3f2df017-19c0-418f-aad1-a14a5728fd73",
+      "from": "bbb48c53-1739-4397-981c-b916aa0b2702",
+      "to": "1ede924d-2538-49f0-a2a5-bc229a65f333",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    },
+    {
+      "id": "d3aadc1d-7d4f-4708-8975-b28ace31c60b",
+      "from": "4d236a0c-9dc8-4853-a352-92491e66b49d",
+      "to": "1ede924d-2538-49f0-a2a5-bc229a65f333",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    },
+    {
+      "id": "b520b1d2-901c-407b-8df8-8cc8f07d21ec",
+      "from": "4d236a0c-9dc8-4853-a352-92491e66b49d",
+      "to": "197b20a0-7ee4-4e72-8c45-8e56b1c86282",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    },
+    {
+      "id": "bcf17f77-7f0d-440f-b873-17264a182b3d",
+      "from": "1ede924d-2538-49f0-a2a5-bc229a65f333",
+      "to": "600c6b21-a926-4a91-8a82-d30b8cbf53b8",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    },
+    {
+      "id": "fd07dedf-76c0-42b7-8fdd-3f35c0fbcd4d",
+      "from": "197b20a0-7ee4-4e72-8c45-8e56b1c86282",
+      "to": "600c6b21-a926-4a91-8a82-d30b8cbf53b8",
+      "directed": true,
+      "text": "",
+      "fontSize": 13,
+      "color": 4282471015,
+      "width": 2
+    }
+  ]
+}

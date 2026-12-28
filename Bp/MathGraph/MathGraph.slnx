@@ -19,6 +19,8 @@
     <Project Path="Code/MathTest/MathGraph.OddNodeFractal.Wpf.Tests/MathGraph.OddNodeFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Wpf/MathGraph.ReversibleFractal.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.ReversibleFractal.Wpf.Tests/MathGraph.ReversibleFractal.Wpf.Tests.csproj" />
+    <Project Path="Code/MathTest/MathGraph.FeedbackFractal.Wpf/MathGraph.FeedbackFractal.Wpf.csproj" />
+    <Project Path="Code/MathTest/MathGraph.FeedbackFractal.Wpf.Tests/MathGraph.FeedbackFractal.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.GdIfs.Wpf/MathGraph.GdIfs.Wpf.csproj" />
     <Project Path="Code/MathTest/MathGraph.GdIfs.Wpf.Tests/MathGraph.GdIfs.Wpf.Tests.csproj" />
     <Project Path="Code/MathTest/MathGraph.DiamondFractal.Wpf/MathGraph.DiamondFractal.Wpf.csproj" />

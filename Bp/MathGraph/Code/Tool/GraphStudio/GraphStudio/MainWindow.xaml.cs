@@ -15,6 +15,9 @@ public partial class MainWindow : Window
     private readonly DocumentSession _session = new();
     private readonly GraphCanvas _canvas = new();
     private readonly PropertyEditor _editor;
+    private readonly Button _undo;
+    private readonly Button _redo;
+    private TextBox? _inlineText;
 
     /// <summary>创建画布、绘图工具和文档操作。</summary>
     public MainWindow()
@@ -29,10 +32,15 @@ public partial class MainWindow : Window
         AddFileAction("Open", "Ctrl+O", OpenDocument);
         AddFileAction("Save", "Ctrl+S", () => SaveDocument());
         AddFileAction("SaveAs", "Ctrl+Shift+S", () => SaveDocument(saveAs: true));
+        _undo = AddFileAction("Undo", "Ctrl+Z", () => NavigateHistory(false));
+        _redo = AddFileAction("Redo", "Ctrl+Y", () => NavigateHistory(true));
+        _canvas.TextRequested += position => EditText(position, null);
+        _canvas.TextEditRequested += text => EditText(text.Position, text);
         AddTool(GraphTool.Select, "Select", true);
         AddTool(GraphTool.Vertex, "Vertex");
         AddTool(GraphTool.Directed, "Directed");
         AddTool(GraphTool.Undirected, "Undirected");
+        AddTool(GraphTool.Text, "TextTool");
         LoadDocument();
     }
 
@@ -66,13 +74,14 @@ public partial class MainWindow : Window
         private readonly int _bottom = bottom;
     }
 
-    private void AddFileAction(string key, string shortcut, Action action)
+    private Button AddFileAction(string key, string shortcut, Action action)
     {
         string label = Strings.Get(key);
         var button = new Button { Content = label, ToolTip = $"{label} ({shortcut})", MinWidth = 54, Margin = new(0, 0, 4, 0), Padding = new(7, 2, 7, 2) };
         AutomationProperties.SetAutomationId(button, key);
         button.Click += (_, _) => action();
         FileActions.Children.Add(button);
+        return button;
     }
 
     private void AddTool(GraphTool tool, string key, bool selected = false)
@@ -96,6 +105,8 @@ public partial class MainWindow : Window
                 case Key.N when !shift: NewDocument(); break;
                 case Key.O when !shift: OpenDocument(); break;
                 case Key.S: SaveDocument(shift); break;
+                case Key.Z when Keyboard.FocusedElement is not TextBox: NavigateHistory(shift); break;
+                case Key.Y when !shift && Keyboard.FocusedElement is not TextBox: NavigateHistory(true); break;
                 default: return;
             }
             e.Handled = true;
@@ -124,13 +135,63 @@ public partial class MainWindow : Window
 
     private void MarkChanged()
     {
-        if (_session.IsDirty) return;
-        _session.IsDirty = true;
+        _session.Commit();
         UpdateTitle();
     }
 
     private string DocumentName => _session.Path is string path ? System.IO.Path.GetFileName(path) : Strings.Get("Untitled");
-    private void UpdateTitle() => Title = $"{DocumentName}{(_session.IsDirty ? " *" : "")} — {Strings.Get("AppTitle")}";
+    private void UpdateTitle()
+    {
+        Title = $"{DocumentName}{(_session.IsDirty ? " *" : "")} — {Strings.Get("AppTitle")}";
+        _undo.IsEnabled = _session.CanUndo;
+        _redo.IsEnabled = _session.CanRedo;
+    }
+
+    private void NavigateHistory(bool redo)
+    {
+        _canvas.Focus();
+        _canvas.CancelGesture();
+        if (!(redo ? _session.Redo() : _session.Undo())) return;
+        _canvas.Load(_session.Document, resetView: false);
+        UpdateTitle();
+    }
+
+    private void EditText(Point world, CanvasText? existing)
+    {
+        var position = _canvas.View.ToScreen(world);
+        var input = new TextBox
+        {
+            Text = existing?.Text ?? string.Empty, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            MinWidth = 84, MaxWidth = Math.Max(84, TextOverlay.ActualWidth - position.X),
+            MaxHeight = Math.Max(30, TextOverlay.ActualHeight - position.Y), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontSize = Math.Clamp((existing?.FontSize ?? 16) * _canvas.View.Scale, 10, 120)
+        };
+        AutomationProperties.SetName(input, Strings.Get("TextTool"));
+        Canvas.SetLeft(input, Math.Clamp(position.X, 0, Math.Max(0, TextOverlay.ActualWidth - 84)));
+        Canvas.SetTop(input, Math.Clamp(position.Y, 0, Math.Max(0, TextOverlay.ActualHeight - 30)));
+        _inlineText = input;
+        input.LostKeyboardFocus += (_, _) => Finish(true);
+        input.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape || (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)))
+            {
+                e.Handled = true;
+                Finish(e.Key != Key.Escape);
+                _canvas.Focus();
+            }
+        };
+        TextOverlay.Children.Add(input);
+        input.Focus();
+        input.CaretIndex = input.Text.Length;
+
+        void Finish(bool submit)
+        {
+            if (_inlineText != input) return;
+            _inlineText = null;
+            TextOverlay.Children.Remove(input);
+            if (submit) _canvas.SubmitText(world, input.Text, existing);
+        }
+    }
 
     private void LoadDocument()
     {

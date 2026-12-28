@@ -178,7 +178,7 @@ public sealed class GraphStudioTests
         var session = new DocumentSession();
         session.Document.AddVertex(new());
         var original = session.Document;
-        session.IsDirty = true;
+        session.Commit();
         File.WriteAllText(path, $$"""
             {"version":1,"naming":{"enabled":true,"start":"A","index":"0"},"vertices":[],
              "edges":[{"id":"{{Guid.NewGuid()}}","from":"{{Guid.NewGuid()}}","to":"{{Guid.NewGuid()}}",
@@ -196,7 +196,9 @@ public sealed class GraphStudioTests
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.graphstudio");
         File.WriteAllText(path, "previous");
         using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var session = new DocumentSession { IsDirty = true };
+        var session = new DocumentSession();
+        session.Document.AddVertex(new());
+        session.Commit();
 
         Assert.ThrowsException<UnauthorizedAccessException>(() => session.Save(path));
 
