@@ -8,11 +8,10 @@ namespace XiaoXiIme.ImeHost;
 public sealed class ImeHostService : IDisposable
 {
     private readonly ProductSettingsStore? _productSettings;
-    private readonly string _inputSchemeSource = "explicitContext";
-    private readonly string? _hostBaseDirectory;
+    private string _inputSchemeSource = "explicitContext";
     private readonly Func<ImeContext> _createImeContext;
-    private readonly string? _dictionaryInputScheme;
-    private readonly string? _dictionaryLoadError;
+    private string? _dictionaryInputScheme;
+    private string? _dictionaryLoadError;
     private readonly string? _dictionaryPackagePath;
     private readonly Dictionary<ImeSessionId, ImeContext> _imeContexts = [];
     private readonly Dictionary<ImeSessionId, long> _keyGenerations = [];
@@ -28,11 +27,10 @@ public sealed class ImeHostService : IDisposable
     private readonly Dictionary<ImeSessionId, (string Pipe, long Generation)> _replyPipes = []; 
     private readonly CancellationTokenSource _inputShutdown = new();
     private Task? _inputWorker;
-    private readonly bool _isUsingFallbackDictionary;
+    private bool _isUsingFallbackDictionary;
     private readonly string? _isolatedUserDictionaryPath;
     private readonly string? _userDictionaryLoadError;
     private readonly string? _userDictionaryPath;
-    private readonly UserDictionary? _userDictionary;
     private readonly UserDictionaryLearningCoordinator? _userDictionarySaveCoordinator;
     private readonly object _syncRoot = new();
     private bool _started;
@@ -74,13 +72,9 @@ public sealed class ImeHostService : IDisposable
                 !string.IsNullOrWhiteSpace(inputScheme)
                     ? inputScheme
                     : ProductSettingsStore.GetScheme(settings.Settings.InputScheme), hostBaseDirectory
-            ), options
+            ), options, settings
         )
     {
-        _productSettings = settings;
-        var rules = GetRules(settings.Settings.FuzzyRuleMask);
-        _userDictionary?.EnableBackgroundPublication(lexicon => ImeContext.PrepareLexicon(lexicon, rules));
-        _hostBaseDirectory = hostBaseDirectory;
         _inputSchemeSource = !string.IsNullOrWhiteSpace(inputScheme) ? "explicitParameter" :
             settings.Settings.Revision > 0 ? "userSettings" : "default";
     }
@@ -100,11 +94,19 @@ public sealed class ImeHostService : IDisposable
     {
     }
 
-    private ImeHostService(RuntimeDictionary runtimeDictionary, XiaoXiImeIpcOptions? options)
+    private static UserDictionary PrepareDictionary
+        (IImeDictionary system, IEnumerable<UserDictionaryEntry> entries, ImeFuzzyRule[] rules)
     {
-        var userDictionary = new UserDictionary
-            (runtimeDictionary.Dictionary, runtimeDictionary.UserDictionaryLoad.Entries);
-        _userDictionary = userDictionary;
+        var dictionary = new UserDictionary(system, entries);
+        dictionary.EnableBackgroundPublication(lexicon => ImeContext.PrepareLexicon(lexicon, rules));
+        return dictionary;
+    }
+
+    private ImeHostService(RuntimeDictionary runtimeDictionary, XiaoXiImeIpcOptions? options, ProductSettingsStore settings)
+    {
+        _productSettings = settings;
+        var userDictionary = PrepareDictionary
+            (runtimeDictionary.Dictionary, runtimeDictionary.UserDictionaryLoad.Entries, GetRules(settings.Settings.FuzzyRuleMask));
         _dictionaryPackagePath = runtimeDictionary.PackagePath;
         _dictionaryInputScheme = runtimeDictionary.InputScheme;
         _dictionaryLoadError = runtimeDictionary.LoadError;
@@ -112,27 +114,24 @@ public sealed class ImeHostService : IDisposable
         _userDictionaryPath = runtimeDictionary.UserDictionaryPath;
         _userDictionaryLoadError = runtimeDictionary.UserDictionaryLoad.Error;
         _isolatedUserDictionaryPath = runtimeDictionary.UserDictionaryLoad.IsolatedCorruptFilePath;
-        var publicationRules = GetRules(_productSettings?.Settings.FuzzyRuleMask ?? 0);
-        userDictionary.EnableBackgroundPublication(lexicon => ImeContext.PrepareLexicon(lexicon, publicationRules));
+        var userPath = runtimeDictionary.UserDictionaryPath;
         _userDictionarySaveCoordinator = new UserDictionaryLearningCoordinator
         (
             userDictionary,
             runtimeDictionary.UserDictionaryLoad is { Error: not null, IsolatedCorruptFilePath: null }
                 ? static (_, _) => Task.CompletedTask
-                : (entries, token) => UserDictionaryStore.SaveAsync(runtimeDictionary.UserDictionaryPath, entries, token)
+                : (entries, token) => UserDictionaryStore.SaveAsync(userPath, entries, token)
         );
-        var initialContext = new ImeContext
+        _createImeContext = () => new ImeContext
         (
-            userDictionary, learning =>
+            _userDictionarySaveCoordinator.Dictionary, learning =>
             {
                 foreach (var segment in learning.Segments)
                 {
                     _userDictionarySaveCoordinator.TryEnqueue(segment.Text, segment.CanonicalReading);
                 }
             }
-        );
-        _createImeContext = () => initialContext.PrepareDictionaryChange(userDictionary)
-            .PrepareFuzzyRulesChange(GetRules(_productSettings?.Settings.FuzzyRuleMask ?? 0));
+        ).PrepareFuzzyRulesChange(GetRules(settings.Settings.FuzzyRuleMask));
         _ipcServer = new XiaoXiImeIpcServer
         (
             ProcessKeyAsync,
@@ -179,45 +178,69 @@ public sealed class ImeHostService : IDisposable
     }
 
     /// <summary>Reads saved preferences without reading or resetting input sessions.</summary>
-    public Task<ImeProductSettingsResponse> GetProductSettingsAsync() => Task.FromResult
-    (
-        _productSettings?.Read(_dictionaryInputScheme, _inputSchemeSource)
-        ?? new ImeProductSettingsResponse
-            (Guid.Empty, new(), _dictionaryInputScheme, _inputSchemeSource, false, ImeProductSettingsError.Unsupported)
-    );
+    public Task<ImeProductSettingsResponse> GetProductSettingsAsync() =>
+        Task.FromResult(ReadSettings(ImeProductSettingsError.None));
 
-    /// <summary>Atomically persists preferences; input schemes apply only on the next Host startup.</summary>
+    private ImeProductSettingsResponse ReadSettings(ImeProductSettingsError error)
+    {
+        lock (_syncRoot)
+        {
+            return _productSettings?.Read(_dictionaryInputScheme, _inputSchemeSource, error)
+                ?? new(Guid.Empty, new(), _dictionaryInputScheme, _inputSchemeSource, false, ImeProductSettingsError.Unsupported);
+        }
+    }
+
+    /// <summary>Persists preferences and applies them to the running Host.</summary>
     public Task<ImeProductSettingsResponse> SaveProductSettingsAsync(ImeSaveProductSettingsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _productSettings?.SaveAsync
-               (
-                   request, _dictionaryInputScheme, _inputSchemeSource, _hostBaseDirectory, (next, commit) =>
-                   {
-                       lock (_syncRoot)
-                       {
-                           var rules = GetRules(next.FuzzyRuleMask);
-                           if (next.FuzzyRuleMask != _productSettings.Settings.FuzzyRuleMask)
-                           {
-                               _userDictionary?.EnableBackgroundPublication
-                                   (lexicon => ImeContext.PrepareLexicon(lexicon, rules));
-                           }
+        if (_productSettings is null || _userDictionarySaveCoordinator is null || _dictionaryPackagePath is null)
+        {
+            return GetProductSettingsAsync();
+        }
 
-                           var prepared = next.FuzzyRuleMask == _productSettings.Settings.FuzzyRuleMask
-                               ? null
-                               : _imeContexts.ToDictionary(p => p.Key, p => p.Value.PrepareFuzzyRulesChange(rules));
-                           commit();
-                           if (prepared is not null)
-                           {
-                               foreach (var pair in prepared)
-                               {
-                                   _imeContexts[pair.Key] = pair.Value;
-                               }
-                           }
-                       }
-                   }
-               )
-               ?? GetProductSettingsAsync();
+        return _productSettings.SaveAsync(request, ReadSettings, ApplySettings);
+
+        void ApplySettings(ImeProductSettings next, Action commit)
+        {
+            var current = _productSettings.Settings;
+            var rules = GetRules(next.FuzzyRuleMask);
+            if (next.InputScheme != current.InputScheme)
+            {
+                var scheme = ProductSettingsStore.GetScheme(next.InputScheme);
+                var package = DictionaryPackageLoader.Load(_dictionaryPackagePath, scheme);
+                var dictionary = PrepareDictionary(package, _userDictionarySaveCoordinator.Dictionary.GetEntries(), rules);
+                lock (_syncRoot)
+                {
+                    commit();
+                    _userDictionarySaveCoordinator.Dictionary = dictionary;
+                    _dictionaryInputScheme = package.InputScheme;
+                    _inputSchemeSource = "userSettings";
+                    _dictionaryLoadError = null;
+                    _isUsingFallbackDictionary = false;
+                    _imeContexts.Clear();
+                }
+                return;
+            }
+
+            lock (_syncRoot)
+            {
+                if (next.FuzzyRuleMask == current.FuzzyRuleMask)
+                {
+                    commit();
+                    return;
+                }
+
+                _userDictionarySaveCoordinator.Dictionary.EnableBackgroundPublication
+                    (lexicon => ImeContext.PrepareLexicon(lexicon, rules));
+                var prepared = _imeContexts.ToDictionary(p => p.Key, p => p.Value.PrepareFuzzyRulesChange(rules));
+                commit();
+                foreach (var pair in prepared)
+                {
+                    _imeContexts[pair.Key] = pair.Value;
+                }
+            }
+        }
     }
 
     private static ImeFuzzyRule[] GetRules
@@ -760,8 +783,7 @@ public sealed class ImeHostService : IDisposable
                 _ => false,
             };
             if (request.Action is ImeRegisterWordAction.Register or ImeRegisterWordAction.Unregister
-                && succeeded
-                && _userDictionary is not null)
+                && succeeded)
             {
                 _userDictionarySaveCoordinator?.RequestSave();
             }

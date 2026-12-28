@@ -43,7 +43,7 @@ public sealed class XiaoXiImeIpcClient : IDisposable
             proxy.GetResponseAsync<ImeProductSettingsResponse>
             (
                 XiaoXiImeIpcRoutes.SaveProductSettings, request
-            ), _options.EffectiveRequestTimeout
+            ), _options.RequestTimeout ?? TimeSpan.FromSeconds(15)
         ).ConfigureAwait(false);
         return response ?? throw new InvalidOperationException();
     }

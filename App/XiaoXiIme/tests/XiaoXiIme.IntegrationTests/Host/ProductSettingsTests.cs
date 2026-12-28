@@ -19,12 +19,17 @@ public class ProductSettingsTests
     );
 
     [Fact]
-    public void WhenNormalizedPathAlreadyHasWriterThenSecondHostIsRejected()
+    public async Task WhenNormalizedPathAlreadyHasWriterThenSecondHostCannotSaveSettings()
     {
         var path = NewPath();
         using var host = CreateHost(path);
         var alias = Path.Combine(Path.GetDirectoryName(path)!, ".", Path.GetFileName(path));
-        Assert.Throws<IOException>(() => CreateHost(alias));
+        using var second = CreateHost(alias);
+        var state = await second.GetProductSettingsAsync();
+        var saved = await second.SaveProductSettingsAsync
+            (new(state.HostInstanceId, Guid.NewGuid(), 0, state.Settings with { StatusBarVisible = false }));
+        Assert.Equal(ImeProductSettingsError.StorageUnavailable, saved.Error);
+        Assert.Equal(state.Settings, saved.Settings);
     }
 
     [Fact]
@@ -250,7 +255,7 @@ public class ProductSettingsTests
     (
         ImeProductInputScheme.XiaoheDoublePinyin, ImeProductInputScheme.FullPinyin, "xiaoheDoublePinyin", "fullPinyin"
     )]
-    public async Task WhenSchemeIsSavedThenRunningSchemeRemainsUntilRestart
+    public async Task WhenSchemeIsSavedThenItAppliesImmediatelyAndSurvivesRestart
     (
         ImeProductInputScheme initial, ImeProductInputScheme target, string initialName, string targetName
     )
@@ -271,17 +276,18 @@ public class ProductSettingsTests
         using (var host = new ImeHostService
                    (hostBaseDirectory: root, userDictionaryPath: path + ".user", productSettingsPath: path))
         {
-            var first = new ImeSessionId("scheme-first");
-            var second = new ImeSessionId("scheme-second");
-            await host.ProcessKeyAsync(ImeKey.FromCharacter('n'), first);
-            await host.ProcessKeyAsync(ImeKey.FromCharacter('n'), second);
-            var before = await host.GetSnapshotAsync(new ImeSnapshotRequest(first));
             var state = await host.GetProductSettingsAsync();
-            await host.SaveProductSettingsAsync
-                (new(state.HostInstanceId, Guid.NewGuid(), 0, state.Settings with { InputScheme = target }));
-            await host.ProcessKeyAsync(ImeKey.FromCharacter('n'), new ImeSessionId("scheme-new"));
-            Assert.Equal(before.Composition, (await host.GetSnapshotAsync(new ImeSnapshotRequest(second))).Composition);
-            Assert.Equal(initialName, (await host.GetProductSettingsAsync()).CurrentInputScheme);
+            Assert.Equal(initialName, state.CurrentInputScheme);
+            var request = new ImeSaveProductSettingsRequest
+                (state.HostInstanceId, Guid.NewGuid(), 0, state.Settings with { InputScheme = target });
+            var saved = await host.SaveProductSettingsAsync(request);
+            Assert.Equal(ImeProductSettingsError.None, saved.Error);
+            Assert.Equal(state.HostInstanceId, saved.HostInstanceId);
+            Assert.False(saved.RequiresHostRestart);
+            Assert.Equal(targetName, saved.CurrentInputScheme);
+            Assert.Equal(saved, await host.GetProductSettingsAsync());
+            Assert.Equal(saved, await host.SaveProductSettingsAsync(request));
+            Assert.Equal(targetName, (await host.GetHostStatusAsync()).DictionaryInputScheme);
         }
 
         using var restarted = new ImeHostService

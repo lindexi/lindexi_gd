@@ -2,6 +2,7 @@ using Avalonia.Input;
 using XiaoXiIme.Dictionary;
 using XiaoXiIme.Foundation;
 using XiaoXiIme.ImeHost;
+using XiaoXiIme.ImeIpc;
 using XiaoXiIme.ImeUi.Avalonia;
 
 namespace XiaoXiIme.IntegrationTests;
@@ -17,15 +18,19 @@ public class ProductionSchemeLifecycleTests(ProductionDictionaryFixture fixture)
     [InlineData("abcDoublePinyin", ImeProductInputScheme.AbcDoublePinyin, "nihk")]
     [InlineData("jiajiaDoublePinyin", ImeProductInputScheme.JiajiaDoublePinyin, "nihd")]
     [InlineData("naturalCodeDoublePinyin", (ImeProductInputScheme)6, "nihk")]
-    public async Task WhenSavedHostRestartsThenTargetCompletePackageIsQueried
+    public async Task WhenSchemeIsAppliedThenRunningAndRestartedHostsUseTargetPackage
         (string scheme, ImeProductInputScheme product, string input)
     {
         var path = Path.Combine(fixture.HostRoot, Guid.NewGuid().ToString("N"), "settings.json");
+        var options = new XiaoXiImeIpcOptions("XiaoXiIme_Scheme_" + Guid.NewGuid().ToString("N"));
         using (var host = new ImeHostService
-                   (hostBaseDirectory: fixture.HostRoot, productSettingsPath: path, userDictionaryPath: path + ".user"))
+                   (options, hostBaseDirectory: fixture.HostRoot, productSettingsPath: path, userDictionaryPath: path + ".user"))
         {
-            var state = await host.GetProductSettingsAsync();
-            await host.SaveProductSettingsAsync
+            host.Start();
+            using var client = new XiaoXiImeIpcClient(options);
+            var state = await client.GetProductSettingsAsync();
+            await host.GetSnapshotAsync();
+            var saved = await client.SaveProductSettingsAsync
             (
                 new
                 (
@@ -33,6 +38,12 @@ public class ProductionSchemeLifecycleTests(ProductionDictionaryFixture fixture)
                     state.Settings with { InputScheme = product }
                 )
             );
+            Assert.Equal(scheme, saved.CurrentInputScheme);
+            foreach (var character in input)
+            {
+                await host.ProcessKeyAsync(ImeKey.FromCharacter(character));
+            }
+            Assert.Equal("你好", (await host.ProcessKeyAsync(new ImeKey(ImeKeyKind.Space))).CommitText);
         }
 
         using var restarted = new ImeHostService
@@ -47,7 +58,7 @@ public class ProductionSchemeLifecycleTests(ProductionDictionaryFixture fixture)
 
         Assert.Equal("你好", (await restarted.ProcessKeyAsync(new ImeKey(ImeKeyKind.Space))).CommitText);
         var dictionary = Load(scheme);
-        Assert.Contains(dictionary.Query(new ImeDictionaryQuery(input)), candidate => candidate.Text == "你好");
+        Assert.Contains(dictionary.Query(new ImeDictionaryQuery("ni hao")), candidate => candidate.Text == "你好");
     }
 
     [Theory]

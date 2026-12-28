@@ -18,7 +18,11 @@ public sealed class UserDictionaryLearningCoordinator : IDisposable
     private readonly record struct LearningEvent(string Text, string Reading);
 
     private readonly Channel<LearningEvent> _requests;
-    private readonly UserDictionary _dictionary;
+    internal UserDictionary Dictionary
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
     private readonly Func<IReadOnlyList<UserDictionaryEntry>, CancellationToken, Task> _saveAsync;
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _worker;
@@ -37,7 +41,7 @@ public sealed class UserDictionaryLearningCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         ArgumentNullException.ThrowIfNull(saveAsync);
-        _dictionary = dictionary;
+        Dictionary = dictionary;
         _saveAsync = saveAsync;
         _requests = Channel.CreateBounded<LearningEvent>
         (
@@ -134,15 +138,16 @@ public sealed class UserDictionaryLearningCoordinator : IDisposable
                 try
                 {
                     token.ThrowIfCancellationRequested();
+                    var dictionary = Dictionary;
                     if (counts.Count > 0)
                     {
-                        _dictionary.LearnBatch
+                        dictionary.LearnBatch
                             (counts.Select(p => new UserDictionaryEntry(p.Key.Text, p.Key.Reading, p.Value)).ToArray());
-                        _dictionary.PrepareAndPublish();
+                        dictionary.PrepareAndPublish();
                     }
 
                     token.ThrowIfCancellationRequested();
-                    await _saveAsync(_dictionary.GetEntries(), token).ConfigureAwait(false);
+                    await _saveAsync(dictionary.GetEntries(), token).ConfigureAwait(false);
                     Interlocked.Increment(ref _batches);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)

@@ -36,7 +36,7 @@ FullPinyin加六双拼（小鹤、搜狗、微软、智能ABC、拼音加加、�
 
 [自然码生产说明](../../../Docs/natural-code-production.md)已实际创建，详列26键/12零声母/ü/u:/v/n-l ue/jqxy/yw/er规则。用户授权规则回忆是产品基线，非官方或图片权威。[catalog](../XiaoXiIme.Dictionary/PhoneticSchemeCatalog.cs) 的SourcePath `Docs/natural-code-production.md`已落盘；scheme=`naturalCodeDoublePinyin`、持久ID6、sourceVersion=`common-natural-code-v1`、projectionVersion=`natural-code-v1`，Rules UTF-8 SHA-256是规则指纹，包scheme/version/hash必须匹配，不以fallback冒充目标支持。
 
-Host正式保存后下次启动加载对应完整正式包，非正式活动会话热切换；debug先准备目标包与会话→持久提交→发布，失败保留旧会话、reading/caret/output及十规则事务；保留旧reading不代表按新编码自动重输。旧持久0/1与legacy shape不变。
+Host 保存设置后立即切换输入方案，新输入使用目标词典；debug先准备目标包与会话→持久提交→发布，失败保留旧会话、reading/caret/output及十规则事务；保留旧reading不代表按新编码自动重输。旧持久0/1与legacy shape不变。
 
 最终用户交接：Core583/583、Dictionary413/413、Integration249/249、IPC27/27、Module212/212，总1484/1484、0失败0跳过；Release增量成功0 errors/0 warnings。旧CLI/CLI.Tests 19条CS8604/CA1416未证明根治，增量零警告不代表clean/rebuild零警告。本次只写文档并回读，不改代码、不构建、不测试，不声称新原始日志。新增Host十特殊码提交及包版本/hash各缺失与篡改四拒绝用例已计入全量；完整源包/Host重启/debug准备已覆盖自然码，专项不叠加。
 

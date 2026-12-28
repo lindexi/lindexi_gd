@@ -191,18 +191,18 @@ internal sealed class ProductSettingsWindow : Window
     internal object ValidationState => new
         { baseline = _baseline?.Settings, draft = Draft, dirty = Dirty, busy = _busy, conflict = _conflict };
 
-    internal void Observe(ImeProductSettingsResponse state)
+    private void ShowCurrentScheme(ImeProductSettingsResponse state)
     {
-        _current.Text = ProductResources.Format
-        (
-            "Current", ProductResources.Scheme(state.CurrentInputScheme),
-            ProductResources.Text(state.Settings.InputScheme == ImeProductInputScheme.FullPinyin ? "Full" : "Double")
-        );
+        _current.Text = ProductResources.Format("Current", ProductResources.Scheme(state.CurrentInputScheme));
         if (state.InputSchemeSource == "explicitParameter")
         {
             _current.Text += "\n" + ProductResources.Format("Override", ProductResources.Text(state.InputSchemeSource));
         }
+    }
 
+    internal void Observe(ImeProductSettingsResponse state)
+    {
+        ShowCurrentScheme(state);
         if (_baseline is not null && (_baseline.HostInstanceId != state.HostInstanceId ||
                                       _baseline.Settings.Revision != state.Settings.Revision) && Dirty)
         {
@@ -237,7 +237,8 @@ internal sealed class ProductSettingsWindow : Window
     internal void Saved(ImeProductSettingsResponse state)
     {
         Load(state);
-        Message(state.RequiresHostRestart ? "Pending" : "None");
+        ShowCurrentScheme(state);
+        Message("None");
         UpdateButtons();
     }
 
