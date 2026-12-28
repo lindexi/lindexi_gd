@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <RootNamespace>GraphStudio</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Studio>../../Tool/GraphStudio/GraphStudio</Studio>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Tests/**/*.cs" />
+    <Compile Include="$(Studio)/*.cs" Link="%(Filename)%(Extension)" />
+    <Page Include="$(Studio)/MainWindow.xaml" Link="MainWindow.xaml" />
+    <EmbeddedResource Include="$(Studio)/Strings.resx" Link="Strings.resx" LogicalName="GraphStudio.Strings.resources" />
+  </ItemGroup>
+</Project>
