@@ -91,6 +91,27 @@ public class CharacterInputContractTests
     }
 
     [Fact]
+    public void WhenEditingAtSpecialPrefixThenSlashStaysFirst()
+    {
+        var context = CreateContext();
+        context.SetComposition("/b");
+        context.ProcessKey(new(ImeKeyKind.MoveCompositionCaretLeft));
+        context.ProcessKey(new(ImeKeyKind.MoveCompositionCaretLeft));
+        var result = context.ProcessKey(ImeKey.FromCharacter('A'));
+        Assert.Equal("/ab", result.Snapshot.Composition.Reading);
+    }
+
+    [Fact]
+    public void WhenSpecialCodeAtLimitThenDigitSelectionIsNotClaimed()
+    {
+        var context = CreateContext();
+        context.SetComposition("/" + new string('a', 63));
+        var key = ImeKey.SelectCandidate(0);
+        var predicted = ImeContext.ShouldProcessKey(key, context.Snapshot);
+        Assert.Equal((false, false), (predicted, context.ProcessKey(key).Handled));
+    }
+
+    [Fact]
     public void WhenSymbolDigitThenItExtendsSymbolCodeInsteadOfSelecting()
     {
         var context = CreateContext();

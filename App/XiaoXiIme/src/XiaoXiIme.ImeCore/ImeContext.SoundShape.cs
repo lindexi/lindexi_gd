@@ -12,7 +12,7 @@ public sealed partial class ImeContext
 
     private ImeProcessResult? TryAutomaticCommit()
     {
-        if (_options.AutoCommit == ImeAutoCommitPolicy.Off || _caretIndex != _reading.Length)
+        if (_options.AutoCommit == ImeAutoCommitPolicy.Off || IsSpecialComposition || _caretIndex != _reading.Length)
         {
             return null;
         }
@@ -54,6 +54,7 @@ public sealed partial class ImeContext
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.FuzzyRules);
+        ArgumentNullException.ThrowIfNull(options.SpecialInput);
         var lexicon = dictionary.GetLexicon();
         if (!Enum.IsDefined(options.CasePolicy) || !Enum.IsDefined(options.Placement) ||
             !Enum.IsDefined(options.LengthPolicy)
@@ -75,7 +76,8 @@ public sealed partial class ImeContext
     public ImeDetailedSnapshot DetailedSnapshot => new
     (
         Snapshot, _reading.Select(char.IsUpper).ToArray(),
-        QueryInterpretations(_reading, _pageStart, 9), _revision
+        IsSpecialComposition ? new([], 0, 0, CandidatePageSize) : QueryInterpretations(_reading, _pageStart, CandidatePageSize),
+        _revision
     );
 
     /// <summary>Queries complete legal interpretations without modifying the composition.</summary>

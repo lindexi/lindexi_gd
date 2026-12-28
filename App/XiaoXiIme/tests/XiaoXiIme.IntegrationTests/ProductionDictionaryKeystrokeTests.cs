@@ -9,6 +9,27 @@ namespace XiaoXiIme.IntegrationTests;
 public class ProductionDictionaryKeystrokeTests(ProductionDictionaryFixture fixture)
 {
     [Theory(Timeout = 30_000)]
+    [InlineData("/xh", "★")]
+    [InlineData("/1", "一")]
+    [InlineData("/z", "ź")]
+    [InlineData("/bgm", "乾")]
+    [InlineData("/1=", "➊")]
+    public async Task SpecialInput_WhenCancelledThenNextSymbolSelectionCommits(string input, string expectedText)
+    {
+        var options = new XiaoXiImeIpcOptions($"XiaoXiIme_SpecialInput_{Guid.NewGuid():N}");
+        using var host = fixture.CreateHost(options, DictionaryPackageLocations.FullPinyinInputScheme);
+        using var client = new XiaoXiImeIpcClient(options);
+        host.Start();
+        await host.GetSnapshotAsync(ImeSessionId.Default);
+        await client.ConnectAsync();
+        await ProcessCharactersAsync(client, "/xh");
+        await client.ProcessKeyAsync(new ImeKey(ImeKeyKind.Escape));
+        await ProcessCharactersAsync(client, input);
+        var result = await client.ProcessKeyAsync(new ImeKey(ImeKeyKind.Space));
+        Assert.Equal(expectedText, result.CommitText);
+    }
+
+    [Theory(Timeout = 30_000)]
     [InlineData("nihao", "你好")]
     [InlineData("zhongguo", "中国")]
     [InlineData("women", "我们")]

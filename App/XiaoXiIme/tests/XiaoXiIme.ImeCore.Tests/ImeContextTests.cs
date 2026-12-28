@@ -812,6 +812,42 @@ public class ImeContextTests
         Assert.Equal(0, learningCount);
     }
 
+    private sealed class StarFunction() : ImeSpecialInputFunction("/xh")
+    {
+        public override IReadOnlyList<ImeCandidate> QueryCandidates(int maxCount) => [new("★", "/xh")];
+
+        public override ImeProcessResult Confirm(ImeContext context, ImeCandidate selected) =>
+            new(context.Snapshot, "confirmed", true);
+    }
+
+    [Theory]
+    [InlineData(0, "confirmed")]
+    [InlineData(1, "★")]
+    [InlineData(2, "☆")]
+    public void WhenFunctionAndSymbolsShareCodeThenConfirmationUsesDisplayedIndex(int index, string expected)
+    {
+        var function = new StarFunction();
+        var context = new ImeContext(new MultiResourceDictionary(), new ImeInputOptions
+        {
+            SpecialInput = new([function]),
+            CasePolicy = ImeShapeCasePolicy.UppercaseOnly,
+            Placement = ImeShapePlacement.Both,
+            LengthPolicy = ImeShapeLengthPolicy.OptionalOneOrTwo
+        }, null);
+        context.SetComposition("/xh");
+        var result = context.SelectDisplayedCandidate(context.CandidateRevision, index);
+        Assert.Equal(expected, result.CommitText);
+    }
+
+    [Fact]
+    public void WhenPunctuationFollowsSymbolThenSelectedSymbolIsCommitted()
+    {
+        var context = new ImeContext(new MultiResourceDictionary());
+        context.SetComposition("/xh");
+        context.ProcessKey(new(ImeKeyKind.NextCandidate));
+        Assert.Equal("☆！", context.ProcessKey(ImeKey.FromCharacter('!')).CommitText);
+    }
+
     private sealed class MultiResourceDictionary : IImeDictionary, IShapeDictionary, ISymbolDictionary
     {
         public ImeLexicon GetLexicon() => Lexicon;
