@@ -1,0 +1,117 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ReproFramework Condition="'$(ReproFramework)' == ''">net10.0-windows</ReproFramework>
+    <TargetFramework>$(ReproFramework)</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeFrameworkVersion Condition="'$(TargetFramework)' == 'net10.0-windows'">10.0.15</RuntimeFrameworkVersion>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <CETCompat>false</CETCompat>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>pdbonly</DebugType>
+    <Win32Resource>$(IntermediateOutputPath)ime-version.res</Win32Resource>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="LayoutTool/**/*.cs;Host/**/*.cs" />
+  </ItemGroup>
+
+  <UsingTask TaskName="WriteImeVersionResource" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <ResourcePath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        using (var buffer = new MemoryStream())
+        using (var data = new BinaryWriter(buffer, Encoding.Unicode))
+        {
+            void Align()
+            {
+                while (buffer.Position % 4 != 0)
+                    data.Write((byte)0);
+            }
+
+            void Text(string value) => data.Write((value + "\0").ToCharArray());
+
+            void Block(string name, ushort valueLength, ushort type, Action contents)
+            {
+                Align();
+                long start = buffer.Position;
+                data.Write((ushort)0);
+                data.Write(valueLength);
+                data.Write(type);
+                Text(name);
+                Align();
+                contents();
+                long end = buffer.Position;
+                buffer.Position = start;
+                data.Write(checked((ushort)(end - start)));
+                buffer.Position = end;
+            }
+
+            Block("VS_VERSION_INFO", 52, 0, () =>
+            {
+                // VS_FIXEDFILEINFO: VOS_NT_WINDOWS32, VFT_DRV, VFT2_DRV_INPUTMETHOD.
+                foreach (uint field in new uint[] { 0xFEEF04BD, 0x10000, 0x10000, 0, 0x10000, 0, 0x3F, 0, 0x40004, 3, 11, 0, 0 })
+                    data.Write(field);
+
+                Block("StringFileInfo", 0, 1, () => Block("080404B0", 0, 1, () =>
+                {
+                    StringValue("FileDescription", "IMM32 NativeAOT Thread Exit Repro");
+                    StringValue("FileVersion", "1.0.0.0");
+                    StringValue("InternalName", "Imm32AotThreadExitRepro");
+                    StringValue("OriginalFilename", "Imm32AotThreadExitRepro.ime");
+                    StringValue("ProductName", "IMM32 NativeAOT Thread Exit Repro");
+                }));
+                Block("VarFileInfo", 0, 1, () => Block("Translation", 4, 0, () =>
+                {
+                    data.Write((ushort)0x0804);
+                    data.Write((ushort)1200);
+                }));
+            });
+            int payloadLength = checked((int)buffer.Position);
+            Align();
+
+            void Header(int size, ushort type, ushort id, ushort language)
+            {
+                data.Write(size);
+                data.Write(32);
+                data.Write(ushort.MaxValue);
+                data.Write(type);
+                data.Write(ushort.MaxValue);
+                data.Write(id);
+                data.Write(0);
+                data.Write((ushort)0);
+                data.Write(language);
+                data.Write(0L);
+            }
+
+            long headersStart = buffer.Position;
+            Header(0, 0, 0, 0); // Null header identifying a Win32 .res file.
+            Header(payloadLength, 16, 1, 0x0804); // RT_VERSION, ID 1, Chinese (Simplified).
+            byte[] bytes = buffer.ToArray();
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(ResourcePath)));
+            using (var output = File.Create(ResourcePath))
+            {
+                output.Write(bytes, (int)headersStart, 64);
+                output.Write(bytes, 0, (int)headersStart);
+            }
+
+            void StringValue(string name, string value) =>
+                Block(name, checked((ushort)(value.Length + 1)), 1, () => Text(value));
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="GenerateImeVersionResource" BeforeTargets="CoreCompile"
+          Inputs="$(MSBuildProjectFullPath)" Outputs="$(Win32Resource)">
+    <WriteImeVersionResource ResourcePath="$(Win32Resource)" />
+    <ItemGroup>
+      <FileWrites Include="$(Win32Resource)" />
+    </ItemGroup>
+  </Target>
+</Project>
