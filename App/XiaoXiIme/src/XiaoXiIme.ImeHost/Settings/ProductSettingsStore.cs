@@ -108,7 +108,7 @@ public sealed class ProductSettingsStore : IDisposable
     /// <summary>Gets the last committed preferences.</summary>
     public ImeProductSettings Settings => Volatile.Read(ref _snapshot).Settings;
 
-    /// <summary>Reads authoritative preferences and startup status.</summary>
+    /// <summary>Reads authoritative preferences and the active input scheme.</summary>
     public ImeProductSettingsResponse Read
         (string? scheme, string source, ImeProductSettingsError error = ImeProductSettingsError.None)
     {
@@ -116,16 +116,19 @@ public sealed class ProductSettingsStore : IDisposable
         return new
         (
             _instanceId, snapshot.Settings, scheme, source,
-            scheme is not null && scheme != GetScheme(snapshot.Settings.InputScheme), error, snapshot.LastOperationId,
-            _loadError
+            false, error, snapshot.LastOperationId, _loadError
         );
     }
 
-    /// <summary>Writes preferences, optionally committing within a prepared runtime transaction.</summary>
-    public async Task<ImeProductSettingsResponse> SaveAsync
+    /// <summary>Persists preferences for an input scheme prepared by the caller.</summary>
+    public Task<ImeProductSettingsResponse> SaveAsync(ImeSaveProductSettingsRequest request, string? scheme, string source) =>
+        SaveAsync(request, error => Read(scheme, source, error), static (_, commit) => commit());
+
+    internal async Task<ImeProductSettingsResponse> SaveAsync
     (
-        ImeSaveProductSettingsRequest request, string? scheme, string source, string? hostBaseDirectory,
-        Action<ImeProductSettings, Action>? commitRuntime = null
+        ImeSaveProductSettingsRequest request,
+        Func<ImeProductSettingsError, ImeProductSettingsResponse> read,
+        Action<ImeProductSettings, Action> commitRuntime
     )
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -134,64 +137,41 @@ public sealed class ProductSettingsStore : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (request.HostInstanceId != _instanceId)
             {
-                return Read(scheme, source, ImeProductSettingsError.HostChanged);
+                return read(ImeProductSettingsError.HostChanged);
             }
 
             if (request.OperationId == Guid.Empty || !IsValid(request.Settings))
             {
-                return Read(scheme, source, ImeProductSettingsError.InvalidSettings);
+                return read(ImeProductSettingsError.InvalidSettings);
             }
 
             if (_operations.TryGetValue(request.OperationId, out var previous))
             {
                 return previous.Request == request
                     ? previous.Response
-                    : Read(scheme, source, ImeProductSettingsError.Conflict);
+                    : read(ImeProductSettingsError.Conflict);
             }
 
             if (_readOnly)
             {
-                return Read(scheme, source, _loadError);
+                return read(_loadError);
             }
 
             if (request.ExpectedRevision != Settings.Revision)
             {
-                return Read(scheme, source, ImeProductSettingsError.Conflict);
+                return read(ImeProductSettingsError.Conflict);
             }
 
             if (request.Settings with { Revision = Settings.Revision } == Settings)
             {
-                var unchanged = Read(scheme, source);
+                var unchanged = read(ImeProductSettingsError.None);
                 _operations.Add(request.OperationId, (request, unchanged));
                 return unchanged;
             }
 
             if (Settings.Revision == long.MaxValue)
             {
-                return Read(scheme, source, ImeProductSettingsError.StorageUnavailable);
-            }
-
-            if (request.Settings.InputScheme != Settings.InputScheme)
-            {
-                try
-                {
-                    var target = GetScheme(request.Settings.InputScheme);
-                    var package = await Task.Run
-                    (() => DictionaryPackageLoader.Load
-                        (
-                            DictionaryPackageLocations.ResolvePackageDirectory
-                                (baseDirectory: hostBaseDirectory), target
-                        )
-                    ).ConfigureAwait(false);
-                    if (package.InputScheme != target)
-                    {
-                        return Read(scheme, source, ImeProductSettingsError.PackageUnavailable);
-                    }
-                }
-                catch (DictionaryPackageException)
-                {
-                    return Read(scheme, source, ImeProductSettingsError.PackageUnavailable);
-                }
+                return read(ImeProductSettingsError.StorageUnavailable);
             }
 
             var next = request.Settings with { Revision = Settings.Revision + 1 };
@@ -226,26 +206,22 @@ public sealed class ProductSettingsStore : IDisposable
                     Volatile.Write(ref _snapshot, new(next, request.OperationId));
                 }
 
-                if (commitRuntime is null)
-                {
-                    Commit();
-                }
-                else
-                {
-                    commitRuntime(next, Commit);
-                }
-
-                var response = Read(scheme, source);
+                commitRuntime(next, Commit);
+                var response = read(ImeProductSettingsError.None);
                 _operations.Add(request.OperationId, (request, response));
                 return response;
             }
+            catch (DictionaryPackageException)
+            {
+                return read(ImeProductSettingsError.PackageUnavailable);
+            }
             catch (NotSupportedException)
             {
-                return Read(scheme, source, ImeProductSettingsError.Unsupported);
+                return read(ImeProductSettingsError.Unsupported);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return Read(scheme, source, ImeProductSettingsError.StorageUnavailable);
+                return read(ImeProductSettingsError.StorageUnavailable);
             }
             finally
             {

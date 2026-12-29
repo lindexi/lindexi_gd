@@ -1,4 +1,4 @@
-﻿namespace XiaoXiIme.Foundation;
+namespace XiaoXiIme.Foundation;
 
 public sealed record CompositionText
 (
@@ -7,5 +7,8 @@ public sealed record CompositionText
     int CaretIndex
 )
 {
+    public string? ModeLabel { get; init; }
+    public string? ConfirmedText { get; init; }
+
     public static CompositionText Empty { get; } = new(string.Empty, string.Empty, 0);
 }

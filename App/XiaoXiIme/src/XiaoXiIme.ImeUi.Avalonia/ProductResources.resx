@@ -15,9 +15,9 @@
  <data name="Jiajia" xml:space="preserve"><value>加加双拼</value></data>
  <data name="Xiaoyue" xml:space="preserve"><value>小月双拼（缺作者/版本/完整规则）</value></data>
  <data name="Unknown" xml:space="preserve"><value>方案未知</value></data>
- <data name="Hint" xml:space="preserve"><value>保存后下次启动输入服务生效，当前输入不受影响。</value></data>
- <data name="Current" xml:space="preserve"><value>当前运行：{0}；已保存：{1}</value></data>
- <data name="Override" xml:space="preserve"><value>启动覆盖来源：{0}。保存设置不会覆盖该来源。</value></data>
+ <data name="Hint" xml:space="preserve"><value>应用后立即切换输入方案。</value></data>
+ <data name="Current" xml:space="preserve"><value>当前输入方案：{0}</value></data>
+ <data name="Override" xml:space="preserve"><value>启动时由{0}指定。</value></data>
  <data name="explicitParameter" xml:space="preserve"><value>显式方案参数</value></data>
  <data name="environment" xml:space="preserve"><value>环境变量</value></data>
  <data name="Visible" xml:space="preserve"><value>显示状态栏</value></data>
@@ -40,7 +40,6 @@
  <data name="Ready" xml:space="preserve"><value>就绪</value></data>
  <data name="Fallback" xml:space="preserve"><value>已降级，不代表正式词库可用</value></data>
  <data name="UserError" xml:space="preserve"><value>用户词库异常</value></data>
- <data name="Pending" xml:space="preserve"><value>已保存，下次启动输入服务生效</value></data>
  <data name="Saving" xml:space="preserve"><value>正在保存…</value></data>
  <data name="Uncertain" xml:space="preserve"><value>保存结果待确认，请重新连接核对；不要重复应用。</value></data>
  <data name="Conflict" xml:space="preserve"><value>设置已在其他操作中更改，请重新加载。</value></data>

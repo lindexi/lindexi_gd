@@ -15,7 +15,7 @@ public class ProductUiTests(CandidateWindowScreenshotFixture fixture)
     [InlineData("UnavailableSchemes", "暂不可用：大牛双拼、小月双拼（缺作者/版本/完整规则，不造表）。自然码采用用户授权回忆的常见产品基线，非官方来源核验；小鹤沿用仓库实现基线。")]
     [InlineData("SettingsTitle", "小希输入法设置")]
     [InlineData("Attribution", "词库数据及词库逻辑贡献：{0}")]
-    [InlineData("Hint", "保存后下次启动输入服务生效，当前输入不受影响。")]
+    [InlineData("Hint", "应用后立即切换输入方案。")]
     public void WhenChineseResourcesAreLoadedThenProductTextIsAvailable(string key, string expected)
     {
         var resources = new ResourceManager("XiaoXiIme.ImeUi.Avalonia.ProductResources", typeof(App).Assembly);

@@ -12,7 +12,7 @@ public sealed partial class ImeContext
 
     private ImeProcessResult? TryAutomaticCommit()
     {
-        if (_options.AutoCommit == ImeAutoCommitPolicy.Off || _caretIndex != _reading.Length)
+        if (_options.AutoCommit == ImeAutoCommitPolicy.Off || IsSpecialComposition || _caretIndex != _reading.Length)
         {
             return null;
         }
@@ -54,6 +54,7 @@ public sealed partial class ImeContext
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.FuzzyRules);
+        ArgumentNullException.ThrowIfNull(options.SpecialInput);
         var lexicon = dictionary.GetLexicon();
         if (!Enum.IsDefined(options.CasePolicy) || !Enum.IsDefined(options.Placement) ||
             !Enum.IsDefined(options.LengthPolicy)
@@ -75,7 +76,8 @@ public sealed partial class ImeContext
     public ImeDetailedSnapshot DetailedSnapshot => new
     (
         Snapshot, _reading.Select(char.IsUpper).ToArray(),
-        QueryInterpretations(_reading, _pageStart, 9), _revision
+        IsSpecialComposition ? new([], 0, 0, CandidatePageSize) : QueryInterpretations(_reading, _pageStart, CandidatePageSize),
+        _revision
     );
 
     /// <summary>Queries complete legal interpretations without modifying the composition.</summary>
@@ -157,10 +159,25 @@ public sealed partial class ImeContext
         }
 
         var original = _reading[..consumed.End];
+        if (_draft is not null)
+        {
+            if (_draft.Append(candidate.Candidate, original) is not { } next)
+            {
+                return new(Snapshot, null, true);
+            }
+
+            _draft = next;
+        }
+
         _reading = _reading[consumed.End..];
         _caretIndex = Math.Max(0, _caretIndex - consumed.End);
         _selection = 0;
         RefreshCandidates();
+        if (_draft is not null)
+        {
+            return new(Snapshot, null, true);
+        }
+
         if (path.Segments.Count > 0)
         {
             _learn?.Invoke(new ImeDictionaryLearning(candidate.Candidate, original) { Segments = path.Segments });

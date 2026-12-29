@@ -15,7 +15,7 @@ public sealed class DictionaryDebugSession
     private readonly int fuzzyRuleMask;
 
     /// <summary>Creates a local session over canonical dictionary data.</summary>
-    public DictionaryDebugSession(IImeDictionary dictionary) => context = new(dictionary);
+    public DictionaryDebugSession(IImeDictionary dictionary) => context = new(new UserDictionary(dictionary));
 
     private DictionaryDebugSession(ImeContext prepared, string committedText, int fuzzyRuleMask)
     {
@@ -26,7 +26,8 @@ public sealed class DictionaryDebugSession
 
     /// <summary>Prepares a replacement session while retaining output and exact active input without replaying keys.</summary>
     public DictionaryDebugSession PrepareDictionaryChange(IImeDictionary dictionary) =>
-        new(context.PrepareDictionaryChange(dictionary), CommittedText, fuzzyRuleMask);
+        new(context.PrepareDictionaryChange(new UserDictionary(dictionary, context.EnumerateRegisterWords())),
+            CommittedText, fuzzyRuleMask);
 
     /// <summary>Prepares fuzzy candidates while retaining input, caret, and committed output.</summary>
     public DictionaryDebugSession PrepareFuzzyRulesChange(int mask)

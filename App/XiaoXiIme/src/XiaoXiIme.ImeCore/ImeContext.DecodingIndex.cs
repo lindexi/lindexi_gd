@@ -50,10 +50,10 @@ public sealed partial class ImeContext
     {
         internal ImeLexicon Lexicon { get; }
         internal IReadOnlyList<ImeFuzzyRule> Rules { get; }
-        internal Dictionary<ImePhoneticEntry, string[]> Syllables { get; }
+        internal string[][] Syllables { get; }
         internal Dictionary<string, ImeProjectionEntry[]> Projections { get; }
         internal Dictionary<string, string[]> Shapes { get; }
-        internal Dictionary<ImePhoneticEntry, ImeLookupAlias[]> Aliases { get; }
+        internal ImeLookupAlias[][] Aliases { get; }
         internal CanonicalReadingRanges Readings { get; }
         internal Dictionary<string, (string Syllable, ImeProjectionEntry Projection)[]> InputCodes { get; }
         internal Dictionary<char, (string Syllable, ImeProjectionEntry Projection)[]> InputPrefixes { get; }
@@ -101,25 +101,28 @@ public sealed partial class ImeContext
                 InputCodes = previous.InputCodes;
                 InputPrefixes = previous.InputPrefixes;
                 AliasStarts = previous.AliasStarts;
-                Syllables = new(lexicon.Entries.Count);
-                Aliases = new(lexicon.Entries.Count);
-                for (var i = 0; i < lexicon.Entries.Count; i++)
-                {
-                    Syllables.Add(lexicon.Entries[i], previous.Syllables[previous.Lexicon.Entries[i]]);
-                    Aliases.Add(lexicon.Entries[i], previous.Aliases[previous.Lexicon.Entries[i]]);
-                }
+                Syllables = previous.Syllables;
+                Aliases = previous.Aliases;
 
                 return;
             }
 
-            Syllables = lexicon.Entries.ToDictionary
-            (
-                e => e,
-                e => e.CanonicalReading.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            );
+            Syllables = new string[lexicon.Entries.Count][];
+            var unique = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < lexicon.Entries.Count; i++)
+            {
+                var reading = lexicon.Entries[i].CanonicalReading;
+                if (i > 0 && reading == lexicon.Entries[i - 1].CanonicalReading)
+                {
+                    Syllables[i] = Syllables[i - 1];
+                    continue;
+                }
+                Syllables[i] = reading.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                unique.UnionWith(Syllables[i]);
+            }
             var registered = lexicon.Projection.Entries.Select(p => p.Initial + p.Final).ToHashSet
                 (StringComparer.Ordinal);
-            foreach (var syllable in Syllables.Values.SelectMany(s => s).Distinct(StringComparer.Ordinal))
+            foreach (var syllable in unique)
             foreach (var alias in ComponentAliases(syllable, rules))
             {
                 if (!registered.Contains(alias))
@@ -130,7 +133,7 @@ public sealed partial class ImeContext
 
             var projectionOrder = lexicon.Projection.Entries.Select((p, i) => (p, i)).ToDictionary(x => x.p, x => x.i);
             var byComponent = lexicon.Projection.Entries.ToLookup(p => p.Initial + p.Final, StringComparer.Ordinal);
-            Projections = Syllables.Values.SelectMany(s => s).Distinct(StringComparer.Ordinal).ToDictionary
+            Projections = unique.ToDictionary
             (
                 s => s,
                 s => ComponentAliases(s, rules).SelectMany(a => byComponent[a]).ToHashSet()
@@ -147,9 +150,24 @@ public sealed partial class ImeContext
                 g => g.Key,
                 g => g.Select(s => s.ShapeCode).Distinct().ToArray(), StringComparer.Ordinal
             );
-            var aliases = lexicon.LookupAliases.ToLookup(a => (a.Text, a.CanonicalReading));
-            Aliases = lexicon.Entries.ToDictionary(e => e, e => aliases[(e.Text, e.CanonicalReading)].ToArray());
-            AliasStarts = lexicon.Entries.SelectMany((entry, index) => Aliases[entry].Select(alias => (alias.Input, index)))
+            Aliases = new ImeLookupAlias[lexicon.Entries.Count][];
+            Array.Fill(Aliases, Array.Empty<ImeLookupAlias>());
+            if (lexicon.LookupAliases.Count == 0)
+            {
+                AliasStarts = [];
+                return;
+            }
+            foreach (var group in lexicon.LookupAliases.GroupBy(a => (a.Text, a.CanonicalReading)))
+            {
+                foreach (var index in Readings.Find(group.Key.CanonicalReading, false))
+                {
+                    if (lexicon.Entries[index].Text == group.Key.Text)
+                    {
+                        Aliases[index] = group.ToArray();
+                    }
+                }
+            }
+            AliasStarts = Aliases.SelectMany((aliases, index) => aliases.Select(alias => (alias.Input, index)))
                 .GroupBy(item => item.Input, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.Select(item => item.index).Distinct().ToArray(), StringComparer.Ordinal);
         }

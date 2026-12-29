@@ -19,6 +19,7 @@ public sealed partial class CandidateWindow : Window
     private delegate nint WindowProcedure(nint window, uint message, nint wParam, nint lParam);
     private WindowProcedure? _procedure;
     private nint _previousProcedure;
+    private (PixelPoint Point, int Top, PixelRect? Exclusion)? _anchor;
 
     internal event Action<CandidateWindowViewState, int>? CandidatePressed;
     internal event Action<string>? Diagnostic;
@@ -28,6 +29,40 @@ public sealed partial class CandidateWindow : Window
         InitializeComponent();
         Opened += (_, _) => InstallNonActivation();
         Closing += (_, _) => RestoreProcedure();
+        SizeChanged += (_, args) => Place(args.NewSize);
+    }
+
+    internal bool SetAnchor(PixelPoint point, int top, PixelRect? exclusion)
+    {
+        _anchor = (point, top, exclusion);
+        // A hidden Window measures to zero after Hide(), but its content can still be measured.
+        if (Content is not Control content) return false;
+        content.Measure(new Size(MaxWidth, MaxHeight));
+        return Place(new Size(Math.Clamp(content.DesiredSize.Width, MinWidth, MaxWidth), content.DesiredSize.Height));
+    }
+
+    internal void ShowAtAnchor(CandidateWindow? previous = null)
+    {
+        if (previous is not null) _anchor = previous._anchor;
+        Show();
+        // Showing a previously hidden window of the same size need not raise SizeChanged.
+        Place(ClientSize);
+    }
+
+    private bool Place(Size size)
+    {
+        if (_anchor is not { } anchor || (Screens.ScreenFromPoint(anchor.Point) ?? Screens.Primary) is not { } screen)
+        {
+            return false;
+        }
+
+        var position = CandidateWindowPlacement.Calculate
+        (
+            anchor.Point, anchor.Top, size, screen.Scaling, screen.WorkingArea, anchor.Exclusion
+        );
+        Diagnostic?.Invoke($"[CandidateWindow][Placement] Point={anchor.Point} Top={anchor.Top} Size={size} Area={screen.WorkingArea} Scaling={screen.Scaling} Exclusion={anchor.Exclusion} Position={position}");
+        if (Position != position) Position = position;
+        return true;
     }
 
     private void OnCandidatePressed(object? sender, PointerPressedEventArgs args)

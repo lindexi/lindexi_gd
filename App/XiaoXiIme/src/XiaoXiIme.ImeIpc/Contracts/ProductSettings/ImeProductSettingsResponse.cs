@@ -2,7 +2,7 @@ using XiaoXiIme.Foundation;
 
 namespace XiaoXiIme.ImeIpc;
 
-/// <summary>Authoritative configuration and startup-only scheme status, without input text.</summary>
+/// <summary>Authoritative configuration and active input scheme, without input text.</summary>
 public sealed record ImeProductSettingsResponse
 (
     Guid HostInstanceId,

@@ -240,10 +240,7 @@ internal sealed class ProductUiController : IDisposable
             :
             !string.IsNullOrEmpty(_host?.UserDictionaryError)
                 ? ProductResources.Text("UserError")
-                :
-                _state?.RequiresHostRestart == true
-                    ? ProductResources.Text("Pending")
-                    : ProductResources.Text("Ready");
+                : ProductResources.Text("Ready");
 
     private void UpdateDisplay()
     {

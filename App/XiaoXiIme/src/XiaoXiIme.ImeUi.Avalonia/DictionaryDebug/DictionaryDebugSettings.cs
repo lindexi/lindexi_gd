@@ -55,11 +55,7 @@ internal sealed class DictionaryDebugSettings : IDisposable
         window?.SetAvailable(true);
     }
 
-    private ImeProductSettingsResponse Read() => store.Read
-            (scheme, "dictionaryDebug") with
-        {
-            RequiresHostRestart = false
-        };
+    private ImeProductSettingsResponse Read() => store.Read(scheme, "dictionaryDebug");
 
     internal void Open()
     {
@@ -143,8 +139,8 @@ internal sealed class DictionaryDebugSettings : IDisposable
             SettingsApplyTrace.Mark("store-commit-start", started);
             var result = await store.SaveAsync
             (
-                new(baseline.HostInstanceId, Guid.NewGuid(), baseline.Settings.Revision, draft), scheme,
-                "dictionaryDebug", null
+                new(baseline.HostInstanceId, Guid.NewGuid(), baseline.Settings.Revision, draft), nextScheme,
+                "dictionaryDebug"
             );
             SettingsApplyTrace.Mark("store-commit-end", started);
             if (result.Error != ImeProductSettingsError.None)

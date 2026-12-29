@@ -314,9 +314,9 @@ public sealed partial class ImeContext
                     ? topologyEntry with { UserFrequency = count, SourceKind = DictionaryCandidateSourceKind.User }
                     : topologyEntry;
                 entryVisits++;
-                var syllables = indexData.Syllables[topologyEntry];
+                var syllables = indexData.Syllables[entryIndex];
                 MatchSyllable(0, start, [], 0);
-                foreach (var alias in indexData.Aliases[topologyEntry])
+                foreach (var alias in indexData.Aliases[entryIndex])
                 {
                     if (Matches(start, alias.Input, false))
                     {

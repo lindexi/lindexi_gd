@@ -2,6 +2,9 @@ using Avalonia;
 using Avalonia.Fonts.Inter;
 using Avalonia.Headless;
 using XiaoXiIme.ImeUi.Avalonia;
+using XiaoXiIme.Dictionary;
+using XiaoXiIme.Foundation;
+using XiaoXiIme.ImeCore;
 
 namespace XiaoXiIme.IntegrationTests;
 
@@ -35,6 +38,35 @@ public class CandidateWindowScreenshotTests(CandidateWindowScreenshotFixture fix
         );
 
         Assert.True(new FileInfo(screenshotPath).Length > 0);
+    }
+
+    [Theory(Timeout = 10_000)]
+    [InlineData("/zzc ", "", "", "start")]
+    [InlineData("/zzc shi de", "是", "de", "select")]
+    [InlineData("/zzc shi de ", "是的", "", "finish")]
+    public async Task WordCreationShowsConfirmedTextAndReading(string keys, string text, string input, string stage)
+    {
+        var context = new ImeContext(new UserDictionary(new InMemoryImeDictionary(new ImeLexicon(
+            [new("是", "shi", 100), new("的", "de", 90)], [], ImeProjectionDefinition.FullPinyin, 1))));
+        foreach (var key in keys)
+        {
+            context.ProcessKey(key == ' ' ? new ImeKey(ImeKeyKind.Space) : ImeKey.FromCharacter(key));
+        }
+
+        var state = CandidateWindowStateMapper.Map(ImeUiState.FromSnapshot(context.Snapshot));
+        Assert.Equal((true, "自造词", text, input, text + input), (state.IsVisible, state.ModeLabel,
+            state.ConfirmedText, state.CompositionText, context.Snapshot.Composition.DisplayText));
+        var path = GetScreenshotPath($"word-creation-{stage}.png");
+        await fixture.Session.Dispatch(() =>
+        {
+            var window = new CandidateWindow { DataContext = state };
+            window.Show();
+            using var bitmap = window.CaptureRenderedFrame();
+            Assert.NotNull(bitmap);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            bitmap.Save(path);
+            window.Close();
+        }, CancellationToken.None);
     }
 
     private static CandidateWindowViewState CreateState()
