@@ -39,7 +39,7 @@ internal partial class MainWindow
     private void ShowMore(Button anchor)
     {
         var menu = CreateMenu(anchor);
-        var recent = new MenuItem { Header = Strings.Get("RecentMedia"), IsEnabled = _recentMedia.Count != 0 };
+        var recent = new MenuItem { Header = Strings.Current.RecentMedia.ToString(), IsEnabled = _recentMedia.Count != 0 };
         foreach (string path in _recentMedia)
         {
             var item = new MenuItem
@@ -52,10 +52,10 @@ internal partial class MainWindow
         }
         menu.Items.Add(recent);
         menu.Items.Add(new Separator());
-        AddMenuItem(menu, Strings.Get("Diagnostics"), (_, _) => RunToolAction("Diagnostics.View", () =>
-            MessageBox.Show(this, BuildDiagnostics(), Strings.Get("Diagnostics"), MessageBoxButton.OK, MessageBoxImage.Information)));
+        AddMenuItem(menu, Strings.Current.Diagnostics, (_, _) => RunToolAction("Diagnostics.View", () =>
+            MessageBox.Show(this, BuildDiagnostics(), Strings.Current.Diagnostics, MessageBoxButton.OK, MessageBoxImage.Information)));
         AddMenuItem(menu, Strings.Feedback, OnFeedback);
-        AddMenuItem(menu, Strings.Get("OpenLogFolder"), async (_, _) => await RevealLogsAsync(selectSession: false));
+        AddMenuItem(menu, Strings.Current.OpenLogFolder, async (_, _) => await RevealLogsAsync(selectSession: false));
         menu.IsOpen = true;
     }
 
@@ -67,15 +67,30 @@ internal partial class MainWindow
         if (_recentMedia.Count > 5) _recentMedia.RemoveAt(5);
     });
 
-    private string RenderingSummary() => !HasSession ? Strings.Get("RenderingIdle") :
-        !Player.HasVideo ? Strings.Get("RenderingAudioOnly") :
-        !_firstFrameSeen ? Strings.Get("RenderingPending") :
-        Strings.Get(Player.IsSoftwareRendering ? "RenderingSoftware" : "RenderingHardware");
+    private string RenderingSummary() => !HasSession ? Strings.Current.RenderingIdle :
+        !Player.HasVideo ? Strings.Current.RenderingAudioOnly :
+        !_firstFrameSeen ? Strings.Current.RenderingPending :
+        Player.IsSoftwareRendering ? Strings.Current.RenderingSoftware : Strings.Current.RenderingHardware;
 
-    private string BuildDiagnostics() => string.Format(CultureInfo.CurrentCulture, Strings.Get("DiagnosticsReport"),
-        DateTimeOffset.Now, RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture, Environment.Version,
-        RenderingSummary(), Strings.Get($"State{_state}"),
-        TimeText, _lastFailureType ?? Strings.Get("NoFailure"));
+    private string BuildDiagnostics()
+    {
+        var text = Strings.Current;
+        string state = _state switch
+        {
+            PlaybackState.Empty => text.StateEmpty,
+            PlaybackState.Playing => text.StatePlaying,
+            PlaybackState.Paused => text.StatePaused,
+            PlaybackState.Stopped => text.StateStopped,
+            PlaybackState.Ended => text.StateEnded,
+            PlaybackState.Failed => text.StateFailed,
+            _ => _state.ToString()
+        };
+        return text.DiagnosticsReport.ToString(
+            DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture),
+            RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture.ToString(),
+            Environment.Version.ToString(), RenderingSummary(), state, TimeText,
+            _lastFailureType ?? text.NoFailure.ToString());
+    }
 
     private async void OnFeedback(object sender, RoutedEventArgs e) => await RevealLogsAsync(selectSession: true);
 
@@ -105,7 +120,7 @@ internal partial class MainWindow
         catch (Exception error) when (error is Win32Exception || IsFileOperationError(error))
         {
             ManagedDiagnostics.Record(operation, error);
-            if (!_closing) ShowToolNotice("FeedbackFailed");
+            if (!_closing) ShowToolNotice(Strings.Current.FeedbackFailed);
         }
         finally { _showingLogs = false; }
     }
@@ -115,19 +130,19 @@ internal partial class MainWindow
         var menu = CreateMenu(anchor);
         if (_subtitle != null)
         {
-            string offset = string.Format(CultureInfo.CurrentCulture, Strings.Get("SubtitleOffset"), _subtitleDelay.TotalSeconds);
+            string offset = Strings.Current.SubtitleOffset.ToString(_subtitleDelay.TotalSeconds.ToString("+0.0;-0.0;0.0", CultureInfo.CurrentCulture));
             menu.Items.Add(new MenuItem { Header = offset, IsEnabled = false });
         }
-        AddMenuItem(menu, Strings.Get("SubtitleLoad"), OnLoadSubtitleAsync, HasSession && _subtitleLoad == null);
-        AddMenuItem(menu, Strings.Get("SubtitleClear"), (_, _) =>
+        AddMenuItem(menu, Strings.Current.SubtitleLoad, OnLoadSubtitleAsync, HasSession && _subtitleLoad == null);
+        AddMenuItem(menu, Strings.Current.SubtitleClear, (_, _) =>
         {
             LogAction("Subtitles.Clear");
             SetSubtitle(null);
         }, _subtitle != null);
         menu.Items.Add(new Separator());
-        AddMenuItem(menu, Strings.Get("SubtitleEarlier"), (_, _) => SetSubtitleDelay(_subtitleDelay - TimeSpan.FromMilliseconds(500)), _subtitle != null);
-        AddMenuItem(menu, Strings.Get("SubtitleLater"), (_, _) => SetSubtitleDelay(_subtitleDelay + TimeSpan.FromMilliseconds(500)), _subtitle != null);
-        AddMenuItem(menu, Strings.Get("SubtitleReset"), (_, _) => SetSubtitleDelay(TimeSpan.Zero), _subtitle != null && _subtitleDelay != TimeSpan.Zero);
+        AddMenuItem(menu, Strings.Current.SubtitleEarlier, (_, _) => SetSubtitleDelay(_subtitleDelay - TimeSpan.FromMilliseconds(500)), _subtitle != null);
+        AddMenuItem(menu, Strings.Current.SubtitleLater, (_, _) => SetSubtitleDelay(_subtitleDelay + TimeSpan.FromMilliseconds(500)), _subtitle != null);
+        AddMenuItem(menu, Strings.Current.SubtitleReset, (_, _) => SetSubtitleDelay(TimeSpan.Zero), _subtitle != null && _subtitleDelay != TimeSpan.Zero);
         menu.IsOpen = true;
     }
 
@@ -141,7 +156,7 @@ internal partial class MainWindow
         LogAction(operation);
         try
         {
-            var dialog = new OpenFileDialog { Title = Strings.Subtitles, Filter = Strings.Get("SubtitleFilter"), AddExtension = false };
+            var dialog = new OpenFileDialog { Title = Strings.Subtitles, Filter = Strings.Current.SubtitleFilter, AddExtension = false };
             if (dialog.ShowDialog(this) != true || cancellationToken.IsCancellationRequested)
             {
                 LogAction("Subtitles.OpenDialog.Cancelled");
@@ -165,7 +180,7 @@ internal partial class MainWindow
         catch (Exception error) when (error is FormatException or System.Text.RegularExpressions.RegexMatchTimeoutException || IsFileOperationError(error))
         {
             ManagedDiagnostics.Record(operation, error);
-            if (!cancellationToken.IsCancellationRequested && HasSession) ShowToolNotice("SubtitleLoadFailed");
+            if (!cancellationToken.IsCancellationRequested && HasSession) ShowToolNotice(Strings.Current.SubtitleLoadFailed);
         }
         finally
         {
@@ -221,9 +236,9 @@ internal partial class MainWindow
     private static bool IsFileOperationError(Exception error) => error is IOException or UnauthorizedAccessException or
         SecurityException or ArgumentException or InvalidOperationException or NotSupportedException or ExternalException;
 
-    private void ShowToolNotice(string? key)
+    private void ShowToolNotice(string? notice)
     {
-        string notice = key == null ? string.Empty : Strings.Get(key);
+        notice ??= string.Empty;
         if (ToolNotice == notice) return;
         ToolNotice = notice;
         NotifyPropertyChanged(nameof(ToolNotice));
