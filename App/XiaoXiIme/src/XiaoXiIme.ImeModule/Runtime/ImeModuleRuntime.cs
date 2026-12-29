@@ -288,6 +288,23 @@ public static class ImeModuleRuntime
         }
     }
 
+    internal static void RefreshCompositionStart(HImc inputContext, ImeSessionId sessionId)
+    {
+        // Some hosts expose character zero only after WM_IME_STARTCOMPOSITION.
+        var anchor = ImeCandidateAnchorReader.Read(inputContext, sessionId, queryStart: true);
+        if (anchor is not { IsValid: true } || anchor.WindowHandle != (long)GetFocus()) return;
+        lock (SyncRoot)
+        {
+            if (!s_activeContexts.Contains(inputContext) || !GetSnapshot(sessionId).IsComposing ||
+                ImeInputIdentity.Resolve(inputContext) != sessionId) return;
+            GetBridge().QueueInputTargetUpdate(new ImeInputTargetUpdate
+            (
+                ImeInputIdentity.OwnerId, ImeInputIdentity.NextSequence(), sessionId,
+                $"{unchecked((ulong)inputContext.Value):x}", true, anchor
+            ));
+        }
+    }
+
     internal static void RefreshInputTarget(HImc inputContext) =>
         UpdateActiveContext(inputContext, active: true, refreshOnly: true);
 
@@ -455,7 +472,7 @@ public static class ImeModuleRuntime
         return (bridge ?? GetBridge()).ProcessKey
         (
             key, sessionId,
-            ImeCandidateAnchorReader.Read(inputContext, sessionId)
+            ImeCandidateAnchorReader.Read(inputContext, sessionId, queryStart: !GetLocalComposing(sessionId))
         );
     }
 

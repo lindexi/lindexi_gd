@@ -53,7 +53,8 @@ internal static class AsyncImmInput
             return false;
         }
         var id = ImeInputIdentity.Resolve(context);
-        var anchor = ImeCandidateAnchorReader.Read(context, id);
+        var anchor = ImeCandidateAnchorReader.Read(context, id,
+            queryStart: !ImeModuleRuntime.GetLocalComposing(id) && !HasPending(id));
         var focus = GetFocus();
         if (anchor is null || anchor.WindowHandle == 0 || anchor.WindowHandle != (long)focus)
         {
@@ -77,6 +78,10 @@ internal static class AsyncImmInput
         {
             ImeFocusDiagnostics.Record("input-session-rejected", $"session={id} circuit={circuitGeneration} current={session.CircuitGeneration} failed={session.Failed} switching={session.SwitchToEnglishSequence}");
             return false;
+        }
+        if (!HasPending(id) && !ImeModuleRuntime.GetLocalComposing(id))
+        {
+            session.NeedsStartPosition = !anchor.IsValid;
         }
         SuspendedGenerations.TryRemove(id, out var resumeGeneration);
         var request = new ImeProcessKeyRequest
@@ -327,6 +332,11 @@ internal static class AsyncImmInput
                 try
                 {
                     var applied = ImeExports.ApplyAsyncInputResult(session.Context, id, result);
+                    if (applied && session.NeedsStartPosition && result.Result.Snapshot.IsComposing)
+                    {
+                        session.NeedsStartPosition = false;
+                        ImeModuleRuntime.RefreshCompositionStart(session.Context, id);
+                    }
                     if (result.ProcessedThroughSequence == session.SwitchToEnglishSequence &&
                         session.SwitchToEnglishSequence != 0)
                     {
@@ -394,6 +404,7 @@ internal static class AsyncImmInput
         internal long Applied;
         internal long Received;
         internal long SwitchToEnglishSequence;
+        internal bool NeedsStartPosition;
         internal long CircuitGeneration { get; } = circuitGeneration;
         internal volatile bool Failed;
         internal ConcurrentQueue<(ImeProcessKeyResponse Result, bool Failed)> Results { get; } = new();

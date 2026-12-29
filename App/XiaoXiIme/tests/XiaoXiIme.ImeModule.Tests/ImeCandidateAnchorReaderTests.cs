@@ -8,6 +8,7 @@ public class ImeCandidateAnchorReaderTests
     [InlineData(0u, 2u)]
     [InlineData(8u, 2u)]
     [InlineData(16u, 0u)]
+    [InlineData(16u, 1u)]
     [InlineData(16u, 64u)]
     public void Composition_UninitializedOrNonPointFormIsUnavailable(uint initialization, uint style)
     {
@@ -31,7 +32,20 @@ public class ImeCandidateAnchorReaderTests
             CompositionForm = new() { Style = style, CurrentPosition = new() { X = x, Y = y } },
         };
 
-        Assert.Equal((x, y, y, "composition-position"), ImeCandidateAnchorReader.ReadCompositionForm(context));
+        Assert.Equal((x, y, y, Foundation.ImeAnchorSource.CompositionPosition), ImeCandidateAnchorReader.ReadCompositionForm(context));
+    }
+
+    [Fact]
+    public void CompositionRectangleOnlyProvidesReferenceBounds()
+    {
+        var context = new InputContext
+        {
+            FdwInit = 16,
+            CompositionForm = new() { Style = 1, Area = new() { Left = 10, Top = 20, Right = 1648, Bottom = 1151 } },
+        };
+
+        Assert.Null(ImeCandidateAnchorReader.ReadCompositionForm(context));
+        Assert.Equal(new Foundation.ImeAnchorRectangle(10, 20, 1648, 1151), ImeCandidateAnchorReader.ReadRegion(context));
     }
 
     [Theory]
@@ -43,7 +57,7 @@ public class ImeCandidateAnchorReaderTests
         var form = (CandidateForm*)context.CandidateForms;
         *form = new() { Style = 0x40, CurrentPosition = new() { X = x, Y = y } };
 
-        Assert.Equal((x, y, y, "candidate-position"), ImeCandidateAnchorReader.ReadCandidateForm(context));
+        Assert.Equal((x, y, y, Foundation.ImeAnchorSource.CandidatePosition), ImeCandidateAnchorReader.ReadCandidateForm(context));
     }
 
     [Theory]
@@ -71,7 +85,7 @@ public class ImeCandidateAnchorReaderTests
             Area = new() { Left = 10, Top = 20, Right = 70, Bottom = 80 },
         };
 
-        Assert.Equal((42, 80, 20, "candidate-exclude"), ImeCandidateAnchorReader.ReadCandidateForm(context));
+        Assert.Equal((42, 80, 20, Foundation.ImeAnchorSource.CandidateExclude), ImeCandidateAnchorReader.ReadCandidateForm(context));
     }
 
     [Theory]

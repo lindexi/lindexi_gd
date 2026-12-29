@@ -32,6 +32,100 @@ public class InputTargetLifecycleTests
     );
 
     [Fact]
+    public async Task CompositionStartSurvivesNotificationsAndMoreKeys()
+    {
+        using var host = CreateHost();
+        var first = Update("first", 1);
+        await host.UpdateInputTargetAsync(first);
+        await host.ProcessKeyAsync(new ImeProcessKeyRequest(ImeKey.FromCharacter('n'), first.SessionId, Anchor: first.Anchor));
+        await host.UpdateInputTargetAsync(Update("first", 2, x: 70));
+        await host.ProcessKeyAsync(new ImeProcessKeyRequest(ImeKey.FromCharacter('i'), first.SessionId,
+            Anchor: Update("first", 3, x: 90).Anchor));
+
+        Assert.Equal(first.Anchor?.Position, (await host.GetUiStateAsync(first.SessionId)).Anchor?.Position);
+    }
+
+    [Theory]
+    [InlineData(ImeKeyKind.Escape)]
+    [InlineData(ImeKeyKind.Backspace)]
+    [InlineData(ImeKeyKind.Enter)]
+    public async Task NewCompositionUsesNewStartInSameSession(ImeKeyKind end)
+    {
+        using var host = CreateHost();
+        var first = Update("first", 1);
+        await host.UpdateInputTargetAsync(first);
+        await host.ProcessKeyAsync(ImeKey.FromCharacter('n'), first.SessionId);
+        await host.ProcessKeyAsync(new ImeKey(end), first.SessionId);
+        var next = Update("first", 2, x: 70);
+        await host.ProcessKeyAsync(new ImeProcessKeyRequest(ImeKey.FromCharacter('i'), first.SessionId, Anchor: next.Anchor));
+
+        Assert.Equal(next.Anchor?.Position, (await host.GetUiStateAsync(first.SessionId)).Anchor?.Position);
+    }
+
+    [Theory]
+    [InlineData("candidate-position", ImeAnchorQuality.Explicit)]
+    [InlineData("candidate-exclude", ImeAnchorQuality.Explicit)]
+    [InlineData("caret", ImeAnchorQuality.Text)]
+    [InlineData("query-char-position", ImeAnchorQuality.Text)]
+    [InlineData("automation-caret", ImeAnchorQuality.Text)]
+    [InlineData("composition-position", ImeAnchorQuality.Composition)]
+    [InlineData("composition-region", ImeAnchorQuality.Fallback)]
+    [InlineData("cursor", ImeAnchorQuality.Fallback)]
+    [InlineData("window", ImeAnchorQuality.Fallback)]
+    [InlineData("unknown", ImeAnchorQuality.Unavailable)]
+    public void ClassifiesWireSource(string source, ImeAnchorQuality expected)
+    {
+        var anchor = Update("first", 1).Anchor! with { Source = source };
+        Assert.Equal(expected, anchor.Quality);
+    }
+
+    [Fact]
+    public void LegacyRegionIsOnlyAReference()
+    {
+        var anchor = Update("first", 1).Anchor! with { Source = "composition-region" };
+        Assert.Null(anchor.Position);
+        Assert.Equal(anchor.ClientExclusion, anchor.ReferenceRegion);
+    }
+
+    [Theory]
+    [InlineData("composition-position", "caret", 70)]
+    [InlineData("caret", "query-char-position", 10)]
+    [InlineData("caret", "composition-position", 10)]
+    [InlineData("caret", "candidate-exclude", 70)]
+    [InlineData("candidate-position", "caret", 10)]
+    public async Task OnlyBetterObservationReplacesStart(string initial, string later, int expectedX)
+    {
+        using var host = CreateHost();
+        var first = Update("first", 1);
+        var next = Update("first", 2, x: 70);
+        await host.UpdateInputTargetAsync(first with { Anchor = first.Anchor! with { Source = initial } });
+        await host.SetCompositionAsync("ni", first.SessionId);
+        var start = (await host.GetUiStateAsync(first.SessionId)).Anchor;
+        await host.UpdateInputTargetAsync(next with { Anchor = next.Anchor! with { Source = later } });
+        var displayed = (await host.GetUiStateAsync(first.SessionId)).Anchor;
+
+        Assert.Equal(expectedX, displayed?.ScreenX);
+        Assert.Equal(start?.CompositionStartSequence, displayed?.CompositionStartSequence);
+    }
+
+    [Fact]
+    public async Task NextCompositionUsesLatestObservationEvenWithoutNewKeyAnchor()
+    {
+        using var host = CreateHost();
+        var first = Update("first", 1);
+        await host.UpdateInputTargetAsync(first);
+        await host.SetCompositionAsync("ni", first.SessionId);
+        var start = (await host.GetUiStateAsync(first.SessionId)).Anchor;
+        await host.UpdateInputTargetAsync(Update("first", 2, x: 70));
+        await host.ProcessKeyAsync(new ImeKey(ImeKeyKind.Escape), first.SessionId);
+        await host.ProcessKeyAsync(ImeKey.FromCharacter('n'), first.SessionId);
+        var next = (await host.GetUiStateAsync(first.SessionId)).Anchor;
+
+        Assert.Equal(70, next?.ScreenX);
+        Assert.NotEqual(start?.CompositionStartSequence, next?.CompositionStartSequence);
+    }
+
+    [Fact]
     public async Task NextGenerationDiscardsPreviousComposition()
     {
         using var host = CreateHost();

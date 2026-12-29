@@ -9,7 +9,7 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 
 internal sealed class CandidateWindowPresenter : IDisposable
 {
-    private const uint GetRootAncestor = 2;
+    private readonly CandidateAnchorResolver _anchorResolver;
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(50);
     private readonly XiaoXiImeIpcClient? _client;
     private readonly XiaoXiIme.ImeHost.ImeHostService? _host;
@@ -18,7 +18,6 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private readonly string? _statusFilePath;
     private CandidateWindow _window;
     private Task? _refreshTask;
-    private Task<PixelRect?>? _automationQuery;
     private long _presentationVersion;
     private long _refreshId;
     private readonly CandidateDiagnostics _diagnostics;
@@ -135,6 +134,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
     public CandidateWindowPresenter(CandidateWindow window, XiaoXiImeIpcClient client, string? statusFilePath, CandidateDiagnostics diagnostics)
     {
         _diagnostics = diagnostics;
+        _anchorResolver = new CandidateAnchorResolver(diagnostics, WriteStatus);
         _window = window ?? throw new ArgumentNullException(nameof(window));
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _statusFilePath = string.IsNullOrWhiteSpace(statusFilePath) ? null : Path.GetFullPath(statusFilePath);
@@ -143,6 +143,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
     public CandidateWindowPresenter(CandidateWindow window, XiaoXiIme.ImeHost.ImeHostService host, string? statusFilePath, CandidateDiagnostics diagnostics)
     {
         _diagnostics = diagnostics;
+        _anchorResolver = new CandidateAnchorResolver(diagnostics, WriteStatus);
         _window = window;
         _host = host;
         _statusFilePath = string.IsNullOrWhiteSpace(statusFilePath) ? null : Path.GetFullPath(statusFilePath);
@@ -287,52 +288,25 @@ internal sealed class CandidateWindowPresenter : IDisposable
             return;
         }
 
-        PixelRect? automation = null;
-        if (OperatingSystem.IsWindows() && state.Anchor is { } anchor && anchor.SessionId == state.SessionId &&
-            (!anchor.IsValid || !InputTargetMethods.TryGetPhysicalPoint((nint)anchor.WindowHandle, anchor.ClientX, anchor.ClientY, out _)))
-        {
-            var focus = GetFocusRequest();
-            if (focus.FocusWindowHandle != anchor.WindowHandle || focus.FocusProcessId != anchor.ProcessId)
-            {
-                _diagnostics.Write($"automation-focus-mismatch version={version} focus=0x{focus.FocusWindowHandle:X} pid={focus.FocusProcessId}");
-                HideWindow();
-                return;
-            }
-
-            // UIA providers can block in another process. Bound both the wait and the number of workers.
-            _diagnostics.Phase($"automation-start version={version} pending={_automationQuery is { IsCompleted: false }}");
-            using var budget = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
-            try
-            {
-                if (_automationQuery is { IsCompleted: false } pending)
-                {
-                    await pending.WaitAsync(budget.Token);
-                }
-                if (version != _presentationVersion || _shutdown.IsCancellationRequested)
-                {
-                    _diagnostics.Write($"automation-cancelled version={version} current={_presentationVersion} shutdown={_shutdown.IsCancellationRequested}");
-                    return;
-                }
-                _automationQuery = Task.Run(() => AutomationCandidateAnchor.Read(anchor.ProcessId,
-                    reason => _diagnostics.Write($"automation-rejected version={version} reason={reason}")));
-                automation = await _automationQuery.WaitAsync(budget.Token);
-            }
-            catch (OperationCanceledException) when (budget.IsCancellationRequested)
-            {
-                _diagnostics.Write($"automation-budget-exceeded version={version}");
-                WriteStatus("automation-timeout", state);
-            }
-        }
-        if (version != _presentationVersion || _shutdown.IsCancellationRequested)
+        bool IsCurrent() => version == _presentationVersion && !_shutdown.IsCancellationRequested;
+        var resolution = await _anchorResolver.ResolveAsync(state, version, IsCurrent);
+        if (!IsCurrent())
         {
             _diagnostics.Write($"apply-cancelled version={version} current={_presentationVersion} shutdown={_shutdown.IsCancellationRequested}");
             return;
         }
 
-        _diagnostics.Phase($"position-start version={version} automation={automation}");
-        _window.DataContext = state;
-        if (!PositionWindow(state, automation, out var usedFallback, out var targetRoot))
+        if (resolution is not { } resolved)
         {
+            HideWindow();
+            return;
+        }
+
+        var (point, top, exclusion, targetRoot, usedFallback) = resolved;
+        _window.DataContext = state;
+        if (!_window.SetAnchor(point, top, exclusion))
+        {
+            _diagnostics.Write($"screen-missing version={version} point={point}");
             HideWindow();
             return;
         }
@@ -374,116 +348,9 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
     }
 
-    private bool PositionWindow(CandidateWindowViewState state, PixelRect? automation, out bool usedFallback, out nint targetRoot)
-    {
-        usedFallback = false;
-        targetRoot = 0;
-        var point = new PixelPoint(state.AnchorX, state.AnchorY);
-        var top = point.Y;
-        PixelRect? exclusion = null;
-        if (state.Anchor is { } anchor)
-        {
-            if (anchor.SessionId != state.SessionId || !OperatingSystem.IsWindows())
-            {
-                _diagnostics.Write($"anchor-invalid version={_presentationVersion} anchorSession={anchor.SessionId} windows={OperatingSystem.IsWindows()}");
-                return false;
-            }
-
-            var window = (nint)anchor.WindowHandle;
-            var thread = InputTargetMethods.GetWindowThreadProcessId(window, out var process);
-            if (!InputTargetMethods.IsWindow(window) || process != anchor.ProcessId || thread != anchor.ThreadId)
-            {
-                WriteStatus($"anchor-target-mismatch process={process} thread={thread}", state);
-                return false;
-            }
-            if (anchor.WindowIdentityProperty is { } property)
-            {
-                var actual = (long)InputTargetMethods.GetWindowProperty(window, property);
-                if (anchor.WindowIdentity == 0 || actual != anchor.WindowIdentity)
-                {
-                    WriteStatus($"anchor-window-identity-mismatch actual={actual}", state);
-                    return false;
-                }
-            }
-            var gui = new GuiThreadInfo { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
-            targetRoot = GetAncestor(window, GetRootAncestor);
-            // Attached input queues can report an active top-level window owned by a different thread.
-            var queried = InputTargetMethods.GetGUIThreadInfo(0, ref gui);
-            var error = queried ? 0 : System.Runtime.InteropServices.Marshal.GetLastPInvokeError();
-            var activeRoot = gui.Active == 0 ? 0 : GetAncestor(gui.Active, GetRootAncestor);
-            if (targetRoot == 0 || !queried || gui.Focus != window || gui.Active == 0 || activeRoot != targetRoot)
-            {
-                WriteStatus($"anchor-focus-mismatch focus=0x{gui.Focus:X} active=0x{gui.Active:X} root=0x{targetRoot:X} activeRoot=0x{activeRoot:X} queried={queried} error={error}", state);
-                return false;
-            }
-
-            if (anchor.IsValid && InputTargetMethods.TryGetPhysicalPoint(window, anchor.ClientX, anchor.ClientY, out var current))
-            {
-                point = new PixelPoint(current.X, current.Y);
-                top = anchor.ClientExcludeTop is { } clientTop &&
-                      InputTargetMethods.TryGetPhysicalPoint(window, anchor.ClientX, clientTop, out var upper)
-                    ? upper.Y : current.Y + anchor.ExcludeTop - anchor.ScreenY;
-
-                if (anchor.ClientExclusion is { } area && area.Left <= area.Right && area.Top <= area.Bottom &&
-                    InputTargetMethods.TryGetPhysicalPoint(window, area.Left, area.Top, out var start) &&
-                    InputTargetMethods.TryGetPhysicalPoint(window, area.Right, area.Bottom, out var end) &&
-                    end.X > start.X && end.Y > start.Y)
-                {
-                    exclusion = new PixelRect(start.X, start.Y, end.X - start.X, end.Y - start.Y);
-                }
-            }
-            else if (automation is { } editor)
-            {
-                point = new PixelPoint(editor.X, editor.Bottom);
-                top = editor.Y;
-            }
-            else
-            {
-                usedFallback = true;
-                if (GetPhysicalCursorPos(out var cursor))
-                {
-                    point = new PixelPoint(cursor.X, cursor.Y);
-                }
-                else if (GetWindowRect(window, out var bounds) && bounds.Right > bounds.Left && bounds.Bottom > bounds.Top &&
-                    InputTargetMethods.TryGetPhysicalPoint(window, 8, 24, out var origin))
-                {
-                    point = new PixelPoint(origin.X, origin.Y);
-                }
-                else if (GetWindowRect(targetRoot, out bounds) && bounds.Right > bounds.Left && bounds.Bottom > bounds.Top)
-                {
-                    point = new PixelPoint((bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2);
-                }
-                else
-                {
-                    _diagnostics.Write($"fallback-exhausted version={_presentationVersion} root=0x{targetRoot:X}");
-                    return false;
-                }
-                top = point.Y;
-            }
-        }
-        else if (state.AnchorX == 0 && state.AnchorY == 0)
-        {
-            WriteStatus("hidden-no-valid-anchor", state);
-            return false;
-        }
-
-        if (_window.SetAnchor(point, top, exclusion)) return true;
-
-        _diagnostics.Write($"screen-missing version={_presentationVersion} point={point}");
-        return false;
-    }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
-    private static extern nint GetAncestor(nint window, uint flags);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
-    private static extern bool GetWindowRect(nint window, out XiaoXiIme.ImeInterop.Rect bounds);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
-    private static extern bool GetPhysicalCursorPos(out XiaoXiIme.ImeInterop.Point point);
-
     private void HideWindow()
     {
+        _anchorResolver.Reset();
         _sample.Stop();
         ResetRecovery();
         _diagnostics.Phase($"hide version={_presentationVersion} wasVisible={_window.IsVisible}");
