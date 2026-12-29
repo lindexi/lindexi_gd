@@ -3,7 +3,7 @@ using System.ComponentModel;
 
 namespace DllNotificationDemo;
 
-internal sealed class ModuleRow(long sequence, ModuleNotification notification, bool autoUnload) : INotifyPropertyChanged
+internal sealed class ModuleRow(long sequence, ModuleNotification notification, bool autoUnload, bool snapshotOnly = false) : INotifyPropertyChanged
 {
     private bool _loaded = notification.Loaded;
     private bool _pending;
@@ -14,12 +14,14 @@ internal sealed class ModuleRow(long sequence, ModuleNotification notification, 
     public string Path => notification.Path;
     public string AddressText => $"0x{Address:X}";
     public uint Size => notification.Size;
-    public bool CanConfigure => notification.CompletePath;
+    public bool CanConfigure => HasCompletePath;
     public bool CanUnload => _loaded && !_pending && CanConfigure;
     public bool AutoUnload { get; private set; } = autoUnload;
-    public string Status { get; private set; } = notification.Loaded ? "已加载" : "已卸载（未观察到加载）";
+    public string Status { get; private set; } = snapshotOnly ? "已加载（快照）" :
+        notification.Loaded ? "已加载" : "已卸载（未观察到加载）";
     public string LoadCheckStatus { get; private set; } = "未查询";
     internal nint Address => notification.Address;
+    internal bool HasCompletePath => notification.CompletePath;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal void SetAutoUnload(bool enabled)

@@ -4,13 +4,14 @@
         Title="DLL 加载与卸载实验" Width="1160" Height="590" MinWidth="720" MinHeight="300">
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <TextBlock Text="仅监视当前进程注册后的 DLL 通知。加载通知不代表 DLL 一定是注入的。" />
+            <TextBlock Text="监听当前进程的 DLL 通知；点击顶部刷新可查看当前已加载模块。加载通知不代表 DLL 一定是注入的。" />
             <TextBlock Foreground="DarkRed" Text="仅用于测试 DLL：每次释放请求最多调用 100 次 LdrUnloadDll，可能导致当前进程崩溃。" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                 <Label Content="搜索模块名或路径：" Target="{Binding ElementName=SearchBox}" />
                 <TextBox x:Name="SearchBox" Width="340" VerticalContentAlignment="Center" TextChanged="SearchChanged" />
                 <Button x:Name="PickButton" Content="Pick" Margin="8,0,0,0" Padding="12,2" Click="PickClickedAsync" />
                 <Button Content="重启" Margin="8,0,0,0" Padding="12,2" Click="RestartClicked" />
+                <Button x:Name="RefreshButton" Content="刷新" Margin="8,0,0,0" Padding="12,2" Click="RefreshAllClickedAsync" />
             </StackPanel>
         </StackPanel>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap" />

@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private volatile bool _closed;
     private readonly ObservableCollection<ModuleRow> _rows = [];
     private readonly Dictionary<nint, ModuleRow> _active = [];
+    private readonly Dictionary<nint, ModuleRow> _snapshotRows = [];
     private readonly string[] _ignoredDirectories =
     [
         AppContext.BaseDirectory,
@@ -169,12 +170,13 @@ public partial class MainWindow : Window
         {
             while (!_closed && _monitor.TryRead(out var notification))
             {
-                if (IsIgnored(notification.Path))
+                var hasAutoUnloadRule = notification.CompletePath && _rules.Contains(notification.Path);
+                if (!hasAutoUnloadRule && IsIgnored(notification.Path))
                     continue;
 
                 _log.Write($"{(notification.Loaded ? "加载通知" : "卸载通知")} | 0x{notification.Address:X} | {notification.Name} | {notification.Path}");
                 string? result = null;
-                if (notification.Loaded && notification.CompletePath && _rules.Contains(notification.Path) && !_closed)
+                if (notification.Loaded && hasAutoUnloadRule && !_closed)
                     result = ReleaseModule(notification.Path, notification.Address, "自动释放");
 
                 _display.Enqueue((notification, result));
@@ -205,6 +207,12 @@ public partial class MainWindow : Window
         for (var i = 0; i < 256 && _display.TryDequeue(out var item); i++)
         {
             var notification = item.Notification;
+            if (_snapshotRows.TryGetValue(notification.Address, out var snapshotRow) &&
+                (notification.Loaded || string.Equals(snapshotRow.Path, notification.Path, StringComparison.OrdinalIgnoreCase)))
+            {
+                _snapshotRows.Remove(notification.Address);
+                _rows.Remove(snapshotRow);
+            }
 
             if (!notification.Loaded && _active.TryGetValue(notification.Address, out var existing) &&
                 string.Equals(existing.Path, notification.Path, StringComparison.OrdinalIgnoreCase))
@@ -283,12 +291,87 @@ public partial class MainWindow : Window
         UpdateStatus();
     }
 
+    private async void RefreshAllClickedAsync(object sender, RoutedEventArgs e)
+    {
+        RefreshButton.IsEnabled = false;
+        try
+        {
+            var snapshot = await Task.Run(ReadModuleSnapshot);
+            if (!_closed)
+                ApplyModuleSnapshot(snapshot);
+        }
+        catch (Win32Exception ex)
+        {
+            if (!_closed)
+                MessageBox.Show(this, ex.Message, "刷新模块列表失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            if (!_closed)
+                RefreshButton.IsEnabled = true;
+        }
+    }
+
+    private static Dictionary<nint, ModuleNotification> ReadModuleSnapshot()
+    {
+        using var process = Process.GetCurrentProcess();
+        var snapshot = new Dictionary<nint, ModuleNotification>();
+        foreach (ProcessModule module in process.Modules)
+        {
+            using (module)
+            {
+                var address = module.BaseAddress;
+                var path = module.FileName;
+                snapshot[address] = new ModuleNotification(true, address, (uint)module.ModuleMemorySize,
+                    module.ModuleName, path, Path.IsPathFullyQualified(path));
+            }
+        }
+        return snapshot;
+    }
+
+    private void ApplyModuleSnapshot(Dictionary<nint, ModuleNotification> snapshot)
+    {
+        foreach (var (address, row) in _snapshotRows.ToArray())
+        {
+            if (!snapshot.TryGetValue(address, out var module) ||
+                !string.Equals(module.Path, row.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                _snapshotRows.Remove(address);
+                _rows.Remove(row);
+            }
+        }
+
+        foreach (var (address, module) in snapshot)
+        {
+            if (_snapshotRows.ContainsKey(address) ||
+                (_active.TryGetValue(address, out var active) &&
+                 string.Equals(active.Path, module.Path, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var row = new ModuleRow(++_sequence, module,
+                module.CompletePath && _rules.Contains(module.Path), snapshotOnly: true);
+            _snapshotRows.Add(address, row);
+            _rows.Add(row);
+        }
+
+        var loadedPaths = new HashSet<string>(snapshot.Values.Select(module => module.Path), StringComparer.OrdinalIgnoreCase);
+        foreach (var row in _rows)
+        {
+            var atOriginalAddress = snapshot.TryGetValue(row.Address, out var module) &&
+                                    string.Equals(module.Path, row.Path, StringComparison.OrdinalIgnoreCase);
+            row.SetLoadCheckStatus(atOriginalAddress ? "仍在原基址" :
+                !row.HasCompletePath ? "路径不完整，无法查询" :
+                loadedPaths.Contains(row.Path) ? "已加载，基址不同" : "未加载");
+        }
+        UpdateStatus();
+    }
+
     private async void RefreshModuleClickedAsync(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: ModuleRow row } || row.LoadCheckStatus == "查询中…")
             return;
 
-        if (!row.CanConfigure)
+        if (!row.HasCompletePath)
         {
             row.SetLoadCheckStatus("路径不完整，无法查询");
             return;
@@ -302,7 +385,8 @@ public partial class MainWindow : Window
     private void ManualUnloadClicked(object sender, RoutedEventArgs e)
     {
         if (_closed || sender is not Button { DataContext: ModuleRow row } || !row.CanUnload ||
-            !_active.TryGetValue(row.Address, out var current) || current != row)
+            (!_active.TryGetValue(row.Address, out var active) || active != row) &&
+            (!_snapshotRows.TryGetValue(row.Address, out var snapshot) || snapshot != row))
             return;
 
         row.BeginUnload(automatic: false);
