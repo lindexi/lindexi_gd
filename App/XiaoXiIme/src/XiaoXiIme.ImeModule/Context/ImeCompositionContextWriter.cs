@@ -625,14 +625,14 @@ public sealed unsafe class ImeCompositionContextWriter
         compositionString->CompReadAttrLength = (uint)reading.Length;
         compositionString->CompReadAttrOffset = offset;
         offset += compositionString->CompReadAttrLength;
-        compositionString->CompReadClauseLength = sizeof(uint) * 2u;
+        compositionString->CompReadClauseLength = reading.Length == 0 ? 0u : sizeof(uint) * 2u;
         compositionString->CompReadClauseOffset = offset;
         offset += compositionString->CompReadClauseLength;
         compositionString->CompStrLength = (uint)text.Length;
         compositionString->CompStrOffset = offset;
         compositionString->CompAttrLength = (uint)text.Length;
         compositionString->CompAttrOffset = compositionString->CompStrOffset + (uint)compositionBytes.Length;
-        compositionString->CompClauseLength = sizeof(uint) * 2u;
+        compositionString->CompClauseLength = text.Length == 0 ? 0u : sizeof(uint) * 2u;
         compositionString->CompClauseOffset = compositionString->CompAttrOffset + compositionString->CompAttrLength;
         compositionString->CursorPos = (uint)Math.Clamp(cursorPos, 0, text.Length);
         compositionString->DeltaStart = 0;
@@ -642,17 +642,19 @@ public sealed unsafe class ImeCompositionContextWriter
         var readingAttributes = new Span<byte>
             ((byte*)compositionString + compositionString->CompReadAttrOffset, reading.Length);
         readingAttributes.Fill((byte)ImeConstants.AttrInput);
-        WriteClause
-        (
-            (uint*)((byte*)compositionString + compositionString->CompReadClauseOffset),
-            compositionString->CompReadStrLength
-        );
+        if (reading.Length > 0)
+        {
+            WriteClause((uint*)((byte*)compositionString + compositionString->CompReadClauseOffset),
+                compositionString->CompReadStrLength);
+        }
         var target = (byte*)compositionString + compositionString->CompStrOffset;
         compositionBytes.CopyTo(new Span<byte>(target, compositionBytes.Length));
         var attributes = new Span<byte>((byte*)compositionString + compositionString->CompAttrOffset, text.Length);
         attributes.Fill((byte)ImeConstants.AttrInput);
-        WriteClause
-            ((uint*)((byte*)compositionString + compositionString->CompClauseOffset), compositionString->CompStrLength);
+        if (text.Length > 0)
+        {
+            WriteClause((uint*)((byte*)compositionString + compositionString->CompClauseOffset), compositionString->CompStrLength);
+        }
         return true;
     }
 

@@ -20,6 +20,12 @@ public sealed record CandidateWindowViewState
     long CandidateRevision = 0
 )
 {
+    public string? ModeLabel { get; init; }
+    public string? ConfirmedText { get; init; }
+    public bool HasMode => ModeLabel is not null;
+    public bool HasModeHint => HasMode && HasGuideline;
+    public bool ShowSeparator => !HasMode || Candidates.Count > 0 || HasModeHint;
+
     public string PageText => TotalPages > 1 ? $"{CurrentPage}/{TotalPages}" : string.Empty;
 
     public bool HasPageText => !string.IsNullOrWhiteSpace(PageText);

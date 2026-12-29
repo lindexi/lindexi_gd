@@ -1,10 +1,11 @@
 using System.Threading.Channels;
 using XiaoXiIme.Dictionary;
+using XiaoXiIme.ImeCore;
 
 namespace XiaoXiIme.ImeHost;
 
 /// <summary>Owns a bounded, best-effort learning worker independently of input sessions.</summary>
-public sealed class UserDictionaryLearningCoordinator : IDisposable
+public sealed class UserDictionaryLearningCoordinator : IDisposable, ISpecialWordStore
 {
     /// <summary>Maximum queued canonical segment contributions.</summary>
     public const int Capacity = 512;
@@ -84,6 +85,55 @@ public sealed class UserDictionaryLearningCoordinator : IDisposable
 
     internal void RequestSave() => _requests.Writer.TryWrite(new("", ""));
 
+    private readonly SemaphoreSlim _writes = new(1, 1);
+
+    async Task<bool> ISpecialWordStore.RegisterAsync(UserDictionaryEntry word, CancellationToken cancellationToken)
+    {
+        await _writes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            var dictionary = Dictionary;
+            var prepared = dictionary.PrepareRegistration(word);
+            await _saveAsync(prepared.GetEntries(), cancellationToken).ConfigureAwait(false);
+            dictionary.PublishRegistration(prepared);
+            Volatile.Write(ref _error, null);
+            return true;
+        }
+        catch (IOException error)
+        {
+            return ReportRegistrationFailure(error);
+        }
+        catch (UnauthorizedAccessException error)
+        {
+            return ReportRegistrationFailure(error);
+        }
+        catch (ArgumentException error)
+        {
+            return ReportRegistrationFailure(error);
+        }
+        catch (InvalidOperationException error)
+        {
+            return ReportRegistrationFailure(error);
+        }
+        catch (NotSupportedException error)
+        {
+            return ReportRegistrationFailure(error);
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
+    private bool ReportRegistrationFailure(Exception error)
+    {
+        Volatile.Write(ref _error, error.ToString());
+        Interlocked.Increment(ref _failures);
+        System.Diagnostics.Trace.TraceError("[UserDictionary][Register] Error={0}", error);
+        return false;
+    }
+
     /// <summary>Stops accepting work and allows only the fixed shutdown budget to finish.</summary>
     public void Dispose()
     {
@@ -135,6 +185,7 @@ public sealed class UserDictionaryLearningCoordinator : IDisposable
                     }
                 }
 
+                await _writes.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
                     token.ThrowIfCancellationRequested();
@@ -162,6 +213,10 @@ public sealed class UserDictionaryLearningCoordinator : IDisposable
                     Volatile.Write(ref _error, exception.ToString());
                     Interlocked.Increment(ref _failures);
                     System.Diagnostics.Trace.TraceError("Background dictionary learning: {0}", exception);
+                }
+                finally
+                {
+                    _writes.Release();
                 }
             }
         }

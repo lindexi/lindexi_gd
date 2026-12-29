@@ -13,28 +13,7 @@ public sealed partial class ImeContext
             throw new ArgumentException(nameof(rules));
         }
 
-        var prepared = new ImeContext
-        (
-            _dictionary,
-            _options with { FuzzyRules = Array.AsReadOnly(rules.Distinct().Order().ToArray()) }, _learn
-        )
-        {
-            _reading = _reading,
-            _caretIndex = _caretIndex,
-            _selection = _selection,
-            _eatConfirmationSpace = _eatConfirmationSpace,
-            _revision = _revision + 1
-        };
-        prepared.RefreshCandidates();
-        if (_candidates.Count > _selection)
-        {
-            var selected = _candidates[_selection];
-            var index = prepared._candidates.FindIndex(c => c.Text == selected.Text && c.Reading == selected.Reading);
-            prepared._selection = index >= 0 ? index : 0;
-            prepared.NormalizeCandidateWindow();
-        }
-
-        return prepared;
+        return PrepareChange(_dictionary, _options with { FuzzyRules = Array.AsReadOnly(rules.Distinct().Order().ToArray()) });
     }
 
     private static IEnumerable<string> ComponentAliases(string syllable, IReadOnlyList<ImeFuzzyRule> rules)

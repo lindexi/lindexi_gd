@@ -33,6 +33,7 @@ public sealed class ImeHostService : IDisposable
     private readonly string? _userDictionaryPath;
     private readonly UserDictionaryLearningCoordinator? _userDictionarySaveCoordinator;
     private readonly object _syncRoot = new();
+    private Task _pendingRegistration = Task.CompletedTask;
     private bool _started;
     private string? _lastError;
     private string? _userDictionarySaveError => _userDictionarySaveCoordinator?.LastError;
@@ -119,7 +120,7 @@ public sealed class ImeHostService : IDisposable
         (
             userDictionary,
             runtimeDictionary.UserDictionaryLoad is { Error: not null, IsolatedCorruptFilePath: null }
-                ? static (_, _) => Task.CompletedTask
+                ? static (_, _) => Task.FromException(new IOException(nameof(UserDictionaryStore)))
                 : (entries, token) => UserDictionaryStore.SaveAsync(userPath, entries, token)
         );
         _createImeContext = () => new ImeContext
@@ -199,7 +200,13 @@ public sealed class ImeHostService : IDisposable
             return GetProductSettingsAsync();
         }
 
-        return _productSettings.SaveAsync(request, ReadSettings, ApplySettings);
+        return SaveSettingsAsync();
+
+        async Task<ImeProductSettingsResponse> SaveSettingsAsync()
+        {
+            await _pendingRegistration.ConfigureAwait(false);
+            return await _productSettings.SaveAsync(request, ReadSettings, ApplySettings).ConfigureAwait(false);
+        }
 
         void ApplySettings(ImeProductSettings next, Action commit)
         {
@@ -212,6 +219,14 @@ public sealed class ImeHostService : IDisposable
                 var dictionary = PrepareDictionary(package, _userDictionarySaveCoordinator.Dictionary.GetEntries(), rules);
                 lock (_syncRoot)
                 {
+                    var drafts = new Dictionary<ImeSessionId, ImeContext>();
+                    foreach (var (id, session) in _imeContexts)
+                    {
+                        if (session.IsCreatingWord)
+                        {
+                            drafts.Add(id, session.PrepareDictionaryChange(dictionary).PrepareFuzzyRulesChange(rules));
+                        }
+                    }
                     commit();
                     _userDictionarySaveCoordinator.Dictionary = dictionary;
                     _dictionaryInputScheme = package.InputScheme;
@@ -219,6 +234,10 @@ public sealed class ImeHostService : IDisposable
                     _dictionaryLoadError = null;
                     _isUsingFallbackDictionary = false;
                     _imeContexts.Clear();
+                    foreach (var (id, session) in drafts)
+                    {
+                        _imeContexts.Add(id, session);
+                    }
                 }
                 return;
             }
@@ -485,6 +504,11 @@ public sealed class ImeHostService : IDisposable
     {
         lock (_syncRoot)
         {
+            if (!_pendingRegistration.IsCompleted)
+            {
+                return ProcessAfterRegistrationAsync(_pendingRegistration, request);
+            }
+
             var sessionId = request.EffectiveSessionId;
             var generation = _keyGenerations.GetValueOrDefault(sessionId);
             if (_retiredTargets.Contains(sessionId) || request.Generation < generation)
@@ -534,7 +558,21 @@ public sealed class ImeHostService : IDisposable
                 var before = imeContext.Snapshot.Composition.Reading;
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 CandidateDiagnostic?.Invoke($"engine-begin {InputId(request)} anchor={request.Anchor?.ObservationSequence} cached={_anchors.GetValueOrDefault(sessionId)?.ObservationSequence}");
-                result = imeContext.ProcessKey(request.Key);
+                if (_userDictionarySaveCoordinator is null)
+                {
+                    result = imeContext.ProcessKey(request.Key);
+                }
+                else
+                {
+                    var operation = imeContext.ProcessKeyAsync(request.Key, _userDictionarySaveCoordinator, _inputShutdown.Token);
+                    if (!operation.IsCompletedSuccessfully)
+                    {
+                        var pending = AwaitKeyAsync(operation, request, imeContext);
+                        _pendingRegistration = pending;
+                        return pending;
+                    }
+                    result = operation.Result;
+                }
                 CandidateDiagnostic?.Invoke($"engine-end {InputId(request)} revision={imeContext.CandidateRevision} composing={result.Snapshot.IsComposing} candidates={result.Snapshot.Candidates.Count} handled={result.Handled} committed={result.CommitText is not null} elapsedMs={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}");
                 if (Environment.GetEnvironmentVariable("XIAOXIIME_LIFECYCLE_LOG") is not null)
                 {
@@ -571,6 +609,28 @@ public sealed class ImeHostService : IDisposable
                     request.SequenceNumber
                 )
             );
+        }
+    }
+
+    private async Task<ImeProcessKeyResponse> ProcessAfterRegistrationAsync(Task pending, ImeProcessKeyRequest request)
+    {
+        await pending.ConfigureAwait(false);
+        return await ProcessKeyAsync(request).ConfigureAwait(false);
+    }
+
+    private async Task<ImeProcessKeyResponse> AwaitKeyAsync(ValueTask<ImeProcessResult> operation,
+        ImeProcessKeyRequest request, ImeContext context)
+    {
+        var result = await operation.ConfigureAwait(false);
+        var session = request.EffectiveSessionId;
+        lock (_syncRoot)
+        {
+            if (_imeContexts.GetValueOrDefault(session) != context || _keyGenerations.GetValueOrDefault(session) != request.Generation)
+            {
+                result = new(ImeSessionSnapshot.Empty, null, false);
+            }
+            CandidateStateChanged?.Invoke();
+            return new(result, session, request.Generation, request.SequenceNumber);
         }
     }
 

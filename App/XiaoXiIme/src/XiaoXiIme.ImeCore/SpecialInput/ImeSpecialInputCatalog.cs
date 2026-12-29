@@ -5,7 +5,7 @@ namespace XiaoXiIme.ImeCore;
 /// <summary>Immutable exact code bindings shared across input sessions.</summary>
 public sealed class ImeSpecialInputCatalog
 {
-    internal static ImeSpecialInputCatalog BuiltIn { get; } = new([new DateInputFunction()]);
+    internal static ImeSpecialInputCatalog BuiltIn { get; } = new([new DateInputFunction(), new WordCreationFunction()]);
 
     private readonly FrozenDictionary<string, ImeSpecialInputFunction> _bindings;
 

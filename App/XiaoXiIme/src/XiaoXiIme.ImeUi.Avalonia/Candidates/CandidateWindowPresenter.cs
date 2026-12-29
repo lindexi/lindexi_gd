@@ -105,7 +105,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
         {
             replacement = new CandidateWindow { DataContext = state, Position = previous.Position };
             replacement.Diagnostic += _diagnostics.Write;
-            replacement.Show();
+            replacement.ShowAtAnchor(previous);
             replacement.RaiseWithoutActivation();
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -341,7 +341,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
         var wasVisible = _window.IsVisible;
         if (!wasVisible)
         {
-            _window.Show();
+            _window.ShowAtAnchor();
         }
         _diagnostics.Phase($"raise version={version} calledShow={!wasVisible}");
         _window.RaiseWithoutActivation();
@@ -467,21 +467,10 @@ internal sealed class CandidateWindowPresenter : IDisposable
             return false;
         }
 
-        var screen = _window.Screens.ScreenFromPoint(point) ?? _window.Screens.Primary;
-        if (screen is null)
-        {
-            _diagnostics.Write($"screen-missing version={_presentationVersion} point={point}");
-            return false;
-        }
+        if (_window.SetAnchor(point, top, exclusion)) return true;
 
-        _window.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        _diagnostics.Phase($"placement version={_presentationVersion} point={point} top={top} size={_window.DesiredSize} area={screen.WorkingArea} scaling={screen.Scaling} exclusion={exclusion}");
-        _window.Position = CandidateWindowPlacement.Calculate
-        (
-            point, top, _window.DesiredSize,
-            screen.Scaling, screen.WorkingArea, exclusion
-        );
-        return true;
+        _diagnostics.Write($"screen-missing version={_presentationVersion} point={point}");
+        return false;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]

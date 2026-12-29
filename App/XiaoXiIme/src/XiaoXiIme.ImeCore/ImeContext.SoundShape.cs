@@ -159,10 +159,25 @@ public sealed partial class ImeContext
         }
 
         var original = _reading[..consumed.End];
+        if (_draft is not null)
+        {
+            if (_draft.Append(candidate.Candidate, original) is not { } next)
+            {
+                return new(Snapshot, null, true);
+            }
+
+            _draft = next;
+        }
+
         _reading = _reading[consumed.End..];
         _caretIndex = Math.Max(0, _caretIndex - consumed.End);
         _selection = 0;
         RefreshCandidates();
+        if (_draft is not null)
+        {
+            return new(Snapshot, null, true);
+        }
+
         if (path.Segments.Count > 0)
         {
             _learn?.Invoke(new ImeDictionaryLearning(candidate.Candidate, original) { Segments = path.Segments });

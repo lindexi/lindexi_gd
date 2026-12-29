@@ -24,12 +24,18 @@
             BoxShadow="0 4 14 0 #26000000">
         <StackPanel Spacing="4">
             <Grid Margin="4,0"
-                  ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding CompositionText}"
+                  ColumnDefinitions="Auto,*,Auto">
+                <Border IsVisible="{Binding HasMode}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" Background="#162563EB">
+                    <TextBlock Text="{Binding ModeLabel}" Foreground="#2563EB" FontSize="12" />
+                </Border>
+                <TextBlock Grid.Column="1" IsVisible="{Binding HasMode}" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap">
+                    <Run Text="{Binding ConfirmedText}" Foreground="#202020" /><Run Text="{Binding CompositionText}" Foreground="#2563EB" />
+                </TextBlock>
+                <TextBlock Grid.Column="1" IsVisible="{Binding !HasMode}" Text="{Binding CompositionText}"
                            VerticalAlignment="Center"
                            FontSize="14"
                            Foreground="#2563EB" />
-                <TextBlock Grid.Column="1"
+                <TextBlock Grid.Column="2"
                            Margin="16,0,2,0"
                            Text="{Binding PageText}"
                            IsVisible="{Binding HasPageText}"
@@ -38,8 +44,9 @@
                            Foreground="#666666" />
             </Grid>
 
-            <Border Height="1"
-                    Background="#12000000" />
+            <Border Height="1" IsVisible="{Binding ShowSeparator}" Background="#12000000" />
+            <TextBlock Text="{Binding GuidelineText}" IsVisible="{Binding HasModeHint}"
+                       TextWrapping="Wrap" FontSize="12" Foreground="#666666" />
 
             <ItemsControl ItemsSource="{Binding Candidates}">
                 <ItemsControl.ItemsPanel>

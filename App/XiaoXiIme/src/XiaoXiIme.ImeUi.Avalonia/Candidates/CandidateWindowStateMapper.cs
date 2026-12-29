@@ -13,10 +13,12 @@ public static class CandidateWindowStateMapper
         if (!uiState.CandidateWindowVisible || uiState.Candidates.Count == 0)
         {
             var showReading = !uiState.IsHostUnavailable && uiState.Candidates.Count == 0 &&
-                              !string.IsNullOrEmpty(uiState.Composition.Reading);
+                              (uiState.Composition.ModeLabel is not null || uiState.Composition.Reading.Length > 0);
             return CandidateWindowViewState.Hidden with
             {
                 IsVisible = showReading,
+                ModeLabel = uiState.Composition.ModeLabel,
+                ConfirmedText = uiState.Composition.ConfirmedText,
                 CompositionText = showReading ? uiState.Composition.Reading : uiState.Composition.DisplayText,
                 Anchor = uiState.Anchor,
                 SessionId = uiState.SessionId,
@@ -56,7 +58,7 @@ public static class CandidateWindowStateMapper
         return new CandidateWindowViewState
         (
             IsVisible: true,
-            uiState.Composition.DisplayText,
+            uiState.Composition.ModeLabel is null ? uiState.Composition.DisplayText : uiState.Composition.Reading,
             candidates,
             selection,
             pageStart,
@@ -71,7 +73,11 @@ public static class CandidateWindowStateMapper
             uiState.Anchor,
             uiState.SessionId,
             uiState.CandidateRevision
-        );
+        )
+        {
+            ModeLabel = uiState.Composition.ModeLabel,
+            ConfirmedText = uiState.Composition.ConfirmedText
+        };
     }
 
     private static int NormalizePageSize(int pageSize, int candidateCount)

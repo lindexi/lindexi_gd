@@ -49,17 +49,24 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
         }
     }
 
+    private Dictionary<(string Text, string Reading), int> GetCanonicalFrequencies()
+    {
+        var result = new Dictionary<(string, string), int>(_frequencies.Count);
+        foreach (var (key, count) in _frequencies)
+        {
+            var canonical = (key.Text, PhoneticInputProjection.CanonicalizeReading(key.Reading));
+            result[canonical] = Math.Max(count, result.GetValueOrDefault(canonical));
+        }
+        return result;
+    }
+
     private void PrepareAndPublishCore()
     {
         var system = _systemDictionary.GetLexicon();
         ImeLexicon next;
         lock (_syncRoot)
         {
-            var frequencies = _frequencies.ToDictionary
-            (
-                p => (p.Key.Text,
-                    PhoneticInputProjection.CanonicalizeReading(p.Key.Reading)), p => p.Value
-            );
+            var frequencies = GetCanonicalFrequencies();
             var entries = system.Entries;
             var registered = entries.Select(e => (e.Text, e.CanonicalReading)).ToHashSet();
             var syllables = system.Projection.Entries.Select(p => p.Initial + p.Final).ToHashSet
@@ -110,6 +117,43 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
         Volatile.Write(ref _publishedLexicon, next);
     }
 
+    /// <summary>Prepares a private copy for a durable registration before replacing the published lexicon.</summary>
+    public UserDictionary PrepareRegistration(UserDictionaryEntry word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        UserDictionary copy;
+        lock (_syncRoot)
+        {
+            copy = new UserDictionary(_systemDictionary, GetEntries()) { _version = _version };
+        }
+        copy.LearnBatch([word]);
+        if (_preparePublication is { } prepare)
+        {
+            copy.EnableBackgroundPublication(prepare);
+        }
+        return copy;
+    }
+
+    /// <summary>Publishes a previously prepared registration after storage succeeded.</summary>
+    public void PublishRegistration(UserDictionary prepared)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        lock (_syncRoot)
+        {
+            if (!ReferenceEquals(prepared._systemDictionary, _systemDictionary) || prepared._version != _version + 1)
+            {
+                throw new InvalidOperationException(nameof(prepared));
+            }
+            _frequencies.Clear();
+            foreach (var pair in prepared._frequencies)
+            {
+                _frequencies.Add(pair.Key, pair.Value);
+            }
+            _version++;
+            Volatile.Write(ref _publishedLexicon, prepared._publishedLexicon);
+        }
+    }
+
     /// <summary>Applies a bounded batch of already confirmed canonical selection counts.</summary>
     public void LearnBatch(IReadOnlyList<UserDictionaryEntry> entries)
     {
@@ -124,7 +168,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
                     throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(entries));
                 }
 
-                var key = new UserDictionaryKey(entry.Text, DictionaryPackageFormat.NormalizeLookupKey(entry.Reading));
+                var key = new UserDictionaryKey(entry.Text, NormalizeReading(entry.Reading));
                 _frequencies[key] = (int)Math.Min
                     (int.MaxValue, (long)_frequencies.GetValueOrDefault(key) + entry.SelectionCount);
             }
@@ -144,59 +188,32 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
                 return _cachedLexicon;
             }
 
+            if (_frequencies.Count == 0 && _version == 0)
+            {
+                return system;
+            }
+
+            var remaining = GetCanonicalFrequencies();
+            var entries = new List<ImePhoneticEntry>(system.Entries.Count + remaining.Count);
+            foreach (var entry in system.Entries)
+            {
+                entries.Add(remaining.Remove((entry.Text, entry.CanonicalReading), out var count)
+                    ? entry with { SourceKind = DictionaryCandidateSourceKind.User, UserFrequency = count }
+                    : entry);
+            }
+
+            var syllables = system.Projection.Entries.Select(p => p.Initial + p.Final).ToHashSet(StringComparer.Ordinal);
+            foreach (var (key, count) in remaining)
+            {
+                if (key.Reading.Split(' ').All(syllables.Contains))
+                {
+                    entries.Add(new(key.Text, key.Reading, 0, DictionaryCandidateSourceKind.User, count));
+                }
+            }
+
             _cachedSystemLexicon = system;
             _cachedUserVersion = _version;
-            return _cachedLexicon = system with
-            {
-                Version = unchecked(system.Version + _version),
-                Entries = Array.AsReadOnly
-                (
-                    system.Entries.Select
-                    (e => e with
-                        {
-                            SourceKind = _frequencies.GetValueOrDefault
-                            (
-                                new UserDictionaryKey
-                                (
-                                    e.Text,
-                                    DictionaryPackageFormat.NormalizeLookupKey(e.CanonicalReading)
-                                )
-                            ) > 0
-                                ? DictionaryCandidateSourceKind.User
-                                : e.SourceKind,
-                            UserFrequency = _frequencies.GetValueOrDefault
-                            (
-                                new UserDictionaryKey
-                                (
-                                    e.Text,
-                                    DictionaryPackageFormat.NormalizeLookupKey(e.CanonicalReading)
-                                ), e.UserFrequency
-                            ),
-                        }
-                    ).Concat
-                    (
-                        _frequencies.Where
-                            (pair =>
-                                PhoneticInputProjection.CanonicalizeReading(pair.Key.Reading).Split(' ').All
-                                (syllable =>
-                                    system.Projection.Entries.Any(p => p.Initial + p.Final == syllable)
-                                ) &&
-                                !system.Entries.Any
-                                (e => e.Text == pair.Key.Text &&
-                                      DictionaryPackageFormat.NormalizeLookupKey(e.CanonicalReading) == pair.Key.Reading
-                                )
-                            )
-                            .Select
-                            (pair => new ImePhoneticEntry
-                                (
-                                    pair.Key.Text,
-                                    PhoneticInputProjection.CanonicalizeReading(pair.Key.Reading), 0,
-                                    DictionaryCandidateSourceKind.User, pair.Value
-                                )
-                            )
-                    ).ToArray()
-                ),
-            };
+            return _cachedLexicon = system with { Version = unchecked(system.Version + _version), Entries = entries.AsReadOnly() };
         }
     }
 
@@ -218,7 +235,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
                 continue;
             }
 
-            var key = new UserDictionaryKey(entry.Text, DictionaryPackageFormat.NormalizeLookupKey(entry.Reading));
+            var key = new UserDictionaryKey(entry.Text, NormalizeReading(entry.Reading));
             _frequencies[key] = Math.Max(_frequencies.GetValueOrDefault(key), entry.SelectionCount);
         }
     }
@@ -273,7 +290,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
 
             foreach (var entry in _frequencies)
             {
-                if (!string.Equals(entry.Key.Reading, input, StringComparison.Ordinal))
+                if (!string.Equals(DictionaryPackageFormat.NormalizeLookupKey(entry.Key.Reading), input, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -434,7 +451,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
                     new UserDictionaryKey
                     (
                         segment.Text,
-                        DictionaryPackageFormat.NormalizeLookupKey(segment.CanonicalReading)
+                        NormalizeReading(segment.CanonicalReading)
                     )
                 );
                 inputEnd = segment.InputStart + segment.InputLength;
@@ -464,7 +481,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
         var key = new UserDictionaryKey
         (
             learning.Candidate.Text,
-            DictionaryPackageFormat.NormalizeLookupKey(learning.OriginalInput)
+            NormalizeReading(learning.OriginalInput)
         );
         lock (_syncRoot)
         {
@@ -486,7 +503,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
             return false;
         }
 
-        var key = new UserDictionaryKey(text, DictionaryPackageFormat.NormalizeLookupKey(reading));
+        var key = new UserDictionaryKey(text, NormalizeReading(reading));
         lock (_syncRoot)
         {
             var removed = _frequencies.Remove(key);
@@ -506,7 +523,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
     {
         var normalizedReading = string.IsNullOrWhiteSpace(reading)
             ? null
-            : DictionaryPackageFormat.NormalizeLookupKey(reading);
+            : NormalizeReading(reading);
         lock (_syncRoot)
         {
             return _frequencies
@@ -522,6 +539,19 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
                 .Select(entry => new UserDictionaryEntry(entry.Key.Text, entry.Key.Reading, entry.Value))
                 .ToArray();
         }
+    }
+
+    // Retain existing compact keys unless removing a boundary changes the reading, e.g. xi an vs xian.
+    private static string NormalizeReading(string reading)
+    {
+        var compact = DictionaryPackageFormat.NormalizeLookupKey(reading);
+        if (!reading.Contains(' '))
+        {
+            return compact;
+        }
+
+        var canonical = DictionaryPackageFormat.NormalizeInput(reading);
+        return PhoneticInputProjection.CanonicalizeReading(compact) == canonical ? compact : canonical;
     }
 
     private readonly record struct UserDictionaryKey(string Text, string Reading);

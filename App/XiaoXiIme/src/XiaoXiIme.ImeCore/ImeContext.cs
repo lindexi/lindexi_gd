@@ -41,8 +41,14 @@ public sealed partial class ImeContext
     public ImeContext PrepareDictionaryChange(IImeDictionary dictionary)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
-        var prepared = new ImeContext(dictionary, _options, _learn)
+        return PrepareChange(dictionary, _options);
+    }
+
+    private ImeContext PrepareChange(IImeDictionary dictionary, ImeInputOptions options)
+    {
+        var prepared = new ImeContext(dictionary, options, _learn)
         {
+            _draft = _draft,
             _reading = _reading,
             _caretIndex = _caretIndex,
             _selection = _selection,
@@ -119,6 +125,11 @@ public sealed partial class ImeContext
             return new ImeProcessResult(Snapshot, null, true);
         }
 
+        if (_draft is { } draft && EditWord(draft, key) is { } edit)
+        {
+            return edit;
+        }
+
         var result = key.Kind switch
         {
             ImeKeyKind.Character => ProcessCharacter(key.Character),
@@ -149,7 +160,7 @@ public sealed partial class ImeContext
     public ImeProcessResult SetComposition(string composition)
     {
         ArgumentNullException.ThrowIfNull(composition);
-        if (composition == _reading)
+        if (_draft is null && composition == _reading)
         {
             return new ImeProcessResult(Snapshot, null, true);
         }
@@ -165,6 +176,7 @@ public sealed partial class ImeContext
             return new ImeProcessResult(Snapshot, null, true);
         }
 
+        _draft = null;
         _reading = NormalizeComposition(composition);
         _caretIndex = _reading.Length;
         _selection = 0;
@@ -257,7 +269,7 @@ public sealed partial class ImeContext
             : [];
     }
 
-    private bool IsComposing => _reading.Length > 0;
+    private bool IsComposing => _reading.Length > 0 || _draft is not null;
 
     private static bool IsCandidatePageCharacter(char character) => character is '-' or '=';
 
@@ -329,7 +341,7 @@ public sealed partial class ImeContext
         _selection = 0;
         RefreshCandidates();
 
-        if (appended && TryAutomaticCommit() is { } automatic)
+        if (appended && _draft is null && TryAutomaticCommit() is { } automatic)
         {
             return automatic;
         }
@@ -499,8 +511,9 @@ public sealed partial class ImeContext
         _candidates.Clear();
         _displayedSpecial = default;
         _revision++;
-        if (!IsComposing)
+        if (_reading.Length == 0)
         {
+            _displayedCandidates = [];
             _displayedLexicon = null;
         }
         else if (IsSpecialComposition)
@@ -520,6 +533,7 @@ public sealed partial class ImeContext
 
     private void Clear()
     {
+        _draft = null;
         _revision++;
         _decodedCandidates = [];
         _displayedCandidates = [];
@@ -568,7 +582,7 @@ public sealed partial class ImeContext
 
         return new ImeSessionSnapshot
         (
-            new CompositionText(_reading, _reading, _caretIndex),
+            _draft?.Display(_reading, _caretIndex) ?? new CompositionText(_reading, _reading, _caretIndex),
             _candidates.ToArray(),
             CreateCandidateWindowState(),
             true,
@@ -584,6 +598,12 @@ public sealed partial class ImeContext
         if (!IsComposing)
         {
             return ImeGuideline.Empty;
+        }
+
+        if (_draft is not null)
+        {
+            return ReadyWord is { } word
+                ? new(ImeGuidelineLevel.Info, $"{word.Reading}    Enter 完成") : ImeGuideline.Empty;
         }
 
         if (_candidates.Count == 0)
@@ -618,7 +638,7 @@ public sealed partial class ImeContext
 
         if (character == '\'')
         {
-            return IsComposing && IsPhoneticCharacter(character);
+            return _reading.Length > 0 && IsPhoneticCharacter(character);
         }
 
         if (character == '/')
@@ -702,7 +722,7 @@ public sealed partial class ImeContext
             return false;
         }
 
-        learning = new ImeDictionaryLearning(new ImeCandidate(text, lookupKey), lookupKey);
+        learning = new ImeDictionaryLearning(new ImeCandidate(text, lookupKey), reading);
         return true;
     }
 
