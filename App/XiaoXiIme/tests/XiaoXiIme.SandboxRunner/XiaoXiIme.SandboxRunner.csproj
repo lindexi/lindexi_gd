@@ -5,27 +5,12 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(IncludeValidationSources)' == 'true' or '$(IncludeDictionarySources)' == 'true'">
-    <Content Include="..\..\data\dictionaries\**\*" Link="data\dictionaries\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(IncludeValidationSources)' == 'true'">
-    <Content Include="..\..\src\**\*.cs;..\..\src\**\*.csproj;..\..\tests\**\*.cs;..\..\tests\**\*.csproj;..\..\Directory.Build.props;..\..\XiaoXiIme.slnx" Exclude="..\..\src\**\obj\**;..\..\src\**\bin\**;..\..\tests\**\obj\**;..\..\tests\**\bin\**" Link="source-freeze\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(ValidationPackagePath)' != ''">
-    <Content Include="$(ValidationPackagePath)\**\*" Link="XiaoXiIme.DictionaryPackage\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-
   <ItemGroup>
-    <ProjectReference Include="..\..\src\XiaoXiIme.Dictionary\XiaoXiIme.Dictionary.csproj" />
-    <ProjectReference Include="..\..\src\XiaoXiIme.Foundation\XiaoXiIme.Foundation.csproj" />
-    <ProjectReference Include="..\..\src\XiaoXiIme.ImeCore\XiaoXiIme.ImeCore.csproj" />
-    <ProjectReference Include="..\..\src\XiaoXiIme.ImeHost\XiaoXiIme.ImeHost.csproj" />
-    <ProjectReference Include="..\..\src\XiaoXiIme.ImeModule\XiaoXiIme.ImeModule.csproj" />
+    <PackageReference Include="DotNetCampus.CommandLine" Version="4.2.1" />
+    <ProjectReference Include="..\..\src\XiaoXiIme.ImeInterop\XiaoXiIme.ImeInterop.csproj" />
+    <ProjectReference Include="..\..\src\XiaoXiIme.ImeIpc\XiaoXiIme.ImeIpc.csproj" />
   </ItemGroup>
 
 </Project>

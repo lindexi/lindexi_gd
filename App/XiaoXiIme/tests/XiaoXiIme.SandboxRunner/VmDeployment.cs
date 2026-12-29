@@ -121,13 +121,16 @@ internal static class VmDeployment
         Directory.CreateDirectory(output);
         using var log = new StreamWriter(Path.Combine(output, "deployment-check.log")) { AutoFlush = true };
         const string executable = @"C:\lindexi\IME\XiaoXiIme.exe";
-        log.WriteLine($"Machine={Environment.MachineName}; Launcher={File.Exists(executable)}; x64={File.Exists(Path.Combine(Environment.SystemDirectory, "XiaoXiIme.ime"))}; x86={File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "XiaoXiIme.ime"))}");
+        var launcher = File.Exists(executable);
+        var x64 = File.Exists(Path.Combine(Environment.SystemDirectory, "XiaoXiIme.ime"));
+        var x86 = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "XiaoXiIme.ime"));
+        log.WriteLine($"Machine={Environment.MachineName}; Launcher={launcher}; x64={x64}; x86={x86}");
         using var client = new XiaoXiIme.ImeIpc.XiaoXiImeIpcClient();
         try
         {
             var status = await client.WaitUntilReadyAsync();
             log.WriteLine($"ServiceReady={status.IsRunning}; Scheme={status.DictionaryInputScheme}");
-            return status.IsRunning ? 0 : 1;
+            return launcher && x64 && x86 && status.IsRunning ? 0 : 1;
         }
         catch (TimeoutException exception)
         {
