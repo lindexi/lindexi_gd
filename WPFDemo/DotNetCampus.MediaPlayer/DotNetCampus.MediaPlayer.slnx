@@ -1,0 +1,38 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/Lib/">
+    <Project Path="Lib/DotNetCampus.MediaPlayer.MediaFoundation/DotNetCampus.MediaPlayer.MediaFoundation.csproj" />
+    <Project Path="Lib/DotNetCampus.MediaPlayer.MediaFoundation.Wpf/DotNetCampus.MediaPlayer.MediaFoundation.Wpf.csproj" />
+    <Project Path="Lib/DotNetCampus.MediaPlayer.WpfFFmpeg/DotNetCampus.MediaPlayer.WpfFFmpeg.csproj" />
+    <Project Path="Lib/DotNetCampus.MediaPlayer.Wpf/DotNetCampus.MediaPlayer.Wpf.csproj" />
+    <Project Path="Lib/DotNetCampus.MediaPlayer.AllInOneWpf/DotNetCampus.MediaPlayer.AllInOneWpf.csproj" />
+  </Folder>
+  <Folder Name="/Demo/">
+    <Project Path="Demo/MediaFoundationDemo/MediaFoundationDemo.csproj" />
+    <Project Path="Demo/FFmpegDemo/FFmpegDemo.csproj" />
+    <Project Path="Demo/WpfDemo/WpfDemo.csproj" />
+  </Folder>
+  <Folder Name="/App/" />
+  <Folder Name="/Tests/">
+    <Project Path="Tests/DotNetCampus.MediaPlayer.MediaFoundation.Tests/DotNetCampus.MediaPlayer.MediaFoundation.Tests.csproj" />
+    <Project Path="Tests/DotNetCampus.MediaPlayer.MediaFoundation.Wpf.Tests/DotNetCampus.MediaPlayer.MediaFoundation.Wpf.Tests.csproj" />
+    <Project Path="Tests/DotNetCampus.MediaPlayer.WpfFFmpeg.Tests/DotNetCampus.MediaPlayer.WpfFFmpeg.Tests.csproj" />
+    <Project Path="Tests/DotNetCampus.MediaPlayer.Wpf.Tests/DotNetCampus.MediaPlayer.Wpf.Tests.csproj" />
+    <Project Path="Tests/PlaybackTests/PlaybackTests.csproj" />
+  </Folder>
+  <Folder Name="/Tools/" />
+  <Folder Name="/Assets/" />
+  <Folder Name="/Docs/">
+    <File Path="Docs/Architecture/Playback.md" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path=".editorconfig" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

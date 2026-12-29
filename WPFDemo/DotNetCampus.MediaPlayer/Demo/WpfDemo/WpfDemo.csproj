@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.Wpf/DotNetCampus.MediaPlayer.Wpf.csproj" />
+  </ItemGroup>
+</Project>

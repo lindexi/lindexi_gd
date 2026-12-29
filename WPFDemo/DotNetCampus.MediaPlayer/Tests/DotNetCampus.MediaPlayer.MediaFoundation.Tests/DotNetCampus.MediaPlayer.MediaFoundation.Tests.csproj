@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.MediaFoundation/DotNetCampus.MediaPlayer.MediaFoundation.csproj" />
+  </ItemGroup>
+</Project>
