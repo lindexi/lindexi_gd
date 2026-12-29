@@ -1,6 +1,20 @@
-# XiaoXiIme.Cli
+﻿# XiaoXiIme.Cli
 
-命令行工具用于安装、卸载、诊断、系统测试及词库维护。完整发行包由 `src/XiaoXiIme.Builder` 生成；当前 CLI 不提供 `payload-build` 或 `publish-checklist`。历史批次的命令与结果不适用于新发行包。
+`XiaoXiIme.Cli` 提供安装、卸载、诊断、系统测试和词库维护命令。以下 PowerShell 示例从包含 `XiaoXiIme.slnx` 的仓库根目录开始。
+
+## 发布完整发行包
+
+```powershell
+dotnet run --project .\src\XiaoXiIme.Builder\XiaoXiIme.Builder.csproj -c Release -- --output .\artifacts\release-001
+```
+
+### 安装
+
+```powershell
+// 管理员权限
+cd artifacts\release-001
+.\XiaoXiIme.exe install
+```
 
 ## 运行方式
 
@@ -11,7 +25,7 @@ dotnet run --project src/XiaoXiIme.Cli/XiaoXiIme.Cli.csproj -- --help
 dotnet run --project src/XiaoXiIme.Cli/XiaoXiIme.Cli.csproj -- system-test-plan --json
 ```
 
-运行计划命令不会实际执行系统测试。安装和集成验证应使用整包根目录的 `XiaoXiIme.exe`，不要单独复制 `Lib/Cli`。整包携带启动器使用的共享运行时、应用、词库、x64/x86 IME 和测试组件。
+`system-test-plan` 只输出计划，不执行测试。使用已发布的 CLI 时，将示例中的 `dotnet run --project src/XiaoXiIme.Cli/XiaoXiIme.Cli.csproj --` 换成 `.\artifacts\cli\XiaoXiIme.Cli.exe`。
 
 ## 在测试 VM 安装和卸载
 
