@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/App/">
+    <Project Path="App/DllNotificationDemo.csproj" />
+  </Folder>
+  <Folder Name="/NativeNotifications/">
+    <Project Path="NativeNotifications/DllNotificationNative.csproj" />
+  </Folder>
+</Solution>
