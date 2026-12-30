@@ -1,0 +1,314 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:XiaoXiIme.ImeUi.Avalonia" x:Class="XiaoXiIme.ImeUi.Avalonia.ControlCenterWindow"
+        x:DataType="local:InstallationPresentation" Width="750" Height="500" MinWidth="750" MinHeight="500"
+        WindowStartupLocation="CenterScreen" SystemDecorations="BorderOnly" TransparencyLevelHint="Mica"
+        FontFamily="Microsoft YaHei UI, Segoe UI, Inter" FontSize="16" Foreground="#101423" Background="#EDF7F8FE"
+        Icon="/Assets/XiaoXiIme.ico" Title="{Binding Product.Title, Source={x:Static local:LocalizedText.Current}}"
+        Opened="OnOpened">
+    <Window.Resources>
+        <DataTemplate x:Key="ShieldLabel" x:DataType="x:Object">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Viewbox Width="22" Height="22">
+                    <Canvas Width="20" Height="22">
+                        <Path Fill="#FFC32A" Data="M1,3 Q6,3 10,0 Q14,3 19,3 V10 Q19,17 10,22 Q1,17 1,10 Z" />
+                        <Path Fill="#1476DA" Data="M1,3 Q6,3 10,0 V10 H1 Z M10,10 H19 Q19,17 10,22 Z" />
+                    </Canvas>
+                </Viewbox>
+                <TextBlock VerticalAlignment="Center" Text="{Binding}" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Height" Value="48" />
+            <Setter Property="Padding" Value="17,0" />
+            <Setter Property="BorderBrush" Value="#CCD4E8" />
+            <Setter Property="Background" Value="#BFFFFFFF" />
+        </Style>
+        <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}" />
+            <Setter Property="BorderBrush" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
+        <Style Selector="Grid.paired">
+            <Setter Property="ColumnSpacing" Value="16" />
+        </Style>
+        <Style Selector="Grid.broken > Button#ReinstallButton">
+            <Setter Property="Grid.Column" Value="1" />
+        </Style>
+        <Style Selector="Grid:not(.broken) > Button.repair">
+            <Setter Property="Grid.Column" Value="1" />
+        </Style>
+        <Style Selector="StackPanel.status">
+            <Setter Property="Spacing" Value="16" />
+        </Style>
+        <Style Selector="StackPanel.status.expanded">
+            <Setter Property="Spacing" Value="6" />
+        </Style>
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="#0060D7" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Padding" Value="25,0" />
+        </Style>
+        <Style Selector="Button.flat">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Foreground" Value="#0056C9" />
+        </Style>
+        <Style Selector="Button.caption">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="Foreground" Value="#101423" />
+            <Setter Property="Width" Value="56" />
+            <Setter Property="Height" Value="48" />
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+        <Style Selector="TextBlock.icon">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.card">
+            <Setter Property="Height" Value="NaN" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="Padding" Value="15,16,10,0" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="#55FFFFFF" />
+        </Style>
+        <Style Selector="Button.card TextBlock.icon">
+            <Setter Property="Foreground" Value="#1069F9" />
+            <Setter Property="FontSize" Value="25" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="Margin" Value="0,7,0,0" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground" Value="#333B52" />
+        </Style>
+        <Style Selector="Button.menu">
+            <Setter Property="Height" Value="27" />
+            <Setter Property="Foreground" Value="#101423" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+    </Window.Styles>
+    <Grid RowDefinitions="50,*,Auto,68">
+        <Grid Background="#B3E9EDFB" ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="10" Background="Transparent" PointerPressed="DragTitle" Margin="34,0,0,0">
+                <Image Source="/Assets/XiaoXiIme.png" Width="30" Height="30" />
+                <TextBlock Text="{Binding Product.Title, Source={x:Static local:LocalizedText.Current}}" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Classes="flat caption" Content="&#xE921;" Click="Minimize" />
+                <Button Classes="flat caption" Content="&#xE922;" Click="Maximize" />
+                <Button Classes="flat caption" Content="&#xE8BB;" Click="CloseWindow" />
+            </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Color="#90FFFFFF" Offset="0" />
+                    <GradientStop Color="#DDE9EEFF" Offset="1" />
+                </LinearGradientBrush>
+            </Grid.Background>
+            <local:StatusArtwork Classes.installed="{Binding Installed}" Classes.missing="{Binding Missing}"
+                                 Classes.broken="{Binding Broken}" Classes.checking="{Binding Checking}"
+                                 Classes.unknown="{Binding Unknown}" Classes.installing="{Binding Installing}"
+                                 Classes.success="{Binding Success}" Classes.failure="{Binding Failure}" />
+            <StackPanel Classes="status" Classes.expanded="{Binding #MaintenanceMenu.IsVisible}" Margin="42,30,30,0">
+                <StackPanel Margin="80,0,0,0" Spacing="6" MinHeight="90">
+                    <TextBlock x:Name="StatusTitle" Text="{Binding Title}" FontSize="27" FontWeight="Bold" />
+                    <TextBlock Text="{Binding Hint}" Foreground="#333B52" />
+                </StackPanel>
+                <Border IsVisible="{Binding Failure}" Background="#FFE6EB" CornerRadius="8" Padding="14,11">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <TextBlock Classes="icon" Foreground="#DC2639" Text="&#xEA39;" />
+                        <TextBlock Grid.Column="1" FontSize="15" Foreground="#A31922" VerticalAlignment="Center"
+                                   Text="{Binding ControlCenter.Reason, Source={x:Static local:LocalizedText.Current}}" />
+                    </Grid>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding !Busy}">
+                    <Button Classes="accent" IsVisible="{Binding ShowSettingsAction}" Click="OpenSettings">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Classes="icon" Text="&#xE713;" />
+                            <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.OpenSettings, Source={x:Static local:LocalizedText.Current}}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="InstallButton" Classes="accent" IsVisible="{Binding Missing}" Click="Install"
+                            ContentTemplate="{StaticResource ShieldLabel}"
+                            Content="{Binding ControlCenter.Install, Source={x:Static local:LocalizedText.Current}}" />
+                    <Button Classes="accent" IsVisible="{Binding Unknown}" Click="RetryDetection">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Classes="icon" Text="&#xE72C;" />
+                            <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.CheckAgain, Source={x:Static local:LocalizedText.Current}}" />
+                        </StackPanel>
+                    </Button>
+                    <Grid ColumnDefinitions="Auto,Auto" Classes.broken="{Binding Broken}"
+                          Classes.paired="{Binding ShowReinstall}" IsVisible="{Binding ShowRepair}">
+                        <Button x:Name="ReinstallButton" IsVisible="{Binding ShowReinstall}" Click="ConfirmReinstall">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="icon" Text="&#xE72C;" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.Reinstall, Source={x:Static local:LocalizedText.Current}}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="repair" Classes.accent="{Binding Broken}" IsVisible="{Binding ShowRepair}" IsEnabled="False">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="icon" Text="&#xE90F;" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.Repair, Source={x:Static local:LocalizedText.Current}}" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <Button x:Name="DoneButton" IsVisible="{Binding Success}" Width="110" Click="Done"
+                            Content="{Binding ControlCenter.Done, Source={x:Static local:LocalizedText.Current}}" />
+                    <Button x:Name="RetryButton" Classes="accent" IsVisible="{Binding Failure}" Click="Install"
+                            ContentTemplate="{StaticResource ShieldLabel}"
+                            Content="{Binding ControlCenter.Retry, Source={x:Static local:LocalizedText.Current}}" />
+                    <Button IsVisible="{Binding Failure}" Click="Install"
+                            ContentTemplate="{StaticResource ShieldLabel}"
+                            Content="{Binding ControlCenter.Elevated, Source={x:Static local:LocalizedText.Current}}" />
+                    <Button IsVisible="{Binding Failure}" Click="ShowDetails">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Classes="icon" Text="&#xE8A5;" />
+                            <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.Details, Source={x:Static local:LocalizedText.Current}}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding Installing}" Width="410" HorizontalAlignment="Left" Spacing="10">
+                    <ProgressBar x:Name="Progress" Height="10" Foreground="#1069F9" />
+                    <Grid>
+                        <TextBlock Text="{Binding ControlCenter.Copying, Source={x:Static local:LocalizedText.Current}}" />
+                        <TextBlock HorizontalAlignment="Right" Text="{Binding #Progress.Value, StringFormat='{}{0:0}%'}" />
+                    </Grid>
+                </StackPanel>
+                <Border x:Name="SuccessNotice" IsVisible="{Binding Success}" Background="#DCF9D8" CornerRadius="8" Padding="14,4">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="icon" Foreground="#13A437" Text="&#xE930;" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                                   Text="{Binding ControlCenter.Completed, Source={x:Static local:LocalizedText.Current}}" />
+                        <Button Grid.Column="2" Classes="flat" Click="DismissSuccess">
+                            <TextBlock Classes="icon" Text="&#xE8BB;" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <Border IsVisible="{Binding Unknown}" Background="#E9F0FF" CornerRadius="8" Padding="14,4">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="icon" Foreground="#2467EF" Text="&#xE946;" />
+                        <TextBlock Grid.Column="1" FontSize="15" VerticalAlignment="Center"
+                                   Text="{Binding ControlCenter.CheckHelp, Source={x:Static local:LocalizedText.Current}}" />
+                        <Button Grid.Column="2" Classes="flat" Click="OpenLogs"
+                                Content="{Binding ControlCenter.OpenLogs, Source={x:Static local:LocalizedText.Current}}" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Grid>
+        <Grid Grid.Row="2" Margin="18,14,18,0" ColumnDefinitions="1.06*,1*,1*" ColumnSpacing="12" MinHeight="116" IsEnabled="{Binding !Busy}">
+            <Button Classes="card" Click="OpenDictionary">
+                <Grid ColumnDefinitions="38,*">
+                    <TextBlock Classes="icon" Text="&#xE765;" />
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding ControlCenter.Experience, Source={x:Static local:LocalizedText.Current}}" />
+                        <TextBlock Classes="hint" Text="{Binding ControlCenter.ExperienceHint, Source={x:Static local:LocalizedText.Current}}" />
+                    </StackPanel>
+                </Grid>
+            </Button>
+            <Button Grid.Column="1" x:Name="SettingsButton" Classes="card" Click="OpenSettings">
+                <Grid ColumnDefinitions="38,*,Auto">
+                    <TextBlock Classes="icon" Text="&#xE713;" />
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Product.Settings, Source={x:Static local:LocalizedText.Current}}" />
+                        <TextBlock Classes="hint" Text="{Binding ControlCenter.SettingsHint, Source={x:Static local:LocalizedText.Current}}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" FontFamily="Segoe MDL2 Assets" Text="&#xE76C;" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+            <Grid Grid.Column="2">
+                <Button x:Name="MaintenanceButton" Classes="card" Click="ToggleMaintenance" IsVisible="{Binding !#MaintenanceMenu.IsVisible}">
+                    <Grid ColumnDefinitions="38,*,Auto">
+                        <TextBlock Classes="icon" Text="&#xE90F;" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="{Binding ControlCenter.Maintenance, Source={x:Static local:LocalizedText.Current}}" />
+                            <TextBlock Classes="hint" Text="{Binding ControlCenter.MaintenanceHint, Source={x:Static local:LocalizedText.Current}}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" FontFamily="Segoe MDL2 Assets" Text="&#xE76C;" VerticalAlignment="Center" />
+                    </Grid>
+                </Button>
+                <Border x:Name="MaintenanceMenu" IsVisible="False" BorderBrush="#1069F9" BorderThickness="1"
+                        CornerRadius="12" Padding="16,6">
+                    <StackPanel Spacing="2">
+                        <Button Classes="flat menu" Click="ToggleMaintenance">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="icon" Text="&#xE90F;" />
+                                <TextBlock FontWeight="Bold" Text="{Binding ControlCenter.Maintenance, Source={x:Static local:LocalizedText.Current}}" />
+                                <TextBlock Classes="icon" Text="&#xE70E;" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="flat menu" Click="OpenLogs">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="icon" Text="&#xE8B7;" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.OpenLogs, Source={x:Static local:LocalizedText.Current}}" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="LatestButton" Classes="flat menu" Click="OpenLatest">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="icon" Text="&#xE8A5;" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.Latest, Source={x:Static local:LocalizedText.Current}}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="flat menu" Click="Collect">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Classes="icon" Text="&#xE7B8;" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.Collect, Source={x:Static local:LocalizedText.Current}}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+        <Grid Grid.Row="3" Margin="30,0,40,0">
+            <TextBlock x:Name="VersionLabel" FontSize="15" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="26">
+                <Button Classes="flat" Click="OpenAbout" Content="{Binding ControlCenter.About, Source={x:Static local:LocalizedText.Current}}" />
+                <TextBlock VerticalAlignment="Center" Foreground="#0056C9" FontWeight="SemiBold" Text="{Binding ControlCenter.Help, Source={x:Static local:LocalizedText.Current}}" />
+            </StackPanel>
+        </Grid>
+        <Border x:Name="ErrorNotice" Grid.Row="3" IsVisible="False" Background="#FFE6EB" CornerRadius="8" Margin="18,10" Padding="14,0">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <TextBlock Classes="icon" Foreground="#DC2639" Text="&#xEA39;" />
+                <TextBlock Grid.Column="1" x:Name="ErrorText" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="flat" Click="DismissError">
+                    <TextBlock Classes="icon" Text="&#xE8BB;" />
+                </Button>
+            </Grid>
+        </Border>
+        <Grid x:Name="Confirmation" Grid.RowSpan="4" Background="#16AAB6DF" IsVisible="False"
+              KeyboardNavigation.TabNavigation="Cycle">
+            <Border Width="506" VerticalAlignment="Center" Background="White" CornerRadius="16" Padding="28" BoxShadow="0 10 32 0 #35203467">
+                <StackPanel Spacing="20">
+                    <Grid ColumnDefinitions="50,*,Auto">
+                        <TextBlock Classes="icon" Foreground="#1069F9" FontSize="30" Text="&#xE72C;" />
+                        <TextBlock Grid.Column="1" FontSize="21" FontWeight="Bold" Text="{Binding ControlCenter.Confirm, Source={x:Static local:LocalizedText.Current}}" />
+                        <Button Grid.Column="2" Classes="flat" Click="Cancel">
+                            <TextBlock Classes="icon" Text="&#xE8BB;" />
+                        </Button>
+                    </Grid>
+                    <TextBlock Margin="50,0,10,8" TextWrapping="Wrap" FontSize="17" Text="{Binding ControlCenter.ConfirmHint, Source={x:Static local:LocalizedText.Current}}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="16">
+                        <Button Classes="accent" IsEnabled="False" ContentTemplate="{StaticResource ShieldLabel}"
+                                Content="{Binding ControlCenter.Reinstall, Source={x:Static local:LocalizedText.Current}}" />
+                        <Button x:Name="CancelButton" Width="112" Click="Cancel" Content="{Binding Product.Cancel, Source={x:Static local:LocalizedText.Current}}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

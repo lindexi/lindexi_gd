@@ -10,7 +10,8 @@ public enum ProductUiCommand
 {
     Open,
     Settings,
-    Exit
+    Exit,
+    About
 }
 
 public sealed record ProductUiNotification(ProductUiCommand Command);

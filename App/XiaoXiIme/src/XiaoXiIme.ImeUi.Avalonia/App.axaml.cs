@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using XiaoXiIme.Foundation;
@@ -9,8 +10,9 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 
 public sealed partial class App : Application
 {
-    internal static ProductUiEntry? ProductEntry { get; set; }
-    internal static Exception? StartupError { get; set; }
+    internal UiStartupOptions? Startup { get; init; }
+    internal ProductUiEntry? ProductEntry { get; init; }
+    internal Exception? DictionaryStartupError { get; init; }
 
     private static readonly Dictionary<string, DictionaryDebugWindow> ExperienceWindows =
         new(StringComparer.OrdinalIgnoreCase);
@@ -33,80 +35,68 @@ public sealed partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime standalone &&
-            (standalone.Args is null or { Length: 0 } || standalone.Args[0] is "--dictionary-debug" or "--experience"))
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var debugArgs = standalone.Args ?? [];
-            string? settingsPath = ExperienceSettingsPath;
-            string? packagePath = null;
-            for (var i = 1; i < debugArgs.Length; i++)
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
+
+        var startup = Startup ?? UiStartupOptions.Parse(desktop.Args ?? []);
+        if (startup.ControlCenter)
+        {
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            var window = new ControlCenterWindow();
+            desktop.MainWindow = window;
+            ProductEntry?.Attach(_ =>
             {
-                if (debugArgs[i] == "--settings")
+                if (window.WindowState == WindowState.Minimized)
                 {
-                    continue;
+                    window.WindowState = WindowState.Normal;
                 }
-
-                if (debugArgs[i] == "--debug-settings-path" && i + 1 < debugArgs.Length && Path.IsPathFullyQualified
-                        (debugArgs[i + 1]))
-                {
-                    settingsPath = debugArgs[++i];
-                    continue;
-                }
-
-                if (debugArgs[0] == "--dictionary-debug" && debugArgs[i] == "--debug-package-path" &&
-                    i + 1 < debugArgs.Length && Path.IsPathFullyQualified(debugArgs[i + 1]))
-                {
-                    packagePath = debugArgs[++i];
-                    continue;
-                }
-
-                throw new ArgumentException("启动参数无效，调试设置和词库路径必须为绝对路径。");
-            }
-
-            ProductValidationBounds.Start(standalone);
-            var profile = DictionaryDebugSettings.ResolvePath(settingsPath);
+                window.Show();
+                window.Activate();
+            }, () => window.Close());
+        }
+        else if (startup.DictionaryDebug)
+        {
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            ProductValidationBounds.Start(desktop);
+            var profile = startup.DebugSettingsPath ?? ExperienceSettingsPath ?? string.Empty;
             try
             {
-                if (StartupError is not null)
+                profile = startup.ResolveDebugProfile(ExperienceSettingsPath);
+                if (DictionaryStartupError is not null)
                 {
-                    ShowStartupError(standalone, StartupError, profile);
+                    ShowStartupError(desktop, DictionaryStartupError, profile);
                 }
                 else if (ExperienceWindows.TryGetValue(profile, out var existing))
                 {
-                    standalone.MainWindow = existing;
-                    existing.OpenFromEntry(debugArgs.Contains("--settings"));
+                    desktop.MainWindow = existing;
+                    existing.OpenFromEntry(startup.Settings);
                 }
                 else
                 {
-                    var window = new DictionaryDebugWindow(profile, debugArgs.Contains("--settings"), packagePath);
+                    var window = new DictionaryDebugWindow(profile, startup.Settings, startup.DebugPackagePath);
                     ExperienceWindows.Add(profile, window);
                     window.Closed += (_, _) => ExperienceWindows.Remove(profile);
-                    standalone.MainWindow = window;
-                    ProductEntry?.Attach(window.OpenFromEntry, () => window.Close());
+                    desktop.MainWindow = window;
+                    ProductEntry?.Attach(command => window.OpenFromEntry(command == ProductUiCommand.Settings),
+                        () => window.Close());
                 }
             }
-            catch (IOException exception)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                ShowStartupError(standalone, exception, profile);
+                ShowStartupError(desktop, exception, profile);
             }
-            catch (UnauthorizedAccessException exception)
-            {
-                ShowStartupError(standalone, exception, profile);
-            }
-
-            standalone.ShutdownMode = global::Avalonia.Controls.ShutdownMode.OnMainWindowClose;
         }
-        else if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        else
         {
             var diagnostics = new CandidateDiagnostics();
             diagnostics.Phase("startup-settings");
             ProductValidationBounds.Start(desktop);
-            var args = desktop.Args ?? [];
-            var openSettings = args.Contains("--settings", StringComparer.Ordinal);
-            var serve = args.Contains("--serve", StringComparer.Ordinal);
-            var positional = args.Where(arg => arg is not "--settings" and not "--exit" and not "--serve" and not "--demand-start").ToArray();
-            var options = positional.Length > 0 ? new XiaoXiImeIpcOptions(positional[0]) : XiaoXiImeIpcOptions.Default;
-            var statusFilePath = positional.Length > 1 ? positional[1] : Environment.GetEnvironmentVariable("XIAOXIIME_UI_STATUS");
+            var options = startup.ServerName is { } server ? new XiaoXiImeIpcOptions(server) : XiaoXiImeIpcOptions.Default;
+            var serve = startup.Serve;
+            var statusFilePath = startup.StatusFile ?? Environment.GetEnvironmentVariable("XIAOXIIME_UI_STATUS");
             var validationSettingsPath = Environment.GetEnvironmentVariable("XIAOXIIME_VALIDATION_PRODUCT_SETTINGS");
             if (serve)
             {
@@ -129,7 +119,7 @@ public sealed partial class App : Application
             }
             desktop.Exit += (_, _) => host?.Dispose();
             var controlsDemandStart = serve && options.ServerName == XiaoXiImeIpcOptions.DefaultServerName;
-            if (OperatingSystem.IsWindows() && controlsDemandStart && !args.Contains("--demand-start") &&
+            if (OperatingSystem.IsWindows() && controlsDemandStart && !startup.DemandStart &&
                 ImeHostActivationSettings.IsSuppressed())
             {
                 ImeHostActivationSettings.SetSuppressed(false);
@@ -137,24 +127,30 @@ public sealed partial class App : Application
 
             var product = new ProductUiController(options, controlsDemandStart, diagnostics);
             desktop.Exit += (_, _) => product.Dispose();
-            ProductEntry?.Attach
-            (
-                async settings =>
-                {
-                    if (settings)
-                    {
-                        product.OpenSettings();
-                    }
-                    else
-                    {
-                        await product.ChangeVisibilityAsync(true);
-                    }
-                }, product.Exit
-            );
-            if (openSettings)
+            void OpenWindow(ProductUiCommand command)
             {
-                product.OpenSettings();
+                if (command == ProductUiCommand.Settings)
+                {
+                    product.OpenSettings();
+                }
+                else if (command == ProductUiCommand.About)
+                {
+                    product.OpenAbout();
+                }
             }
+
+            OpenWindow(startup.Command);
+            ProductEntry?.Attach(async command =>
+            {
+                if (command == ProductUiCommand.Open)
+                {
+                    await product.ChangeVisibilityAsync(true);
+                }
+                else
+                {
+                    OpenWindow(command);
+                }
+            }, product.Exit);
 
             diagnostics.Phase("startup-window");
             var window = new CandidateWindow();
@@ -171,7 +167,7 @@ public sealed partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static void ShowStartupError
+    private void ShowStartupError
         (IClassicDesktopStyleApplicationLifetime lifetime, Exception exception, string profile)
     {
         System.Diagnostics.Trace.WriteLine

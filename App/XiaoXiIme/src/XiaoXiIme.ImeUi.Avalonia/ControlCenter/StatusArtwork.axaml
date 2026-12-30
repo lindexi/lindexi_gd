@@ -1,0 +1,155 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:XiaoXiIme.ImeUi.Avalonia"
+             x:Class="XiaoXiIme.ImeUi.Avalonia.StatusArtwork"
+             IsHitTestVisible="False" Background="Transparent">
+    <UserControl.Resources>
+        <LinearGradientBrush x:Key="Green" StartPoint="0%,0%" EndPoint="30%,100%">
+            <GradientStop Offset="0" Color="#56D854" />
+            <GradientStop Offset="1" Color="#18B541" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Red" StartPoint="0%,0%" EndPoint="30%,100%">
+            <GradientStop Offset="0" Color="#FF7378" />
+            <GradientStop Offset="1" Color="#E32935" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Gray" StartPoint="0%,0%" EndPoint="30%,100%">
+            <GradientStop Offset="0" Color="#A4ABC4" />
+            <GradientStop Offset="1" Color="#707792" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Amber" StartPoint="0%,0%" EndPoint="30%,100%">
+            <GradientStop Offset="0" Color="#FFD13D" />
+            <GradientStop Offset="1" Color="#FFAD00" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Blue" StartPoint="0%,0%" EndPoint="30%,100%">
+            <GradientStop Offset="0" Color="#90ADFF" />
+            <GradientStop Offset="1" Color="#4275FF" />
+        </LinearGradientBrush>
+        <StreamGeometry x:Key="Check">M14,27 L23,36 41,18</StreamGeometry>
+        <StreamGeometry x:Key="Cross">M18,18 L36,36 M36,18 L18,36</StreamGeometry>
+        <StreamGeometry x:Key="Question">M19,19 C19,9 36,9 36,19 C36,26 27,25 27,32 M27,41 V41.5</StreamGeometry>
+        <StreamGeometry x:Key="Triangle">M20,6 Q27,-4 34,6 L53,40 Q57,50 46,50 H8 Q-3,50 1,40 Z</StreamGeometry>
+        <StreamGeometry x:Key="Alert">M27,18 V30 M27,39 V39.5</StreamGeometry>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Grid.state">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="local|StatusArtwork.installed Grid.check,
+                         local|StatusArtwork.success Grid.check,
+                         local|StatusArtwork.success Grid.completed,
+                         local|StatusArtwork.missing Grid.download,
+                         local|StatusArtwork.missing Grid.arrow,
+                         local|StatusArtwork.installing Grid.arrow,
+                         local|StatusArtwork.installing Grid.busy,
+                         local|StatusArtwork.checking Grid.busy,
+                         local|StatusArtwork.checking Grid.search,
+                         local|StatusArtwork.broken Grid.warning,
+                         local|StatusArtwork.unknown Grid.question,
+                         local|StatusArtwork.failure Grid.cross">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="Path.mark">
+            <Setter Property="Stroke" Value="White" />
+            <Setter Property="StrokeThickness" Value="5" />
+            <Setter Property="StrokeLineCap" Value="Round" />
+            <Setter Property="StrokeJoin" Value="Round" />
+        </Style>
+        <Style Selector="Grid.busy[IsVisible=True] Path.spinner">
+            <Style.Animations>
+                <Animation Duration="0:0:1" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="RotateTransform.Angle" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="RotateTransform.Angle" Value="360" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="Viewbox.illustration">
+            <Setter Property="Width" Value="190" />
+            <Setter Property="Height" Value="130" />
+        </Style>
+        <Style Selector="local|StatusArtwork.failure Viewbox.illustration">
+            <Setter Property="Width" Value="140" />
+            <Setter Property="Height" Value="96" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid Width="54" Height="54" Margin="44,32,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <Grid Classes="state check">
+                <Ellipse Fill="{StaticResource Green}" />
+                <Path Classes="mark" Data="{StaticResource Check}" StrokeThickness="6" />
+            </Grid>
+            <Grid Classes="state download">
+                <Path Classes="mark" Stroke="#2478FF" Data="M27,5 V34 M16,23 L27,34 38,23 M7,35 V43 Q7,46 10,46 H44 Q47,46 47,43 V35" />
+            </Grid>
+            <Grid Classes="state warning">
+                <Path Fill="{StaticResource Amber}" Data="{StaticResource Triangle}" />
+                <Path Classes="mark" Data="{StaticResource Alert}" />
+            </Grid>
+            <Grid Classes="state busy">
+                <Ellipse Margin="4" Stroke="#D9E5FF" StrokeThickness="5" />
+                <Path Classes="mark spinner" Data="M27,6.5 A20.5,20.5 0 1 1 10,38" RenderTransform="rotate(0deg)">
+                    <Path.Stroke>
+                        <LinearGradientBrush StartPoint="100%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0" Color="#126AFF" />
+                            <GradientStop Offset="1" Color="#87B3FF" />
+                        </LinearGradientBrush>
+                    </Path.Stroke>
+                </Path>
+            </Grid>
+            <Grid Classes="state question">
+                <Ellipse Fill="{StaticResource Gray}" />
+                <Path Classes="mark" Data="{StaticResource Question}" />
+            </Grid>
+            <Grid Classes="state cross">
+                <Ellipse Fill="{StaticResource Red}" />
+                <Path Classes="mark" Data="{StaticResource Cross}" StrokeThickness="6" />
+            </Grid>
+        </Grid>
+
+        <Viewbox Classes="illustration" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,28,42,0">
+            <Grid Width="190" Height="130">
+                <Image Source="avares://XiaoXiIme.ImeUi.Avalonia/Assets/ControlCenter/Keyboard.png"
+                       Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" Opacity="0.9" />
+                <Grid Width="54" Height="54" Margin="0,0,23,16" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                    <Grid.Effect>
+                        <DropShadowEffect OffsetX="0" OffsetY="3" BlurRadius="6" Color="#53304A99" />
+                    </Grid.Effect>
+                    <Grid Classes="state arrow">
+                        <Ellipse Margin="-4" Stroke="White" StrokeThickness="4" Fill="{StaticResource Blue}" />
+                        <Path Classes="mark" Data="M27,15 V37 M17,28 L27,38 37,28" />
+                    </Grid>
+                    <Grid Classes="state warning">
+                        <Path Data="{StaticResource Triangle}" Stroke="White" StrokeThickness="8" StrokeJoin="Round" />
+                        <Path Fill="{StaticResource Amber}" Data="{StaticResource Triangle}" />
+                        <Path Classes="mark" Data="{StaticResource Alert}" />
+                    </Grid>
+                    <Grid Classes="state search">
+                        <Path Classes="mark" StrokeThickness="16" Data="M35,35 L56,56" />
+                        <Path Classes="mark" StrokeThickness="9" Stroke="#4678FF" Data="M35,35 L56,56" />
+                        <Ellipse Width="56" Height="56" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6,-6,0,0"
+                                 Stroke="White" StrokeThickness="13" Fill="#88B9CDFF" />
+                        <Ellipse Width="50" Height="50" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-3,-3,0,0"
+                                 Stroke="{StaticResource Blue}" StrokeThickness="7" />
+                    </Grid>
+                    <Grid Classes="state question">
+                        <Ellipse Margin="-4" Stroke="White" StrokeThickness="4" Fill="{StaticResource Gray}" />
+                        <Path Classes="mark" Data="{StaticResource Question}" />
+                    </Grid>
+                    <Grid Classes="state completed">
+                        <Ellipse Margin="-4" Stroke="White" StrokeThickness="4" Fill="{StaticResource Green}" />
+                        <Path Classes="mark" Data="{StaticResource Check}" />
+                    </Grid>
+                    <Grid Classes="state cross">
+                        <Ellipse Margin="-4" Stroke="White" StrokeThickness="4" Fill="{StaticResource Red}" />
+                        <Path Classes="mark" Data="{StaticResource Cross}" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Viewbox>
+    </Grid>
+</UserControl>
