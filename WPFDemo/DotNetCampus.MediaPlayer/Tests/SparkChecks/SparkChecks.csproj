@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="../../Lib/DotNetCampus.MediaPlayer.MediaFoundation/Compatibility/Spark/SparkCodes.cs" />
+    <Compile Include="../../Lib/DotNetCampus.MediaPlayer.MediaFoundation/Compatibility/Spark/SparkDecoder.cs" />
+  </ItemGroup>
+</Project>

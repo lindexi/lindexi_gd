@@ -5,6 +5,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="DotNetCampus.SourceLocalizations" />
+    <PackageReference Include="FFmpeg.AutoGen" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.Wpf/DotNetCampus.MediaPlayer.Wpf.csproj" />
   </ItemGroup>
 </Project>

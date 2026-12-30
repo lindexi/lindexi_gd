@@ -23,14 +23,20 @@
     <Project Path="Tests/DotNetCampus.MediaPlayer.WpfFFmpeg.Tests/DotNetCampus.MediaPlayer.WpfFFmpeg.Tests.csproj" />
     <Project Path="Tests/DotNetCampus.MediaPlayer.Wpf.Tests/DotNetCampus.MediaPlayer.Wpf.Tests.csproj" />
     <Project Path="Tests/PlaybackTests/PlaybackTests.csproj" />
+    <Project Path="Tests/SparkChecks/SparkChecks.csproj" />
   </Folder>
-  <Folder Name="/Tools/" />
+  <Folder Name="/Tools/">
+    <Project Path="Tools/MediaProbe/MediaProbe.csproj" />
+    <File Path="Tools/ImportVideo.cs" />
+  </Folder>
   <Folder Name="/Assets/" />
   <Folder Name="/Docs/">
     <File Path="Docs/Architecture/Playback.md" />
+    <File Path="Docs/Development/Build.md" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
     <File Path="Directory.Packages.props" />
     <File Path=".editorconfig" />
     <File Path="README.md" />

@@ -1,14 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <UseWPF>true</UseWPF>
-    <IncludeFFmpeg Condition="'$(IncludeFFmpeg)' == ''">false</IncludeFFmpeg>
-    <DefineConstants Condition="'$(IncludeFFmpeg)' == 'true'">$(DefineConstants);FEATURE_FFMPEG</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../DotNetCampus.MediaPlayer.MediaFoundation/**/*.cs;../DotNetCampus.MediaPlayer.MediaFoundation.Wpf/**/*.cs;../DotNetCampus.MediaPlayer.Wpf/**/*.cs" Exclude="../*/bin/**;../*/obj/**" />
     <Page Include="../DotNetCampus.MediaPlayer.MediaFoundation.Wpf/**/*.xaml;../DotNetCampus.MediaPlayer.Wpf/**/*.xaml" Exclude="../*/bin/**;../*/obj/**" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(IncludeFFmpeg)' == 'true'">
+    <PackageReference Include="FFmpeg.AutoGen" />
     <Compile Include="../DotNetCampus.MediaPlayer.WpfFFmpeg/**/*.cs" Exclude="../*/bin/**;../*/obj/**" />
     <Page Include="../DotNetCampus.MediaPlayer.WpfFFmpeg/**/*.xaml" Exclude="../*/bin/**;../*/obj/**" />
   </ItemGroup>
