@@ -41,21 +41,62 @@ public sealed partial class App : Application
             return;
         }
 
-        var startup = Startup ?? UiStartupOptions.Parse(desktop.Args ?? []);
+        UiStartupOptions startup;
+        try
+        {
+            startup = Startup ?? UiStartupOptions.Parse(desktop.Args ?? []);
+        }
+        catch (DotNetCampus.Cli.Exceptions.CommandLineException error)
+        {
+            StopStartup(desktop, nameof(UiStartupOptions), error);
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
+
+        if (ProductEntry is not null)
+        {
+            ProductEntry.CommandFailed += (command, error) =>
+            {
+                ControlCenterLogs.WriteError($"Dispatch{command}", error);
+                if (command == ProductUiCommand.Exit)
+                {
+                    desktop.Shutdown(1);
+                    return;
+                }
+                var action = command switch
+                {
+                    ProductUiCommand.Settings => LocalizedText.Current.ControlCenter.OpenSettings,
+                    ProductUiCommand.About => LocalizedText.Current.ControlCenter.About,
+                    _ => LocalizedText.Current.Product.Title
+                };
+                CreateErrorWindow(LocalizedText.Current.ControlCenter.Failed.ToString(action)).Show();
+            };
+        }
+
         if (startup.ControlCenter)
         {
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
-            var window = new ControlCenterWindow();
-            desktop.MainWindow = window;
-            ProductEntry?.Attach(_ =>
+            try
             {
-                if (window.WindowState == WindowState.Minimized)
+                var window = new ControlCenterWindow();
+                desktop.MainWindow = window;
+                ProductEntry?.Attach(_ =>
                 {
-                    window.WindowState = WindowState.Normal;
-                }
-                window.Show();
-                window.Activate();
-            }, () => window.Close());
+                    if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+                    window.Show();
+                    window.Activate();
+                }, window.Close);
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException
+                                          or System.Runtime.InteropServices.ExternalException or UnauthorizedAccessException)
+            {
+                StopStartup(desktop, nameof(ControlCenterWindow), error);
+            }
+        }
+        else if (startup.DictionaryDebug && DictionaryStartupError is not null)
+        {
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            ShowStartupError(desktop, DictionaryStartupError, startup.DebugSettingsPath ?? string.Empty);
         }
         else if (startup.DictionaryDebug)
         {
@@ -65,11 +106,7 @@ public sealed partial class App : Application
             try
             {
                 profile = startup.ResolveDebugProfile(ExperienceSettingsPath);
-                if (DictionaryStartupError is not null)
-                {
-                    ShowStartupError(desktop, DictionaryStartupError, profile);
-                }
-                else if (ExperienceWindows.TryGetValue(profile, out var existing))
+                if (ExperienceWindows.TryGetValue(profile, out var existing))
                 {
                     desktop.MainWindow = existing;
                     existing.OpenFromEntry(startup.Settings);
@@ -84,14 +121,36 @@ public sealed partial class App : Application
                         () => window.Close());
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+                                              or NotSupportedException or InvalidOperationException or InvalidDataException
+                                              or System.Security.SecurityException or System.Text.Json.JsonException)
             {
                 ShowStartupError(desktop, exception, profile);
             }
         }
         else
         {
-            var diagnostics = new CandidateDiagnostics();
+            StartProduct(desktop, startup);
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private static void StopStartup(IClassicDesktopStyleApplicationLifetime desktop, string operation, Exception error)
+    {
+        ControlCenterLogs.WriteError(operation, error);
+        // 桌面消息循环在初始化完成后才启动。
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() => desktop.Shutdown(1));
+    }
+
+    private void StartProduct(IClassicDesktopStyleApplicationLifetime desktop, UiStartupOptions startup)
+    {
+        var diagnostics = new CandidateDiagnostics();
+        ImeHostService? host = null;
+        ProductUiController? product = null;
+        CandidateWindowPresenter? presenter = null;
+        try
+        {
             diagnostics.Phase("startup-settings");
             ProductValidationBounds.Start(desktop);
             var options = startup.ServerName is { } server ? new XiaoXiImeIpcOptions(server) : XiaoXiImeIpcOptions.Default;
@@ -103,7 +162,7 @@ public sealed partial class App : Application
                 Program.TraceStartup($"Loading engine and dictionaries; server={options.ServerName}");
             }
             diagnostics.Phase($"startup-engine serve={serve}");
-            var host = serve ? new ImeHostService
+            host = serve ? new ImeHostService
             (
                 options, productSettingsPath: validationSettingsPath,
                 userDictionaryPath: validationSettingsPath is null ? null : validationSettingsPath + ".user"
@@ -117,7 +176,6 @@ public sealed partial class App : Application
                 diagnostics.Phase("ipc-ready");
                 Program.TraceStartup("IPC listener started");
             }
-            desktop.Exit += (_, _) => host?.Dispose();
             var controlsDemandStart = serve && options.ServerName == XiaoXiImeIpcOptions.DefaultServerName;
             if (OperatingSystem.IsWindows() && controlsDemandStart && !startup.DemandStart &&
                 ImeHostActivationSettings.IsSuppressed())
@@ -125,8 +183,7 @@ public sealed partial class App : Application
                 ImeHostActivationSettings.SetSuppressed(false);
             }
 
-            var product = new ProductUiController(options, controlsDemandStart, diagnostics);
-            desktop.Exit += (_, _) => product.Dispose();
+            product = new ProductUiController(options, controlsDemandStart, diagnostics);
             void OpenWindow(ProductUiCommand command)
             {
                 if (command == ProductUiCommand.Settings)
@@ -139,61 +196,63 @@ public sealed partial class App : Application
                 }
             }
 
-            OpenWindow(startup.Command);
-            ProductEntry?.Attach(async command =>
-            {
-                if (command == ProductUiCommand.Open)
-                {
-                    await product.ChangeVisibilityAsync(true);
-                }
-                else
-                {
-                    OpenWindow(command);
-                }
-            }, product.Exit);
-
             diagnostics.Phase("startup-window");
             var window = new CandidateWindow();
-            var presenter = host is null
+            presenter = host is null
                 ? new CandidateWindowPresenter(window, new XiaoXiImeIpcClient(options), statusFilePath, diagnostics)
                 : new CandidateWindowPresenter(window, host, statusFilePath, diagnostics);
 
             desktop.MainWindow = window;
             desktop.ShutdownMode = global::Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
-            desktop.Exit += (_, _) => presenter.Dispose();
             presenter.Start();
+            OpenWindow(startup.Command);
+            ProductEntry?.AttachAsyncHandler(async command =>
+            {
+                if (command == ProductUiCommand.Open) await product.ChangeVisibilityAsync(true);
+                else OpenWindow(command);
+            }, product.Exit);
+            desktop.Exit += (_, _) => DisposeProduct();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+                                      or ArgumentException or InvalidDataException or NotSupportedException or TimeoutException
+                                      or System.Runtime.InteropServices.ExternalException or System.Security.SecurityException
+                                      or dotnetCampus.Ipc.Exceptions.IpcException or System.Text.Json.JsonException)
+        {
+            desktop.MainWindow = null;
+            StopStartup(desktop, nameof(StartProduct), error);
+            DisposeProduct();
         }
 
-        base.OnFrameworkInitializationCompleted();
+        void DisposeProduct()
+        {
+            if (presenter is null) diagnostics.Dispose();
+            else presenter.Dispose();
+            product?.Dispose();
+            host?.Dispose();
+        }
+    }
+
+    private static Window CreateErrorWindow(string message)
+    {
+        var close = new Button { Content = LocalizedText.Current.Product.OK };
+        var panel = new StackPanel { Margin = new Thickness(24), Spacing = 16 };
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = global::Avalonia.Media.TextWrapping.Wrap });
+        panel.Children.Add(close);
+        var window = new Window { Title = LocalizedText.Current.Product.Title, Width = 580, Height = 240, Content = panel };
+        close.Click += (_, _) => window.Close();
+        return window;
     }
 
     private void ShowStartupError
         (IClassicDesktopStyleApplicationLifetime lifetime, Exception exception, string profile)
     {
-        System.Diagnostics.Trace.WriteLine
-            ($"Experience startup: profile={profile}; HRESULT=0x{exception.HResult:X8}; {exception}");
+        System.Diagnostics.Trace.TraceError($"[DictionaryDebug][Startup] Profile={profile} HResult=0x{exception.HResult:X8} Exception={exception}");
         var conflict = exception is IOException && (exception.HResult & 0xffff) is 32 or 33;
-        var close = new global::Avalonia.Controls.Button { Content = LocalizedText.Current.Product.OK };
-        var panel = new global::Avalonia.Controls.StackPanel { Margin = new Thickness(24), Spacing = 16 };
-        panel.Children.Add
-        (
-            new global::Avalonia.Controls.TextBlock
-            {
-                Text = (conflict
-                           ? LocalizedText.Current.Product.ExperienceWriterBusy
-                           : LocalizedText.Current.Product.ExperienceStartupUnavailable) + "\n" +
-                       LocalizedText.Current.Product.ExperienceStartupDetails.ToString
-                           (profile, $"{exception.HResult:X8}", exception.Message),
-                TextWrapping = global::Avalonia.Media.TextWrapping.Wrap
-            }
-        );
-        panel.Children.Add(close);
-        var window = new global::Avalonia.Controls.Window
-        {
-            Name = "ExperienceStartupError", Title = LocalizedText.Current.Product.Title,
-            Width = 580, Height = 240, Content = panel
-        };
-        close.Click += (_, _) => window.Close();
+        var message = conflict ? LocalizedText.Current.Product.ExperienceWriterBusy
+            : LocalizedText.Current.Product.ExperienceStartupUnavailable;
+        var details = LocalizedText.Current.Product.ExperienceStartupDetails.ToString(profile, $"{exception.HResult:X8}", exception.Message);
+        var window = CreateErrorWindow($"{message}\n{details}");
+        window.Name = "ExperienceStartupError";
         lifetime.MainWindow = window;
         ProductEntry?.Attach
         (

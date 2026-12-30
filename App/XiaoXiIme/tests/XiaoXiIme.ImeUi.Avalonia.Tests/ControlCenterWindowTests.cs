@@ -48,6 +48,32 @@ public sealed class ControlCenterWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void DetectionReadErrorAllowsRetry()
+    {
+        _installation.Detection.SetException(new IOException("读取输入法注册信息失败。"));
+        Show();
+        Assert.Equal("无法确定输入法状态", Title);
+        _installation.Detection = new();
+        _installation.Detection.SetResult(InstallationStatus.Installed);
+        Click("RetryDetectionButton");
+        Assert.Equal("小希输入法已安装", Title);
+    }
+
+    [AvaloniaFact]
+    public void CancelledInstallationCanBeRetried()
+    {
+        Show(InstallationStatus.Missing);
+        Click("InstallButton");
+        _installation.Result.SetCanceled();
+        Refresh();
+        Assert.Equal("安装失败", Title);
+        _installation.Result = new();
+        _installation.Result.SetResult(true);
+        Click("RetryButton");
+        Assert.Equal("安装成功", Title);
+    }
+
+    [AvaloniaFact]
     public async Task ShowsInstallingWhileInstallationIsPending()
     {
         Show(InstallationStatus.Missing);
@@ -164,8 +190,8 @@ public sealed class ControlCenterWindowTests : IDisposable
 
     private sealed class Installation : IInputMethodInstallation
     {
-        internal TaskCompletionSource<InstallationStatus> Detection { get; } = new();
-        internal TaskCompletionSource<bool> Result { get; } = new();
+        internal TaskCompletionSource<InstallationStatus> Detection { get; set; } = new();
+        internal TaskCompletionSource<bool> Result { get; set; } = new();
         internal int InstallCalls { get; private set; }
 
         public Task<InstallationStatus> DetectAsync() => Detection.Task;

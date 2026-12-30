@@ -7,7 +7,7 @@ internal sealed class ProductUiEntry : IDisposable
 {
     private readonly Mutex _mutex;
     private readonly IDisposable? _listener;
-    private Action<ProductUiCommand>? _open;
+    private Func<ProductUiCommand, Task>? _open;
     private Action? _exit;
     private ProductUiCommand? _pending;
     private bool _disposed;
@@ -26,6 +26,11 @@ internal sealed class ProductUiEntry : IDisposable
         {
             IsOwner = true;
         }
+        catch
+        {
+            _mutex.Dispose();
+            throw;
+        }
 
         if (IsOwner)
         {
@@ -42,14 +47,21 @@ internal sealed class ProductUiEntry : IDisposable
         else
         {
             Dispose();
-            if (!startup.Restart && !startup.DemandStart)
+            if (startup.Restart) throw new TimeoutException($"等待输入法退出超时：Mutex={ipc.MutexName}，TimeoutMs=15000。");
+            if (!startup.DemandStart)
             {
                 ipc.SendAsync(startup.Command).GetAwaiter().GetResult();
             }
         }
     }
 
-    internal void Attach(Action<ProductUiCommand> open, Action exit)
+    internal void Attach(Action<ProductUiCommand> open, Action exit) => AttachAsyncHandler(command =>
+    {
+        open(command);
+        return Task.CompletedTask;
+    }, exit);
+
+    internal void AttachAsyncHandler(Func<ProductUiCommand, Task> open, Action exit)
     {
         if (_disposed)
         {
@@ -65,7 +77,9 @@ internal sealed class ProductUiEntry : IDisposable
         }
     }
 
-    private void Dispatch(ProductUiCommand command)
+    internal event Action<ProductUiCommand, Exception>? CommandFailed;
+
+    private async void Dispatch(ProductUiCommand command)
     {
         if (_disposed)
         {
@@ -78,14 +92,20 @@ internal sealed class ProductUiEntry : IDisposable
             {
                 _pending = command;
             }
+            return;
         }
-        else if (command == ProductUiCommand.Exit)
+
+        try
         {
-            _exit();
+            if (command == ProductUiCommand.Exit) _exit();
+            else await _open(command);
         }
-        else
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+                                      or System.Runtime.InteropServices.ExternalException or TimeoutException
+                                      or OperationCanceledException or dotnetCampus.Ipc.Exceptions.IpcException
+                                      or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
-            _open(command);
+            CommandFailed?.Invoke(command, error);
         }
     }
 
@@ -97,6 +117,7 @@ internal sealed class ProductUiEntry : IDisposable
         }
 
         _disposed = true;
+        CommandFailed = null;
         _open = null;
         _exit = null;
         _pending = null;

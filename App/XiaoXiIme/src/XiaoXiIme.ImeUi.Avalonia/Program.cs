@@ -31,7 +31,7 @@ internal static class Program
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException
                                       or System.Runtime.InteropServices.ExternalException or System.Security.SecurityException
                                       or WaitHandleCannotBeOpenedException or dotnetCampus.Ipc.Exceptions.IpcException
-                                      or ArgumentException or NotSupportedException)
+                                      or ArgumentException or NotSupportedException or InvalidOperationException or OperationCanceledException)
         {
             if (!startup.DictionaryDebug)
             {

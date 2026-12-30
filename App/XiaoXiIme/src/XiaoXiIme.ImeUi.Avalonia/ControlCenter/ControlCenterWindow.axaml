@@ -147,7 +147,7 @@
                     <Button x:Name="InstallButton" Classes="accent" IsVisible="{Binding Missing}" Click="Install"
                             ContentTemplate="{StaticResource ShieldLabel}"
                             Content="{Binding ControlCenter.Install, Source={x:Static local:LocalizedText.Current}}" />
-                    <Button Classes="accent" IsVisible="{Binding Unknown}" Click="RetryDetection">
+                    <Button x:Name="RetryDetectionButton" Classes="accent" IsVisible="{Binding Unknown}" Click="RetryDetection">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <TextBlock Classes="icon" Text="&#xE72C;" />
                             <TextBlock VerticalAlignment="Center" Text="{Binding ControlCenter.CheckAgain, Source={x:Static local:LocalizedText.Current}}" />

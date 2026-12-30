@@ -31,7 +31,19 @@ public sealed partial class ControlCenterWindow : Window
     {
         DataContext = InstallationPresentation.Detecting;
         ErrorNotice.IsVisible = false;
-        DataContext = InstallationPresentation.From(await _installation.DetectAsync());
+        InstallationStatus status;
+        try
+        {
+            status = await _installation.DetectAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                                      or ArgumentException or InvalidOperationException or NotSupportedException
+                                      or System.ComponentModel.Win32Exception or OperationCanceledException or TimeoutException)
+        {
+            ControlCenterLogs.WriteError(nameof(DetectAsync), error);
+            status = InstallationStatus.Unknown;
+        }
+        DataContext = InstallationPresentation.From(status);
     }
 
     private async void Install(object? sender, RoutedEventArgs e)
@@ -51,6 +63,13 @@ public sealed partial class ControlCenterWindow : Window
         try
         {
             return await _installation.InstallAsync();
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException
+                                      or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException
+                                      or System.Security.SecurityException or OperationCanceledException or TimeoutException)
+        {
+            ControlCenterLogs.WriteError(nameof(IInputMethodInstallation.InstallAsync), error);
+            return false;
         }
         finally
         {
@@ -114,11 +133,11 @@ public sealed partial class ControlCenterWindow : Window
         }
         catch (OperationCanceledException)
         {
-            return;
+            ErrorNotice.IsVisible = false;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException
                                       or System.Runtime.InteropServices.ExternalException or InvalidOperationException
-                                      or ArgumentException or System.Security.SecurityException)
+                                      or ArgumentException or System.Security.SecurityException or InvalidDataException)
         {
             ShowError(nameof(Collect), LocalizedText.Current.ControlCenter.CollectAction, error);
         }
