@@ -47,6 +47,45 @@ public class ImeUiWindowClassTests
         });
     }
 
+    [DllImport("user32.dll")]
+    private static extern nint SetFocus(nint window);
+
+    private delegate nint WindowProc(nint window, uint message, nuint request, nint data);
+
+    [Theory]
+    [InlineData(1, 24, 44)]
+    [InlineData(0, 24, null)]
+    [InlineData(1, 0, null)]
+    public void QueryCompositionStartUsesFirstCharacterAndLineHeight(int handled, int height, int? bottom)
+    {
+        WindowProc procedure = (hwnd, message, request, data) =>
+        {
+            if (message != 0x0288) return DefWindowProc(hwnd, message, request, data);
+            if (request != 6 || data == 0 || Marshal.ReadInt32(data) != 36 || Marshal.ReadInt32(data, 4) != 0) return 0;
+            var point = new Point { X = 12, Y = 20 };
+            if (!InputTargetMethods.ClientToScreen(hwnd, ref point)) return 0;
+            Marshal.WriteInt32(data, 8, point.X);
+            Marshal.WriteInt32(data, 12, point.Y);
+            Marshal.WriteInt32(data, 16, height);
+            return handled;
+        };
+        var window = CreateWindowEx(0, "STATIC", null, 0x80000000, 100, 200, 300, 300, 0, 0, 0, 0);
+        Assert.NotEqual(0, window);
+        var previous = SetFocus(window);
+        try
+        {
+            var callback = Marshal.GetFunctionPointerForDelegate(procedure);
+            Assert.NotEqual(0, nint.Size == 4 ? SetWindowLong(window, -4, (int)callback) : SetWindowLongPtr(window, -4, callback));
+            Assert.Equal(bottom, ImeCandidateAnchorReader.QueryStart(window)?.Y);
+        }
+        finally
+        {
+            SetFocus(previous);
+            DestroyWindow(window);
+            GC.KeepAlive(procedure);
+        }
+    }
+
     private static void WithImeUiWindow(Action<nint> test)
     {
         // A managed unittest callback thunk has no native IME module handle for class registration.

@@ -53,11 +53,12 @@ internal static class AsyncImmInput
             return false;
         }
         var id = ImeInputIdentity.Resolve(context);
-        var anchor = ImeCandidateAnchorReader.Read(context, id);
+        var anchor = ImeCandidateAnchorReader.Read(context, id,
+            queryStart: !ImeModuleRuntime.GetLocalComposing(id) && !HasPending(id));
         var focus = GetFocus();
-        if (anchor is null || anchor.WindowHandle == 0 || anchor.WindowHandle != (long)focus)
+        if (anchor is null || anchor.Target.WindowHandle == 0 || anchor.Target.WindowHandle != (long)focus)
         {
-            ImeFocusDiagnostics.Record("input-focus-rejected", $"session={id} hwnd=0x{anchor?.WindowHandle:X} focus=0x{focus:X}");
+            ImeFocusDiagnostics.Record("input-focus-rejected", $"session={id} hwnd=0x{anchor?.Target.WindowHandle:X} focus=0x{focus:X}");
             return false;
         }
 
@@ -72,11 +73,15 @@ internal static class AsyncImmInput
         }
 
         var dispatchWindow = t_dispatchWindow;
-        var session = Sessions.GetOrAdd(id, _ => new Session(context, (nint)anchor.WindowHandle, dispatchWindow, circuitGeneration));
+        var session = Sessions.GetOrAdd(id, _ => new Session(context, (nint)anchor.Target.WindowHandle, dispatchWindow, circuitGeneration));
         if (session.CircuitGeneration != circuitGeneration || session.Failed || session.SwitchToEnglishSequence != 0)
         {
             ImeFocusDiagnostics.Record("input-session-rejected", $"session={id} circuit={circuitGeneration} current={session.CircuitGeneration} failed={session.Failed} switching={session.SwitchToEnglishSequence}");
             return false;
+        }
+        if (!HasPending(id) && !ImeModuleRuntime.GetLocalComposing(id))
+        {
+            session.NeedsStartPosition = anchor.Position is null;
         }
         SuspendedGenerations.TryRemove(id, out var resumeGeneration);
         var request = new ImeProcessKeyRequest
@@ -96,7 +101,7 @@ internal static class AsyncImmInput
     }
 
     private static void TraceInput(string stage, ImeProcessKeyRequest request) =>
-        ImeFocusDiagnostics.Record(stage, $"session={request.SessionId} generation={request.Generation} seq={request.SequenceNumber} hwnd=0x{request.Anchor?.WindowHandle:X}");
+        ImeFocusDiagnostics.Record(stage, $"session={request.SessionId} generation={request.Generation} seq={request.SequenceNumber} hwnd=0x{request.Anchor?.Target.WindowHandle:X}");
 
     private static async Task SendAsync()
     {
@@ -327,6 +332,11 @@ internal static class AsyncImmInput
                 try
                 {
                     var applied = ImeExports.ApplyAsyncInputResult(session.Context, id, result);
+                    if (applied && session.NeedsStartPosition && result.Result.Snapshot.IsComposing)
+                    {
+                        session.NeedsStartPosition = false;
+                        ImeModuleRuntime.RefreshCompositionStart(session.Context, id);
+                    }
                     if (result.ProcessedThroughSequence == session.SwitchToEnglishSequence &&
                         session.SwitchToEnglishSequence != 0)
                     {
@@ -394,6 +404,7 @@ internal static class AsyncImmInput
         internal long Applied;
         internal long Received;
         internal long SwitchToEnglishSequence;
+        internal bool NeedsStartPosition;
         internal long CircuitGeneration { get; } = circuitGeneration;
         internal volatile bool Failed;
         internal ConcurrentQueue<(ImeProcessKeyResponse Result, bool Failed)> Results { get; } = new();

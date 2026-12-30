@@ -15,7 +15,10 @@
         TransparencyLevelHint="Transparent"
         Background="Transparent"
         FontFamily="Microsoft YaHei UI, Segoe UI, Inter">
-    <Border Margin="8"
+    <Window.Resources>
+        <x:Double x:Key="CandidateRowHeight">32</x:Double>
+    </Window.Resources>
+    <Border x:Name="CandidateContent" Margin="8"
             Padding="8,6"
             CornerRadius="8"
             Background="#FFFFFFFF"
@@ -58,6 +61,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:CandidateWindowCandidateViewModel">
                         <Border PointerPressed="OnCandidatePressed"
+                                MinHeight="{StaticResource CandidateRowHeight}"
                                 Padding="10,5"
                                 CornerRadius="5"
                                 Background="{Binding Background}">

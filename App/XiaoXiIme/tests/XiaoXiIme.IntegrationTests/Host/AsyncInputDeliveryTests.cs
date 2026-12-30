@@ -84,7 +84,7 @@ public class AsyncInputDeliveryTests
             Host = new ImeHostService(new ImeContext(new InMemoryImeDictionary(lexicon)), options);
             Host.Start();
             _client = new XiaoXiImeIpcClient(_replyPipe, response => _results.Writer.TryWrite(response), options);
-            var anchor = new ImeCandidateAnchor(Id, 1, 1, 1, 0, 0, 0, 0, 0, 96, "test", true);
+            var anchor = new ImeCandidateAnchor(new(Id, 1, 1, 1), 1, new(ImeAnchorSource.SystemCaret, 0, 0, 0, 96));
             Host.UpdateInputTargetAsync(new ImeInputTargetUpdate("owner", 1, Id, "context", true, anchor)).GetAwaiter().GetResult();
         }
 

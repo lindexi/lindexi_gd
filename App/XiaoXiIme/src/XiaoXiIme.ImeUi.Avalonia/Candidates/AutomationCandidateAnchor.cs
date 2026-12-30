@@ -7,7 +7,7 @@ namespace XiaoXiIme.ImeUi.Avalonia;
 internal static class AutomationCandidateAnchor
 {
     private const int TextPattern2 = 10024;
-    private const int EditControl = 50004;
+    private const int TextPattern = 10014;
 
     internal static PixelRect? Read(uint processId, Action<string> report)
     {
@@ -62,9 +62,21 @@ internal static class AutomationCandidateAnchor
                 }
             }
 
-            if (result is null && element.CurrentControlType == EditControl)
+            if (result is null && element.GetCurrentPattern(TextPattern) is IUIAutomationTextPattern pattern)
             {
-                result = bounds;
+                var selection = pattern.GetSelection();
+                if (selection?.Length == 1)
+                {
+                    var range = selection.GetElement(0);
+                    range.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, range,
+                        TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start);
+                    result = CandidateWindowPlacement.ResolveCaret(bounds, range.GetBoundingRectangles());
+                    if (result is null)
+                    {
+                        range.MoveEndpointByUnit(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, TextUnit.TextUnit_Character, 1);
+                        result = CandidateWindowPlacement.ResolveCaret(bounds, range.GetBoundingRectangles());
+                    }
+                }
             }
             var current = automation.GetFocusedElement();
             if (current is null || automation.CompareElements(element, current) == 0) return Reject("focus-changed");

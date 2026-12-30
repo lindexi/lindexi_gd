@@ -233,7 +233,7 @@ public static class ImeModuleRuntime
         var session = ImeInputIdentity.Resolve(inputContext);
         var anchor = ImeCandidateAnchorReader.Read(inputContext, session);
         // A focused HIMC can be active before the application supplies a caret or composition position.
-        if (anchor is { WindowHandle: not 0 } && anchor.WindowHandle == (long)GetFocus())
+        if (anchor is { Target.WindowHandle: not 0 } && anchor.Target.WindowHandle == (long)GetFocus())
         {
             SetActiveContext(inputContext, true);
         }
@@ -284,6 +284,23 @@ public static class ImeModuleRuntime
                 ImeInputIdentity.OwnerId,
                 ImeInputIdentity.NextSequence(), sessionId, $"{unchecked((ulong)inputContext.Value):x}", active,
                 ImeCandidateAnchorReader.Read(inputContext, sessionId)
+            ));
+        }
+    }
+
+    internal static void RefreshCompositionStart(HImc inputContext, ImeSessionId sessionId)
+    {
+        // Some hosts expose character zero only after WM_IME_STARTCOMPOSITION.
+        var anchor = ImeCandidateAnchorReader.Read(inputContext, sessionId, queryStart: true);
+        if (anchor?.Position is null || anchor.Target.WindowHandle != (long)GetFocus()) return;
+        lock (SyncRoot)
+        {
+            if (!s_activeContexts.Contains(inputContext) || !GetSnapshot(sessionId).IsComposing ||
+                ImeInputIdentity.Resolve(inputContext) != sessionId) return;
+            GetBridge().QueueInputTargetUpdate(new ImeInputTargetUpdate
+            (
+                ImeInputIdentity.OwnerId, ImeInputIdentity.NextSequence(), sessionId,
+                $"{unchecked((ulong)inputContext.Value):x}", true, anchor
             ));
         }
     }
@@ -455,7 +472,7 @@ public static class ImeModuleRuntime
         return (bridge ?? GetBridge()).ProcessKey
         (
             key, sessionId,
-            ImeCandidateAnchorReader.Read(inputContext, sessionId)
+            ImeCandidateAnchorReader.Read(inputContext, sessionId, queryStart: !GetLocalComposing(sessionId))
         );
     }
 

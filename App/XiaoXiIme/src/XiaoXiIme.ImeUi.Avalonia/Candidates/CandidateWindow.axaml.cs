@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
 
 namespace XiaoXiIme.ImeUi.Avalonia;
@@ -19,7 +18,18 @@ public sealed partial class CandidateWindow : Window
     private delegate nint WindowProcedure(nint window, uint message, nint wParam, nint lParam);
     private WindowProcedure? _procedure;
     private nint _previousProcedure;
-    private (PixelPoint Point, int Top, PixelRect? Exclusion)? _anchor;
+
+    private readonly record struct PlacementContext
+    (
+        PixelPoint Point,
+        int Top,
+        PixelRect? Exclusion,
+        PixelRect WorkArea,
+        double Scaling,
+        long CompositionStart
+    );
+
+    private PlacementContext? _placement;
 
     internal event Action<CandidateWindowViewState, int>? CandidatePressed;
     internal event Action<string>? Diagnostic;
@@ -29,40 +39,93 @@ public sealed partial class CandidateWindow : Window
         InitializeComponent();
         Opened += (_, _) => InstallNonActivation();
         Closing += (_, _) => RestoreProcedure();
-        SizeChanged += (_, args) => Place(args.NewSize);
     }
 
-    internal bool SetAnchor(PixelPoint point, int top, PixelRect? exclusion)
+    internal void RestorePlacement(CandidateWindow previous)
     {
-        _anchor = (point, top, exclusion);
-        // A hidden Window measures to zero after Hide(), but its content can still be measured.
-        if (Content is not Control content) return false;
-        content.Measure(new Size(MaxWidth, MaxHeight));
-        return Place(new Size(Math.Clamp(content.DesiredSize.Width, MinWidth, MaxWidth), content.DesiredSize.Height));
-    }
-
-    internal void ShowAtAnchor(CandidateWindow? previous = null)
-    {
-        if (previous is not null) _anchor = previous._anchor;
+        _placement = previous._placement;
+        Position = previous.Position;
         Show();
-        // Showing a previously hidden window of the same size need not raise SizeChanged.
-        Place(ClientSize);
     }
 
-    private bool Place(Size size)
+    /// <summary>Applies the current content and places it after layout on the target monitor.</summary>
+    public CandidatePresentationResult Present
+    (
+        CandidateWindowViewState state, PixelPoint point, int top, PixelRect? exclusion
+    )
     {
-        if (_anchor is not { } anchor || (Screens.ScreenFromPoint(anchor.Point) ?? Screens.Primary) is not { } screen)
+        ArgumentNullException.ThrowIfNull(state);
+        if ((Screens.ScreenFromPoint(point) ?? Screens.Primary) is not { } screen)
         {
-            return false;
+            return CandidatePresentationResult.ScreenUnavailable;
         }
 
-        var position = CandidateWindowPlacement.Calculate
-        (
-            anchor.Point, anchor.Top, size, screen.Scaling, screen.WorkingArea, anchor.Exclusion
-        );
-        Diagnostic?.Invoke($"[CandidateWindow][Placement] Point={anchor.Point} Top={anchor.Top} Size={size} Area={screen.WorkingArea} Scaling={screen.Scaling} Exclusion={anchor.Exclusion} Position={position}");
-        if (Position != position) Position = position;
-        return true;
+        var content = CandidateContent;
+
+        var context = new PlacementContext(point, top, exclusion, screen.WorkingArea, screen.Scaling,
+            state.Anchor?.CompositionStartSequence ?? 0);
+        var first = !IsVisible;
+        var current = DataContext as CandidateWindowViewState;
+        var retain = !first && context == _placement && current?.Anchor?.Target == state.Anchor?.Target;
+        if (retain && current is not null && current.HasSameContent(state))
+        {
+            return CandidatePresentationResult.Unchanged;
+        }
+
+        // A hidden window can still report the previous ItemsControl layout. Attach it on the
+        // destination monitor before measuring, without exposing that intermediate frame.
+        var changingMonitor = _placement?.WorkArea != context.WorkArea;
+        if (first || changingMonitor)
+        {
+            content.Opacity = 0;
+        }
+
+        try
+        {
+            DataContext = state;
+            if (first || changingMonitor)
+            {
+                Position = point;
+            }
+
+            if (first)
+            {
+                Show();
+            }
+
+            UpdateLayout();
+            var size = ClientSize;
+            // Reserve the candidate row only for placement, not for the reading-only window itself.
+            if (state.Candidates.Count == 0 && !state.HasMode && Resources["CandidateRowHeight"] is double rowHeight)
+            {
+                size = new Size(size.Width, size.Height + rowHeight);
+            }
+
+            var previous = Position;
+            var position = CandidateWindowPlacement.Calculate
+            (
+                point, top, size, screen.Scaling, screen.WorkingArea, exclusion, retain ? previous : null
+            );
+            _placement = context;
+            if (previous != position)
+            {
+                Position = position;
+            }
+
+            if (first || previous != position)
+            {
+                Diagnostic?.Invoke($"[CandidateWindow][Placement] Trigger={(first ? "Show" : retain ? "Content" : "Anchor")} Start={context.CompositionStart} Point={point} Top={top} Size={size} Area={screen.WorkingArea} Scaling={screen.Scaling} Exclusion={exclusion} Previous={previous} Position={position}");
+            }
+
+            return CandidatePresentationResult.Presented;
+        }
+        finally
+        {
+            if (first || changingMonitor)
+            {
+                content.Opacity = 1;
+            }
+        }
     }
 
     private void OnCandidatePressed(object? sender, PointerPressedEventArgs args)
@@ -142,9 +205,4 @@ public sealed partial class CandidateWindow : Window
 
     [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
     private static extern nint CallWindowProc(nint previous, nint window, uint message, nint wParam, nint lParam);
-
-    private void InitializeComponent()
-    {
-        AvaloniaXamlLoader.Load(this);
-    }
 }

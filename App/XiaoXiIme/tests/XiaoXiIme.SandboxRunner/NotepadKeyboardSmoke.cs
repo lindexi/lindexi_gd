@@ -47,19 +47,6 @@ internal static class NotepadKeyboardSmoke
             await WaitAsync(() => !IsWindow(first), "initial Notepad close");
             var reopened = await OpenAsync(reopenedDocument);
             var second = await CheckAsync(reopened, reopenedDocument, "Reopened (no layout request)");
-            var imeWindow = ImmGetDefaultIMEWnd(FocusInfo(reopened).Focus);
-            const uint wmImeControl = 0x0283;
-            const nuint getOpenStatus = 0x0005;
-            const nuint setOpenStatus = 0x0006;
-            if (!second && imeWindow != 0 &&
-                SendMessageTimeout(imeWindow, wmImeControl, getOpenStatus, 0, 2, 300, out var isOpen) != 0 && isOpen == 0 &&
-                SendMessageTimeout(imeWindow, wmImeControl, setOpenStatus, 1, 2, 300, out _) != 0)
-            {
-                RequireForeground(reopened);
-                Send((0x11, false), (0x41, false), (0x41, true), (0x11, true), (0x08, false), (0x08, true));
-                await Task.Delay(200);
-                await CheckAsync(reopened, reopenedDocument, "Reopened (explicit open, no layout request)");
-            }
             PostMessage(reopened, 0x0010, 0, 0);
             return initial && second ? 0 : 1;
         }

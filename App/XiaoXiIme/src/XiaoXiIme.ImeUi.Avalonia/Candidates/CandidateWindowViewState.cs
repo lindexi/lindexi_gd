@@ -11,8 +11,6 @@ public sealed record CandidateWindowViewState
     int CurrentPage,
     int TotalPages,
     string GuidelineText,
-    int AnchorX,
-    int AnchorY,
     string AttributionText = "",
     string DiagnosticText = "",
     XiaoXiIme.Foundation.ImeCandidateAnchor? Anchor = null,
@@ -20,6 +18,9 @@ public sealed record CandidateWindowViewState
     long CandidateRevision = 0
 )
 {
+    internal bool HasSameContent(CandidateWindowViewState other) =>
+        this with { Candidates = other.Candidates } == other && Candidates.SequenceEqual(other.Candidates);
+
     public string? ModeLabel { get; init; }
     public string? ConfirmedText { get; init; }
     public bool HasMode => ModeLabel is not null;
@@ -48,8 +49,6 @@ public sealed record CandidateWindowViewState
         PageSize: 0,
         CurrentPage: 0,
         TotalPages: 0,
-        GuidelineText: string.Empty,
-        AnchorX: 0,
-        AnchorY: 0
+        GuidelineText: string.Empty
     );
 }
