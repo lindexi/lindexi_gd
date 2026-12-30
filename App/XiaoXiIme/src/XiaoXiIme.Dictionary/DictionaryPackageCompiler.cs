@@ -20,7 +20,7 @@ public static class DictionaryPackageCompiler
         var dictionaries = Path.GetDirectoryName(shared)!;
         if (Directory.Exists(dictionaries) && Directory.EnumerateFileSystemEntries(dictionaries).Any())
         {
-            throw new IOException(DictionaryResources.DictionaryOutputMustBeEmpty);
+            throw new IOException($"构建发布词库前，输出目录“{dictionaries}”必须为空。");
         }
 
         Compile(phoneticPaths.Order(StringComparer.Ordinal).SelectMany(path => Parse(path, PhoneticDictionarySourceParser.Parse)),
@@ -33,7 +33,7 @@ public static class DictionaryPackageCompiler
             var path = Path.Combine(sourceRoot, relativePath);
             if (!File.Exists(path))
             {
-                throw new FileNotFoundException(DictionaryResources.MissingReleaseDictionarySource, path);
+                throw new FileNotFoundException($"缺少构建发布词库所需的源文件“{path}”。", path);
             }
 
             return path;
@@ -85,7 +85,7 @@ public static class DictionaryPackageCompiler
             .OrderBy(entry => entry.CanonicalReading, StringComparer.Ordinal).ThenBy(entry => entry.Text, StringComparer.Ordinal).ToArray();
         if (ordered.Length is 0 or > DictionaryPackageFormat.MaxCandidates)
         {
-            throw new ArgumentException(DictionaryResources.InvalidPackageCount, nameof(entries));
+            throw new ArgumentException($"去重后的音码词条数为 {ordered.Length}，应为 1 至 {DictionaryPackageFormat.MaxCandidates}。", nameof(entries));
         }
 
         var symbolGroups = symbols.GroupBy(entry => entry.Input.Trim().ToLowerInvariant(), StringComparer.Ordinal)
@@ -100,7 +100,7 @@ public static class DictionaryPackageCompiler
             {
                 if (entry.BaseFrequency < 0 || !ImeLexiconValidator.IsReading(entry.CanonicalReading))
                 {
-                    throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(entries));
+                    throw new ArgumentException("编译音码词条时，基础词频不能为负，规范读音必须有效。", nameof(entries));
                 }
 
                 WriteStrings(writer, entry.Text, entry.CanonicalReading);
@@ -164,7 +164,7 @@ public static class DictionaryPackageCompiler
         {
             if (string.IsNullOrWhiteSpace(value))
             {
-                throw new InvalidDataException(DictionaryResources.InvalidCompilerEntry);
+                throw new InvalidDataException("写入词库分片的字符串字段不能为空或仅包含空白字符。");
             }
 
             DictionaryPackageFormat.WriteString(writer, value);

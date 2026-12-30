@@ -30,7 +30,7 @@ public static class XiaoXiImeProjectTerms
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new ArgumentException("A project-term output path is required.", nameof(path));
+            throw new ArgumentException("导出项目术语词库时，输出文件路径不能为空。", nameof(path));
         }
 
         var outputPath = Path.GetFullPath(path);
@@ -49,6 +49,6 @@ public static class XiaoXiImeProjectTerms
     {
         return typeof(XiaoXiImeProjectTerms).Assembly.GetManifestResourceStream(ResourceName)
                ?? throw new InvalidOperationException
-                   ($"Embedded XiaoXiIme project-term source was not found: {ResourceName}");
+                   ($"未找到内嵌的项目术语词库源文件“{ResourceName}”。");
     }
 }

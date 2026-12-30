@@ -4,6 +4,13 @@ using System.Text;
 
 namespace XiaoXiIme.ImeUi.Avalonia;
 
+internal enum StatusInputMode
+{
+    English,
+    Chinese,
+    Uppercase
+}
+
 [SupportedOSPlatform("windows")]
 internal static class ForegroundInputMode
 {
@@ -14,12 +21,12 @@ internal static class ForegroundInputMode
     private const nuint SetOpenStatus = 0x0006;
     private const int CapsLock = 0x14;
 
-    internal static (string Mode, bool CanToggle) Read(bool toggle = false)
+    internal static (StatusInputMode Mode, bool CanToggle) Read(bool toggle = false)
     {
         var info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
         if (!GetGUIThreadInfo(0, ref info) || info.Focus == 0)
         {
-            return ("ModeEnglish", false);
+            return (StatusInputMode.English, false);
         }
 
         var thread = GetWindowThreadProcessId(info.Focus, 0);
@@ -28,14 +35,14 @@ internal static class ForegroundInputMode
         if (thread == 0 || ImmGetIMEFileName(GetKeyboardLayout(thread), file, (uint)file.Capacity) == 0 ||
             !string.Equals(Path.GetFileName(file.ToString()), "XiaoXiIme.ime", StringComparison.OrdinalIgnoreCase))
         {
-            return (capsLock ? "ModeUppercase" : "ModeEnglish", false);
+            return (capsLock ? StatusInputMode.Uppercase : StatusInputMode.English, false);
         }
 
         var imeWindow = ImmGetDefaultIMEWnd(info.Focus);
         if (imeWindow == 0 || !TryControl(imeWindow, GetOpenStatus, 0, out var open) ||
             !TryControl(imeWindow, GetConversionMode, 0, out var conversion))
         {
-            return (capsLock ? "ModeUppercase" : "ModeEnglish", false);
+            return (capsLock ? StatusInputMode.Uppercase : StatusInputMode.English, false);
         }
 
         var chinese = open != 0 && (conversion & 0x101) == 1;
@@ -51,7 +58,7 @@ internal static class ForegroundInputMode
             }
         }
 
-        return (capsLock ? "ModeUppercase" : chinese ? "ModeChinese" : "ModeEnglish", canToggle);
+        return (capsLock ? StatusInputMode.Uppercase : chinese ? StatusInputMode.Chinese : StatusInputMode.English, canToggle);
     }
 
     private static bool TryControl(nint window, nuint command, nint value, out nuint result) =>

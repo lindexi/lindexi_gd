@@ -9,7 +9,7 @@ public sealed class DictionaryPackageException : IOException
     /// Initializes an exception for the specified package.
     /// </summary>
     public DictionaryPackageException(string packagePath, string message)
-        : base(string.Format(DictionaryResources.InvalidDictionaryPackage, packagePath, message))
+        : base($"词库包“{packagePath}”无效：{message}")
     {
         PackagePath = packagePath;
     }

@@ -60,7 +60,7 @@ public sealed partial class App : Application
                     continue;
                 }
 
-                throw new ArgumentException(ProductResources.Text("InvalidSettings"));
+                throw new ArgumentException("启动参数无效，调试设置和词库路径必须为绝对路径。");
             }
 
             ProductValidationBounds.Start(standalone);
@@ -177,26 +177,24 @@ public sealed partial class App : Application
         System.Diagnostics.Trace.WriteLine
             ($"Experience startup: profile={profile}; HRESULT=0x{exception.HResult:X8}; {exception}");
         var conflict = exception is IOException && (exception.HResult & 0xffff) is 32 or 33;
-        var close = new global::Avalonia.Controls.Button { Content = ProductResources.Text("OK") };
+        var close = new global::Avalonia.Controls.Button { Content = LocalizedText.Current.Product.OK };
         var panel = new global::Avalonia.Controls.StackPanel { Margin = new Thickness(24), Spacing = 16 };
         panel.Children.Add
         (
             new global::Avalonia.Controls.TextBlock
             {
-                Text = ProductResources.Text
-                           (conflict ? "ExperienceWriterBusy" : "ExperienceStartupUnavailable") + "\n" +
-                       string.Format
-                       (
-                           ProductResources.Text("ExperienceStartupDetails"), profile, exception.HResult,
-                           exception.Message
-                       ),
+                Text = (conflict
+                           ? LocalizedText.Current.Product.ExperienceWriterBusy
+                           : LocalizedText.Current.Product.ExperienceStartupUnavailable) + "\n" +
+                       LocalizedText.Current.Product.ExperienceStartupDetails.ToString
+                           (profile, $"{exception.HResult:X8}", exception.Message),
                 TextWrapping = global::Avalonia.Media.TextWrapping.Wrap
             }
         );
         panel.Children.Add(close);
         var window = new global::Avalonia.Controls.Window
         {
-            Name = "ExperienceStartupError", Title = ProductResources.Text("Title"),
+            Name = "ExperienceStartupError", Title = LocalizedText.Current.Product.Title,
             Width = 580, Height = 240, Content = panel
         };
         close.Click += (_, _) => window.Close();

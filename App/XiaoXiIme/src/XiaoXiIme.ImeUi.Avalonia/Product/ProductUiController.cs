@@ -40,11 +40,11 @@ internal sealed class ProductUiController : IDisposable
         _controlsDemandStart = controlsDemandStart;
         _bar = new(this);
         var menu = new NativeMenu();
-        AddMenu(menu, "Visible", () => ChangeVisibilityAsync(true));
-        AddMenu(menu, "Hide", () => ChangeVisibilityAsync(false));
+        AddMenu(menu, LocalizedText.Current.Product.Visible, () => ChangeVisibilityAsync(true));
+        AddMenu(menu, LocalizedText.Current.Product.Hide, () => ChangeVisibilityAsync(false));
         AddMenu
         (
-            menu, "Settings", () =>
+            menu, LocalizedText.Current.Product.Settings, () =>
             {
                 OpenSettings();
                 return Task.CompletedTask;
@@ -52,7 +52,7 @@ internal sealed class ProductUiController : IDisposable
         );
         AddMenu
         (
-            menu, "About", () =>
+            menu, LocalizedText.Current.Product.About, () =>
             {
                 OpenAbout();
                 return Task.CompletedTask;
@@ -60,7 +60,7 @@ internal sealed class ProductUiController : IDisposable
         );
         AddMenu
         (
-            menu, "Exit", () =>
+            menu, LocalizedText.Current.Product.Exit, () =>
             {
                 Exit();
                 return Task.CompletedTask;
@@ -70,7 +70,7 @@ internal sealed class ProductUiController : IDisposable
         {
             AddMenu
             (
-                menu, "ForceExit", () =>
+                menu, LocalizedText.Current.Product.ForceExit, () =>
                 {
                     ForceExit();
                     return Task.CompletedTask;
@@ -82,7 +82,7 @@ internal sealed class ProductUiController : IDisposable
         _tray = new TrayIcon
         {
             Icon = new WindowIcon(iconStream),
-            ToolTipText = ProductResources.Text("Title"),
+            ToolTipText = LocalizedText.Current.Product.Title,
             Menu = menu,
             IsVisible = true
         };
@@ -96,9 +96,9 @@ internal sealed class ProductUiController : IDisposable
         UpdateInputMode();
     }
 
-    private static void AddMenu(NativeMenu menu, string key, Func<Task> action)
+    private static void AddMenu(NativeMenu menu, string label, Func<Task> action)
     {
-        var item = new NativeMenuItem(ProductResources.Text(key));
+        var item = new NativeMenuItem(label);
         item.Click += async (_, _) => await action();
         menu.Items.Add(item);
     }
@@ -130,7 +130,7 @@ internal sealed class ProductUiController : IDisposable
                 {
                     _uncertain = null;
                     _uncertainWindow?.SetBusy(false);
-                    _uncertainWindow?.Message("HostChanged");
+                    _uncertainWindow?.Message(LocalizedText.Current.Product.HostChanged);
                     _uncertainWindow = null;
                 }
                 else if (state.LastOperationId == pending.OperationId)
@@ -162,8 +162,8 @@ internal sealed class ProductUiController : IDisposable
                         _uncertainWindow?.Message
                         (
                             confirmation.Error == ImeProductSettingsError.None
-                                ? "Conflict"
-                                : confirmation.Error.ToString()
+                                ? LocalizedText.Current.Product.Conflict
+                                : ProductSettingsWindow.GetErrorText(confirmation.Error)
                         );
                     }
 
@@ -183,7 +183,7 @@ internal sealed class ProductUiController : IDisposable
             }
 
             _connected = false;
-            _settings?.Message(_uncertain is null ? "Offline" : "Uncertain");
+            _settings?.Message(_uncertain is null ? LocalizedText.Current.Product.Offline : LocalizedText.Current.Product.Uncertain);
             UpdateDisplay();
         }
         finally
@@ -224,22 +224,22 @@ internal sealed class ProductUiController : IDisposable
 
         if (!state.Settings.StatusBarVisible && _tray.NativeMenuExporter is null)
         {
-            _settings?.Message("TrayUnavailable");
+            _settings?.Message(LocalizedText.Current.Product.TrayUnavailable);
         }
 
         UpdateDisplay();
     }
 
     private string Summary => !_connected
-        ? ProductResources.Text("Offline")
+        ? LocalizedText.Current.Product.Offline
         :
         _host is { IsUsingFallbackDictionary: true } || !string.IsNullOrEmpty(_host?.DictionaryLoadError)
             ?
-            ProductResources.Text("Fallback")
+            LocalizedText.Current.Product.Fallback
             :
             !string.IsNullOrEmpty(_host?.UserDictionaryError)
-                ? ProductResources.Text("UserError")
-                : ProductResources.Text("Ready");
+                ? LocalizedText.Current.Product.UserError
+                : LocalizedText.Current.Product.Ready;
 
     private void UpdateDisplay()
     {
@@ -249,20 +249,22 @@ internal sealed class ProductUiController : IDisposable
         }
     }
 
-    private string Diagnostics()
-    {
-        var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-                          ?.InformationalVersion
-                      ?? ProductResources.Text("UnknownVersion");
-        return ProductResources.Format
-        (
-            "DiagnosticSummary", ProductResources.Format("Version", version),
-            ProductResources.Scheme(_connected ? _state?.CurrentInputScheme : null) + " · " + Summary,
-            ProductResources.Text(!string.IsNullOrEmpty(_host?.DictionaryLoadError) ? "Yes" : "No"),
-            ProductResources.Text(!string.IsNullOrEmpty(_host?.UserDictionaryError) ? "Yes" : "No"),
-            ProductResources.Text((_state?.LoadError ?? ImeProductSettingsError.None).ToString())
-        );
-    }
+    private static string VersionText => LocalizedText.Current.Product.Version.ToString
+    (
+        typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                 ?? LocalizedText.Current.Product.UnknownVersion
+    );
+
+    private string Diagnostics() => LocalizedText.Current.Product.DiagnosticSummary.ToString
+    (
+        VersionText,
+        SchemeNames.Get(_connected ? _state?.CurrentInputScheme : null) + " · " + Summary,
+        !string.IsNullOrEmpty(_host?.DictionaryLoadError)
+            ? LocalizedText.Current.Product.Yes : LocalizedText.Current.Product.No,
+        !string.IsNullOrEmpty(_host?.UserDictionaryError)
+            ? LocalizedText.Current.Product.Yes : LocalizedText.Current.Product.No,
+        ProductSettingsWindow.GetErrorText(_state?.LoadError ?? ImeProductSettingsError.None)
+    );
 
     internal void UpdateInputMode(bool toggle = false)
     {
@@ -287,10 +289,10 @@ internal sealed class ProductUiController : IDisposable
             {
                 launcher = ImeHostActivationSettings.ReadLauncher();
             }
-            if (launcher is null) throw new InvalidOperationException("IME launcher unavailable");
+            if (launcher is null) throw new InvalidOperationException("输入法启动器不可用。");
             var start = new ProcessStartInfo(launcher) { UseShellExecute = false, ArgumentList = { "ui", "--restart" } };
             using var successor = Process.Start(start);
-            if (successor is null) throw new InvalidOperationException("IME restart failed");
+            if (successor is null) throw new InvalidOperationException("输入法重启失败。");
             desktop.Shutdown();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException
@@ -308,7 +310,7 @@ internal sealed class ProductUiController : IDisposable
         }
 
         var owner = _bar.TryGetPlatformHandle()?.Handle ?? 0;
-        if (MessageBox(owner, ProductResources.Text("ForceExitConfirm"), ProductResources.Text("ForceExit"), 0x124) != 6)
+        if (MessageBox(owner, LocalizedText.Current.Product.ForceExitConfirm, LocalizedText.Current.Product.ForceExit, 0x124) != 6)
         {
             return;
         }
@@ -324,7 +326,7 @@ internal sealed class ProductUiController : IDisposable
                                       or Win32Exception or InvalidOperationException)
         {
             _diagnostics?.WriteError("product-force-exit-failed", error);
-            MessageBox(owner, ProductResources.Text("ForceExitFailed"), ProductResources.Text("ForceExit"), 0x10);
+            MessageBox(owner, LocalizedText.Current.Product.ForceExitFailed, LocalizedText.Current.Product.ForceExit, 0x10);
         }
     }
 
@@ -380,27 +382,22 @@ internal sealed class ProductUiController : IDisposable
 
         if (_about is null)
         {
-            _about = new Window { Title = ProductResources.Text("About"), Width = 460, Height = 340 };
+            _about = new Window { Title = LocalizedText.Current.Product.About, Width = 460, Height = 340 };
             var panel = new StackPanel { Margin = new Thickness(20), Spacing = 12 };
-            panel.Children.Add(new TextBlock { Text = ProductResources.Text("Title"), FontSize = 22 });
+            panel.Children.Add(new TextBlock { Text = LocalizedText.Current.Product.Title, FontSize = 22 });
             panel.Children.Add
-                (new TextBlock { Text = ProductResources.Format("Attribution", ImeAboutState.SeWzc.SourceName) });
+                (new TextBlock { Text = LocalizedText.Current.Product.Attribution.ToString(ImeAboutState.SeWzc.SourceName) });
             panel.Children.Add
             (
                 new TextBlock
                 {
-                    Text = ProductResources.Format
-                    (
-                        "Version",
-                        typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-                            ?.InformationalVersion ?? ProductResources.Text("UnknownVersion")
-                    ),
+                    Text = VersionText,
                     TextWrapping = TextWrapping.Wrap
                 }
             );
             _aboutText = new TextBlock { Text = Diagnostics(), TextWrapping = TextWrapping.Wrap };
-            panel.Children.Add(new Expander { Header = ProductResources.Text("Diagnostics"), Content = _aboutText });
-            var copy = new Button { Content = ProductResources.Text("Copy") };
+            panel.Children.Add(new Expander { Header = LocalizedText.Current.Product.Diagnostics, Content = _aboutText });
+            var copy = new Button { Content = LocalizedText.Current.Product.Copy };
             copy.Click += async (_, _) =>
             {
                 if (_about?.Clipboard is { } clipboard)
@@ -433,7 +430,7 @@ internal sealed class ProductUiController : IDisposable
             (baseline.HostInstanceId, Guid.NewGuid(), baseline.Settings.Revision, draft);
         _saving = true;
         _settings?.SetBusy(true);
-        _settings?.Message("Saving");
+        _settings?.Message(LocalizedText.Current.Product.Saving);
         try
         {
             var response = await _client.SaveProductSettingsAsync(request);
@@ -444,7 +441,7 @@ internal sealed class ProductUiController : IDisposable
 
             if (response.Error != ImeProductSettingsError.None)
             {
-                _settings?.Message(response.Error.ToString());
+                _settings?.Message(ProductSettingsWindow.GetErrorText(response.Error));
                 return false;
             }
 
@@ -462,7 +459,7 @@ internal sealed class ProductUiController : IDisposable
             }
             else
             {
-                submittingWindow?.Message("Conflict");
+                submittingWindow?.Message(LocalizedText.Current.Product.Conflict);
                 Accept(latest, _host);
                 return false;
             }
@@ -480,7 +477,7 @@ internal sealed class ProductUiController : IDisposable
 
             _uncertain = request;
             _uncertainWindow = submittingWindow;
-            _settings?.Message("Uncertain");
+            _settings?.Message(LocalizedText.Current.Product.Uncertain);
             return false;
         }
         finally

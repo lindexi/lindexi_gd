@@ -25,7 +25,7 @@ internal sealed class StatusBarWindow : Window
     internal StatusBarWindow(ProductUiController owner)
     {
         _owner = owner;
-        Title = ProductResources.Text("Title");
+        Title = LocalizedText.Current.Product.Title;
         Width = 164;
         Height = 40;
         CanResize = false;
@@ -89,14 +89,14 @@ internal sealed class StatusBarWindow : Window
         };
         title.PointerCaptureLost += (_, _) => _dragStart = null;
         panel.Children.Add(title);
-        Add(panel, "Settings", "\uE713", _owner.OpenSettings);
-        _mode = Add(panel, "ModeEnglish", "EN", () => _owner.UpdateInputMode(toggle: true), icon: false);
+        Add(panel, "StatusBarSettings", LocalizedText.Current.Product.Settings, "\uE713", _owner.OpenSettings);
+        _mode = Add(panel, "StatusBarModeEnglish", LocalizedText.Current.Product.ModeEnglish, "EN", () => _owner.UpdateInputMode(toggle: true), icon: false);
         _mode.Background = Brush.Parse("#E5EEFF");
         _mode.Foreground = Brush.Parse("#214AA2");
         _mode.FontWeight = FontWeight.SemiBold;
-        var hide = Add(panel, "Hide", "\uE921", null);
+        var hide = Add(panel, "StatusBarHide", LocalizedText.Current.Product.Hide, "\uE921", null);
         hide.Click += async (_, _) => await _owner.ChangeVisibilityAsync(false);
-        var exit = Add(panel, "ForceExit", "\uE7E8", () =>
+        var exit = Add(panel, "StatusBarForceExit", LocalizedText.Current.Product.ForceExit, "\uE7E8", () =>
         {
             if (OperatingSystem.IsWindows() && (GetKeyState(0x11) < 0 || GetKeyState(0x10) < 0))
             {
@@ -120,11 +120,11 @@ internal sealed class StatusBarWindow : Window
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern short GetKeyState(int virtualKey);
 
-    private static Button Add(StackPanel panel, string key, string glyph, Action? action, bool icon = true)
+    private static Button Add(StackPanel panel, string name, string label, string glyph, Action? action, bool icon = true)
     {
         var button = new Button
         {
-            Name = "StatusBar" + key, Content = glyph, Focusable = false, Width = 31, Height = 30, MinWidth = 0, MinHeight = 0,
+            Name = name, Content = glyph, Focusable = false, Width = 31, Height = 30, MinWidth = 0, MinHeight = 0,
             Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(7),
             Background = Brushes.Transparent, Foreground = Brush.Parse("#334155"), FontSize = icon ? 15 : 13,
             HorizontalContentAlignment = global::Avalonia.Layout.HorizontalAlignment.Center,
@@ -135,7 +135,7 @@ internal sealed class StatusBarWindow : Window
             button.FontFamily = new FontFamily("Segoe MDL2 Assets");
         }
 
-        SetLabel(button, ProductResources.Text(key));
+        SetLabel(button, label);
         if (action is not null)
         {
             button.Click += (_, _) => action();
@@ -145,20 +145,24 @@ internal sealed class StatusBarWindow : Window
         return button;
     }
 
-    internal void SetInputMode(string mode, bool canToggle)
+    internal void SetInputMode(StatusInputMode mode, bool canToggle)
     {
-        _mode.Content = mode switch { "ModeChinese" => "中", "ModeUppercase" => "A", _ => "EN" };
         if (mode != _inputMode || canToggle != _canToggle)
         {
-            SetLabel(_mode, canToggle
-                ? ProductResources.Format("ModeToggle", ProductResources.Text(mode))
-                : ProductResources.Text(mode));
+            (string glyph, string label) = mode switch
+            {
+                StatusInputMode.Chinese => ("中", LocalizedText.Current.Product.ModeChinese),
+                StatusInputMode.Uppercase => ("A", LocalizedText.Current.Product.ModeUppercase),
+                _ => ("EN", LocalizedText.Current.Product.ModeEnglish)
+            };
+            _mode.Content = glyph;
+            SetLabel(_mode, canToggle ? LocalizedText.Current.Product.ModeToggle.ToString(label) : label);
             _inputMode = mode;
             _canToggle = canToggle;
         }
     }
 
-    private string? _inputMode;
+    private StatusInputMode? _inputMode;
     private bool _canToggle;
 
     private static void SetLabel(Button button, string label)

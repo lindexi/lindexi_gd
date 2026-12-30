@@ -40,7 +40,7 @@ public static class ShapeDictionarySourceParser
             lineNumber++;
             if (line.Length > MaxLineLength)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.LineTooLong);
+                throw CreateException(filePath, lineNumber, $"形码词库源文件的行长度超过上限 {MaxLineLength}。");
             }
 
             if (string.IsNullOrWhiteSpace
@@ -52,25 +52,25 @@ public static class ShapeDictionarySourceParser
             var columns = line.Split(ImeDictionarySourceFormat.ColumnSeparator);
             if (columns.Length != 3)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidColumnCount);
+                throw CreateException(filePath, lineNumber, "形码词条必须包含用制表符分隔的三列：汉字、形码、拆分。");
             }
 
             var text = columns[0].Trim();
             if (!IsSingleHanCharacter(text))
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidShapeText);
+                throw CreateException(filePath, lineNumber, "形码词条的第一列必须恰好是一个汉字。");
             }
 
             var shapeCode = columns[1].Trim().ToLowerInvariant();
             if (shapeCode.Length is 0 or > MaxShapeCodeLength || !shapeCode.All(IsAsciiCodeCharacter))
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidShapeCode);
+                throw CreateException(filePath, lineNumber, $"形码必须由 1 至 {MaxShapeCodeLength} 个 ASCII 字母或数字组成。");
             }
 
             var decomposition = columns[2].Trim();
             if (decomposition.Length is 0 or > MaxDecompositionLength)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidDecomposition);
+                throw CreateException(filePath, lineNumber, $"形码拆分不能为空，长度不能超过 {MaxDecompositionLength}。");
             }
 
             entries[(text, shapeCode)] = decomposition;
