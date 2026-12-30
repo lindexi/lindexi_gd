@@ -2,7 +2,7 @@
 
 在 Windows 上安装 .NET 10 SDK，在解决方案目录执行 `dotnet build DotNetCampus.MediaPlayer.slnx`。SDK 按项目和配置将输出集中到 `artifacts/`。
 
-`MediaFoundation` 独立于 WPF。`MediaFoundation.Wpf` 和 `WpfFFmpeg` 分别封装两种引擎，`Wpf` 引用两者。`AllInOneWpf` 直接编译各模块的 C# 和 WPF 页面，与模块化程序集互斥。构建该项目时设置 `-p:IncludeFFmpeg=true` 纳入 `WpfFFmpeg` 源码，同时以 `-p:FFmpegBindingPath=...` 指定 FFmpeg.AutoGen 7.1.1 托管 DLL 的绝对路径。宿主负责部署绑定程序集及匹配的原生库。
+`MediaFoundation` 独立于 WPF。`MediaFoundation.Wpf` 和 `WpfFFmpeg` 分别封装两种引擎，`Wpf` 引用两者。`AllInOneWpf` 直接编译各模块的 C# 和 WPF 页面，与模块化程序集互斥。`AllInOneWpf` 与 `WpfFFmpeg` 使用中央版本管理的 `FFmpeg.AutoGen` 托管绑定。FFmpeg 原生库由宿主部署。
 
 `FFmpegDemo` 和 `WpfDemo` 在 NuGet 还原时自动下载匹配架构的 FFmpeg 7.1 共享库（AnyCPU 默认 x64），构建及发布时将 DLL 和许可证放入应用目录下的 `ffmpeg/`。`MediaFoundationDemo` 只使用系统播放器。
 

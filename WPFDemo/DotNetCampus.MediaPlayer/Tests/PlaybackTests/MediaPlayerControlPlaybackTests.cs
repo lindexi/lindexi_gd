@@ -12,9 +12,11 @@ public class MediaPlayerControlPlaybackTests
 {
     /// <summary>验证本地视频开始播放后实际播放位置推进。</summary>
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void WhenLocalVideoPlaysThenPositionAdvances(bool issueInvalidCommands)
+    [DataRow(PlaybackEngine.Automatic, false)]
+    [DataRow(PlaybackEngine.Automatic, true)]
+    [DataRow(PlaybackEngine.MediaFoundation, false)]
+    [DataRow(PlaybackEngine.FFmpeg, false)]
+    public void WhenLocalVideoPlaysThenPositionAdvances(PlaybackEngine engine, bool issueInvalidCommands)
     {
         var path = FindVideo();
         if (path is null || !File.Exists(path) || !Environment.UserInteractive)
@@ -23,6 +25,8 @@ public class MediaPlayerControlPlaybackTests
             return;
         }
 
+        FFmpeg.AutoGen.ffmpeg.RootPath = Path.Combine(AppContext.BaseDirectory, "ffmpeg");
+        PlaybackEngine? activeEngine = null;
         var stage = "Initialize";
         Exception? failure = null;
         TimeSpan? initial = null;
@@ -51,7 +55,7 @@ public class MediaPlayerControlPlaybackTests
                 };
 
                 using var registration = token.Register(() => Fail(new TimeoutException("Timeout=30s")));
-                using var player = new MediaPlayerControl();
+                using var player = new MediaPlayerControl { Engine = engine };
                 var window = new Window { Width = 480, Height = 320 };
                 try
                 {
@@ -65,6 +69,7 @@ public class MediaPlayerControlPlaybackTests
                     player.Opened += (_, _) =>
                     {
                         stage = "Play";
+                        activeEngine = player.ActiveEngine;
                         initial = player.Position;
                         player.Play();
                         if (issueInvalidCommands)
@@ -120,6 +125,7 @@ public class MediaPlayerControlPlaybackTests
 
         if (failure is not null || !(position > initial))
             Assert.Fail($"Path={path}; Stage={stage}; Initial={initial}; Position={position}; Exception={failure}");
+        if (engine != PlaybackEngine.Automatic) Assert.AreEqual(engine, activeEngine);
     }
 
     private static string? FindVideo()

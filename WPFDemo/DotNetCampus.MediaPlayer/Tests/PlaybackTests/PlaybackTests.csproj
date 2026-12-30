@@ -6,4 +6,5 @@
     <None Include="../../Assets/Video/*" Exclude="../../Assets/Video/.*" Link="Assets/Video/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.AllInOneWpf/DotNetCampus.MediaPlayer.AllInOneWpf.csproj" />
   </ItemGroup>
+  <Import Project="../../Demo/Shared/FFmpegNative.targets" />
 </Project>

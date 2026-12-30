@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <UseWPF>true</UseWPF>
-    <DefineConstants>$(DefineConstants);FEATURE_FFMPEG</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DotNetCampus.MediaPlayer.MediaFoundation.Wpf/DotNetCampus.MediaPlayer.MediaFoundation.Wpf.csproj" />

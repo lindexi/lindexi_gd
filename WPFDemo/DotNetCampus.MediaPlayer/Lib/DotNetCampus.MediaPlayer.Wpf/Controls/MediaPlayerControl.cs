@@ -1,11 +1,9 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using DotNetCampus.MediaPlayer.MediaFoundation.Wpf;
-#if FEATURE_FFMPEG
-using System.IO;
 using DotNetCampus.MediaPlayer.WpfFFmpeg;
-#endif
 
 namespace DotNetCampus.MediaPlayer.Wpf;
 
@@ -13,9 +11,7 @@ public enum PlaybackEngine
 {
     Automatic,
     MediaFoundation,
-#if FEATURE_FFMPEG
     FFmpeg,
-#endif
 }
 
 /// <summary>在 UI 线程上管理当前媒体的播放视图。</summary>
@@ -45,10 +41,8 @@ public sealed class MediaPlayerControl : Grid, IDisposable
     private double _volume = 1;
     private bool _muted;
     private double _rate = 1;
-#if FEATURE_FFMPEG
     private bool _automatic;
     private Exception? _originalError;
-#endif
 
     /// <summary>下次打开媒体时使用的引擎。</summary>
     public PlaybackEngine Engine { get; set; } = PlaybackEngine.Automatic;
@@ -57,9 +51,7 @@ public sealed class MediaPlayerControl : Grid, IDisposable
     public PlaybackEngine? ActiveEngine => _player?.View switch
     {
         HwndView => PlaybackEngine.MediaFoundation,
-#if FEATURE_FFMPEG
         FFmpegView => PlaybackEngine.FFmpeg,
-#endif
         _ => null
     };
 
@@ -174,14 +166,12 @@ public sealed class MediaPlayerControl : Grid, IDisposable
         Trace.WriteLine($"[MediaPlayerControl][Open] Source={source} Engine={Engine}");
         try
         {
-#if FEATURE_FFMPEG
             _automatic = Engine == PlaybackEngine.Automatic;
             if (Engine == PlaybackEngine.FFmpeg)
             {
                 OpenFFmpeg(LocalPath(source) ?? source);
                 return;
             }
-#endif
             AttachView(new HwndView());
         }
         catch (Exception error)
@@ -238,7 +228,6 @@ public sealed class MediaPlayerControl : Grid, IDisposable
         }
     }
 
-#if FEATURE_FFMPEG
     private void OpenFFmpeg(string path)
     {
         var view = new FFmpegView();
@@ -296,7 +285,6 @@ public sealed class MediaPlayerControl : Grid, IDisposable
 
         return uri.IsFile ? uri.LocalPath : null;
     }
-#endif
 
     /// <summary>开始或继续播放，尚未就绪时记录播放意图。</summary>
     public void Play()
@@ -441,7 +429,6 @@ public sealed class MediaPlayerControl : Grid, IDisposable
         {
             return;
         }
-#if FEATURE_FFMPEG
         if (_automatic && sender is HwndView && HwndView.CanRetry(error) && _source != null &&
             LocalPath(_source) is { } path && File.Exists(path))
         {
@@ -473,7 +460,6 @@ public sealed class MediaPlayerControl : Grid, IDisposable
 
             return;
         }
-#endif
         Fail(error);
     }
 
@@ -491,12 +477,10 @@ public sealed class MediaPlayerControl : Grid, IDisposable
 
     private void Fail(Exception error)
     {
-#if FEATURE_FFMPEG
         if (_originalError != null)
         {
             error = new AggregateException(_originalError, error);
         }
-#endif
         Trace.WriteLine($"[MediaPlayerControl][Failed] Source={_source} Error={error}");
         Close();
         if (_player != null || _disposed)
@@ -587,9 +571,7 @@ public sealed class MediaPlayerControl : Grid, IDisposable
         _source = null;
         _opened = _playing = false;
         _position = TimeSpan.Zero;
-#if FEATURE_FFMPEG
         _originalError = null;
-#endif
         ReleaseView();
     }
 

@@ -24,7 +24,7 @@
 | 在同一应用中使用两种引擎 | `DotNetCampus.MediaPlayer.Wpf` |
 | 将播放器代码编译为单个程序集 | `DotNetCampus.MediaPlayer.AllInOneWpf` |
 
-`AllInOneWpf` 默认只包含 Media Foundation。使用 FFmpeg 时，应用需提供与进程架构一致的 FFmpeg 7.1 动态库，并在打开媒体前将 `FFmpeg.AutoGen.ffmpeg.RootPath` 指向动态库目录。
+`AllInOneWpf` 与 `Wpf` 均支持两种引擎，应用只需引用其中一个。使用 FFmpeg 时，应用需提供与进程架构一致的 FFmpeg 7.1 动态库，并在打开媒体前将 `FFmpeg.AutoGen.ffmpeg.RootPath` 指向动态库目录。
 
 ## 直接使用 Media Foundation 视图
 
