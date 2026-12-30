@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using XiaoXiIme.Foundation;
 using XiaoXiIme.ImeIpc;
@@ -77,15 +78,13 @@ internal sealed class ProductUiController : IDisposable
             );
         }
 
-        using var bitmap = new global::Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(32, 32));
-        using (var drawing = bitmap.CreateDrawingContext())
-        {
-            drawing.FillRectangle(Brushes.RoyalBlue, new Rect(0, 0, 32, 32));
-        }
-
+        using var iconStream = AssetLoader.Open(new Uri("avares://XiaoXiIme.ImeUi.Avalonia/Assets/XiaoXiIme.ico"));
         _tray = new TrayIcon
         {
-            Icon = new WindowIcon(bitmap), ToolTipText = ProductResources.Text("Title"), Menu = menu, IsVisible = true
+            Icon = new WindowIcon(iconStream),
+            ToolTipText = ProductResources.Text("Title"),
+            Menu = menu,
+            IsVisible = true
         };
         _tray.Clicked += OnTrayClicked;
         _timer.Tick += OnTick;
