@@ -20,14 +20,14 @@ public class InputTargetLifecycleTests
     private static ImeInputTargetUpdate Update
     (
         string session, long sequence, bool active = true,
-        string context = "context", int x = 10
+        string context = "context", int x = 10, ImeAnchorSource source = ImeAnchorSource.CandidateExclude
     ) => new
     (
         "owner", sequence, new(session), context, active,
         new
         (
-            new(session), 123, 456, 789, x, 30, x, 30, 20, 96, "candidate-exclude", true,
-            ClientExclusion: new(0, 20, 100, 30)
+            new(new(session), 123, 456, 789), sequence,
+            new(source, x, 30, 20, 96, source == ImeAnchorSource.CandidateExclude ? new ImeAnchorRectangle(0, 20, 100, 30) : null)
         )
     );
 
@@ -63,48 +63,54 @@ public class InputTargetLifecycleTests
     }
 
     [Theory]
-    [InlineData("candidate-position", ImeAnchorQuality.Explicit)]
-    [InlineData("candidate-exclude", ImeAnchorQuality.Explicit)]
-    [InlineData("caret", ImeAnchorQuality.Text)]
-    [InlineData("query-char-position", ImeAnchorQuality.Text)]
-    [InlineData("automation-caret", ImeAnchorQuality.Text)]
-    [InlineData("composition-position", ImeAnchorQuality.Composition)]
-    [InlineData("composition-region", ImeAnchorQuality.Fallback)]
-    [InlineData("cursor", ImeAnchorQuality.Fallback)]
-    [InlineData("window", ImeAnchorQuality.Fallback)]
-    [InlineData("unknown", ImeAnchorQuality.Unavailable)]
-    public void ClassifiesWireSource(string source, ImeAnchorQuality expected)
+    [InlineData(ImeAnchorSource.CandidatePosition, ImeAnchorQuality.Explicit)]
+    [InlineData(ImeAnchorSource.CandidateExclude, ImeAnchorQuality.Explicit)]
+    [InlineData(ImeAnchorSource.SystemCaret, ImeAnchorQuality.Text)]
+    [InlineData(ImeAnchorSource.QueryCharPosition, ImeAnchorQuality.Text)]
+    [InlineData(ImeAnchorSource.AutomationCaret, ImeAnchorQuality.Text)]
+    [InlineData(ImeAnchorSource.CompositionPosition, ImeAnchorQuality.Composition)]
+    [InlineData(ImeAnchorSource.CompositionRegion, ImeAnchorQuality.Fallback)]
+    [InlineData(ImeAnchorSource.Cursor, ImeAnchorQuality.Fallback)]
+    [InlineData(ImeAnchorSource.Window, ImeAnchorQuality.Fallback)]
+    [InlineData(ImeAnchorSource.Unavailable, ImeAnchorQuality.Unavailable)]
+    public void ClassifiesAnchorSource(ImeAnchorSource source, ImeAnchorQuality expected)
     {
-        var anchor = Update("first", 1).Anchor! with { Source = source };
-        Assert.Equal(expected, anchor.Quality);
+        Assert.Equal(expected, source.GetQuality());
+        Assert.Equal(expected, Update("first", 1, source: source).Anchor?.Quality);
     }
 
     [Fact]
-    public void LegacyRegionIsOnlyAReference()
+    public void ReferenceRegionWithoutPositionSurvivesAotRoundTrip()
     {
-        var anchor = Update("first", 1).Anchor! with { Source = "composition-region" };
-        Assert.Null(anchor.Position);
-        Assert.Equal(anchor.ClientExclusion, anchor.ReferenceRegion);
+        var region = new ImeAnchorRectangle(0, 20, 100, 30);
+        var update = Update("first", 1);
+        update = update with { Anchor = new(new(update.SessionId, 123, 456, 789), 1, null, region) };
+        var typeInfo = XiaoXiImeIpcJsonSerializerContext.Default.ImeInputTargetUpdate;
+        var restored = JsonSerializer.Deserialize(JsonSerializer.Serialize(update, typeInfo), typeInfo);
+
+        Assert.Equal(region, restored?.Anchor?.ReferenceRegion);
+        Assert.Null(restored?.Anchor?.Position);
+        Assert.Equal(ImeAnchorQuality.Unavailable, restored?.Anchor?.Quality);
     }
 
     [Theory]
-    [InlineData("composition-position", "caret", 70)]
-    [InlineData("caret", "query-char-position", 10)]
-    [InlineData("caret", "composition-position", 10)]
-    [InlineData("caret", "candidate-exclude", 70)]
-    [InlineData("candidate-position", "caret", 10)]
-    public async Task OnlyBetterObservationReplacesStart(string initial, string later, int expectedX)
+    [InlineData(ImeAnchorSource.CompositionPosition, ImeAnchorSource.SystemCaret, 70)]
+    [InlineData(ImeAnchorSource.SystemCaret, ImeAnchorSource.QueryCharPosition, 10)]
+    [InlineData(ImeAnchorSource.SystemCaret, ImeAnchorSource.CompositionPosition, 10)]
+    [InlineData(ImeAnchorSource.SystemCaret, ImeAnchorSource.CandidateExclude, 70)]
+    [InlineData(ImeAnchorSource.CandidatePosition, ImeAnchorSource.SystemCaret, 10)]
+    public async Task OnlyBetterObservationReplacesStart(ImeAnchorSource initial, ImeAnchorSource later, int expectedX)
     {
         using var host = CreateHost();
-        var first = Update("first", 1);
-        var next = Update("first", 2, x: 70);
-        await host.UpdateInputTargetAsync(first with { Anchor = first.Anchor! with { Source = initial } });
+        var first = Update("first", 1, source: initial);
+        var next = Update("first", 2, x: 70, source: later);
+        await host.UpdateInputTargetAsync(first);
         await host.SetCompositionAsync("ni", first.SessionId);
         var start = (await host.GetUiStateAsync(first.SessionId)).Anchor;
-        await host.UpdateInputTargetAsync(next with { Anchor = next.Anchor! with { Source = later } });
+        await host.UpdateInputTargetAsync(next);
         var displayed = (await host.GetUiStateAsync(first.SessionId)).Anchor;
 
-        Assert.Equal(expectedX, displayed?.ScreenX);
+        Assert.Equal(expectedX, displayed?.Position?.ClientX);
         Assert.Equal(start?.CompositionStartSequence, displayed?.CompositionStartSequence);
     }
 
@@ -121,7 +127,7 @@ public class InputTargetLifecycleTests
         await host.ProcessKeyAsync(ImeKey.FromCharacter('n'), first.SessionId);
         var next = (await host.GetUiStateAsync(first.SessionId)).Anchor;
 
-        Assert.Equal(70, next?.ScreenX);
+        Assert.Equal(70, next?.Position?.ClientX);
         Assert.NotEqual(start?.CompositionStartSequence, next?.CompositionStartSequence);
     }
 
@@ -175,7 +181,7 @@ public class InputTargetLifecycleTests
                 (
                     FocusWindowHandle: 123, FocusProcessId: 456
                 )
-            )).Anchor?.ScreenX
+            )).Anchor?.Position?.ClientX
         );
     }
 
@@ -185,7 +191,7 @@ public class InputTargetLifecycleTests
         using var host = CreateHost();
         var target = Update("first", 1);
         await host.ProcessKeyAsync(new ImeProcessKeyRequest(ImeKey.FromCharacter('n'), target.SessionId,
-            Anchor: target.Anchor! with { IsValid = false }));
+            Anchor: target.Anchor! with { Position = null }));
 
         var state = await host.GetUiStateAsync(new ImeUiStateRequest(FocusWindowHandle: 123, FocusProcessId: 456));
 
@@ -198,7 +204,7 @@ public class InputTargetLifecycleTests
         using var host = CreateHost();
         var target = Update("first", 1);
         await host.ProcessKeyAsync(new ImeProcessKeyRequest(ImeKey.FromCharacter('n'), target.SessionId,
-            Anchor: target.Anchor! with { IsValid = false }));
+            Anchor: target.Anchor! with { Position = null }));
 
         var state = await host.GetUiStateAsync(new ImeUiStateRequest(FocusWindowHandle: 124, FocusProcessId: 456));
 
@@ -259,7 +265,7 @@ public class InputTargetLifecycleTests
         using var host = CreateHost();
         await host.UpdateInputTargetAsync(Update("first", 5, x: 70));
         await host.UpdateInputTargetAsync(Update("first", 4, x: 10));
-        Assert.Equal(70, (await host.GetUiStateAsync(new ImeSessionId("first"))).Anchor?.ScreenX);
+        Assert.Equal(70, (await host.GetUiStateAsync(new ImeSessionId("first"))).Anchor?.Position?.ClientX);
     }
 
     [Fact]

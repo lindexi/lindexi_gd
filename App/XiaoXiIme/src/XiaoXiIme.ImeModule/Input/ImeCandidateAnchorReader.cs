@@ -169,20 +169,12 @@ internal static class ImeCandidateAnchorReader
             }
         }
 
-        var point = default(Point);
-        var upper = default(Point);
-        valid = valid && source != ImeAnchorSource.Unavailable
-                      && InputTargetMethods.TryGetPhysicalPoint(window, x, y, out point)
-                      && InputTargetMethods.TryGetPhysicalPoint(window, x, top, out upper);
-        return new
-        (
-            sessionId, window, process, thread, x, y, point.X, point.Y, upper.Y,
-            valid ? InputTargetMethods.GetDpiForWindow(window) : 0, source.ToWireName(), valid,
-            valid ? null : "target-or-anchor-unavailable", top,
+        var target = new ImeInputTargetIdentity(sessionId, window, process, thread,
             ImeInputIdentity.WindowIdentityProperty,
-            (long)InputTargetMethods.GetWindowProperty(window, ImeInputIdentity.WindowIdentityProperty),
-            ImeInputIdentity.NextSequence(), source == ImeAnchorSource.CandidateExclude ? ReadCandidateExclusion(context) : null,
-            valid ? null : ReadRegion(context)
-        );
+            (long)InputTargetMethods.GetWindowProperty(window, ImeInputIdentity.WindowIdentityProperty));
+        var position = source == ImeAnchorSource.Unavailable ? null :
+            new ImeAnchorPosition(source, x, y, top, InputTargetMethods.GetDpiForWindow(window),
+                source == ImeAnchorSource.CandidateExclude ? ReadCandidateExclusion(context) : null);
+        return new(target, ImeInputIdentity.NextSequence(), position, ReadRegion(context));
     }
 }

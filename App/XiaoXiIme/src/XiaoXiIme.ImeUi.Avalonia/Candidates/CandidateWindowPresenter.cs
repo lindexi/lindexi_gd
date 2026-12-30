@@ -41,7 +41,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
         if (_shutdown.IsCancellationRequested || !_sample.IsEnabled) return;
         var observation = CandidateNativeDiagnostics.Capture(_window, out var missed);
         _diagnostics.Write($"window-sample version={_presentationVersion} {observation}");
-        if (!missed || _window.DataContext is not CandidateWindowViewState { IsVisible: true, Anchor: { } anchor } state)
+        if (!missed || _window.DataContext is not CandidateWindowViewState { IsVisible: true, Anchor.Target: var target } state)
         {
             if (_missedTarget is not null)
             {
@@ -52,8 +52,8 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
 
         var focus = GetFocusRequest();
-        if (focus.FocusWindowHandle != anchor.WindowHandle || focus.FocusProcessId != anchor.ProcessId ||
-            anchor.SessionId != state.SessionId || _host is not null && Volatile.Read(ref _refreshScheduled) != 0)
+        if (focus.FocusWindowHandle != target.WindowHandle || focus.FocusProcessId != target.ProcessId ||
+            target.SessionId != state.SessionId || _host is not null && Volatile.Read(ref _refreshScheduled) != 0)
         {
             _diagnostics.Write($"recovery-deferred version={_presentationVersion} focus=0x{focus.FocusWindowHandle:X} pid={focus.FocusProcessId} pending={_refreshScheduled}");
             ResetRecovery();
@@ -61,7 +61,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
 
         var now = Environment.TickCount64;
-        var key = (anchor.ProcessId, anchor.WindowHandle);
+        var key = (target.ProcessId, target.WindowHandle);
         if (_missedTarget != key)
         {
             _missedTarget = key;
@@ -185,7 +185,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private void SelectCandidate(CandidateWindowViewState state, int index)
     {
         var focus = GetFocusRequest();
-        if (state.Anchor is { } anchor && anchor.WindowHandle == focus.FocusWindowHandle && anchor.ProcessId == focus.FocusProcessId)
+        if (state.Anchor?.Target is { } target && target.WindowHandle == focus.FocusWindowHandle && target.ProcessId == focus.FocusProcessId)
         {
             _host?.SelectDisplayedCandidate(state.SessionId, state.CandidateRevision, index);
         }
@@ -279,8 +279,9 @@ internal sealed class CandidateWindowPresenter : IDisposable
     private async Task ApplyStateAsync(CandidateWindowViewState state)
     {
         var version = ++_presentationVersion;
-        var target = state.Anchor;
-        _diagnostics.Phase($"apply version={version} session={state.SessionId} revision={state.CandidateRevision} visible={state.IsVisible} count={state.Candidates.Count} target=0x{target?.WindowHandle:X} pid={target?.ProcessId} thread={target?.ThreadId} identity={target?.WindowIdentity} observation={target?.ObservationSequence} valid={target?.IsValid} source={target?.Source} failure={target?.Failure}");
+        var anchor = state.Anchor;
+        var target = anchor?.Target;
+        _diagnostics.Phase($"apply version={version} session={state.SessionId} revision={state.CandidateRevision} visible={state.IsVisible} count={state.Candidates.Count} target=0x{target?.WindowHandle:X} pid={target?.ProcessId} thread={target?.ThreadId} identity={target?.WindowIdentity} observation={anchor?.ObservationSequence} source={anchor?.Position?.Source} quality={anchor?.Quality}");
         if (!state.IsVisible)
         {
             HideWindow();
@@ -393,7 +394,7 @@ internal sealed class CandidateWindowPresenter : IDisposable
             File.WriteAllText
             (
                 temporary,
-                $"{visibility}|{state.CompositionText}|{state.Candidates.Count}|{state.Selection}|{DateTimeOffset.UtcNow:O}|session={state.SessionId}|source={state.Anchor?.Source}|failure={state.Anchor?.Failure}|anchor={state.Anchor}|position={_window.Position}|scaling={_window.RenderScaling}|firstCandidate={_window.GetFirstCandidateCenter()}|revision={state.CandidateRevision}|transition={_visibilityTransition}"
+                $"{visibility}|{state.CompositionText}|{state.Candidates.Count}|{state.Selection}|{DateTimeOffset.UtcNow:O}|session={state.SessionId}|source={state.Anchor?.Position?.Source}|quality={state.Anchor?.Quality}|anchor={state.Anchor}|position={_window.Position}|scaling={_window.RenderScaling}|firstCandidate={_window.GetFirstCandidateCenter()}|revision={state.CandidateRevision}|transition={_visibilityTransition}"
             );
             File.Move(temporary, _statusFilePath, true);
         }

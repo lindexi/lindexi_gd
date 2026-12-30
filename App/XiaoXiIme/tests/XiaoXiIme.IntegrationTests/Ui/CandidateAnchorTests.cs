@@ -106,22 +106,16 @@ public class CandidateAnchorTests
         var request = new ImeProcessKeyRequest
         (
             new ImeKey(ImeKeyKind.Character, 'n'), new("first"),
-            Anchor: CreateAnchor(new("first"), 0)
+            Anchor: new ImeCandidateAnchor
+            (
+                new ImeInputTargetIdentity(new("first"), 123, 1, 2, "test-window", 42), 7,
+                new ImeAnchorPosition(ImeAnchorSource.SystemCaret, 0, 200, 180, 144),
+                CompositionStartSequence: 5
+            )
         );
         var json = JsonSerializer.Serialize(request, XiaoXiImeIpcJsonSerializerContext.Default.ImeProcessKeyRequest);
         Assert.Equal
             (request, JsonSerializer.Deserialize(json, XiaoXiImeIpcJsonSerializerContext.Default.ImeProcessKeyRequest));
-    }
-
-    [Fact]
-    public void Anchor_OldJsonOmitsOptionalPosition()
-    {
-        var request = JsonSerializer.Deserialize
-        (
-            "{\"key\":{\"kind\":\"character\",\"character\":\"n\"},\"sessionId\":\"first\"}",
-            XiaoXiImeIpcJsonSerializerContext.Default.ImeProcessKeyRequest
-        );
-        Assert.Null(request?.Anchor);
     }
 
     [Fact]
@@ -134,7 +128,7 @@ public class CandidateAnchorTests
             (new ImeProcessKeyRequest(new(ImeKeyKind.Character, 'n'), first, Anchor: CreateAnchor(first, 100)));
         await host.ProcessKeyAsync
             (new ImeProcessKeyRequest(new(ImeKeyKind.Character, 'n'), second, Anchor: CreateAnchor(second, 500)));
-        Assert.Equal(100, (await host.GetUiStateAsync(first)).Anchor?.ScreenX);
+        Assert.Equal(100, (await host.GetUiStateAsync(first)).Anchor?.Position?.ClientX);
     }
 
     [Fact]
@@ -186,7 +180,7 @@ public class CandidateAnchorTests
             new ImeProcessKeyRequest
             (
                 new(ImeKeyKind.Character, 'i'), second,
-                Anchor: CreateAnchor(second, 500) with { WindowHandle = 456 }
+                Anchor: CreateAnchor(second, 500, windowHandle: 456)
             )
         );
 
@@ -218,7 +212,7 @@ public class CandidateAnchorTests
 
         var state = await host.GetUiStateAsync(new ImeUiStateRequest(session, 456, 2));
 
-        Assert.Equal(100, state.Anchor?.ScreenX);
+        Assert.Equal(100, state.Anchor?.Position?.ClientX);
     }
 
     [Fact]
@@ -237,6 +231,6 @@ public class CandidateAnchorTests
         Assert.Null(state.Anchor);
     }
 
-    private static ImeCandidateAnchor CreateAnchor(ImeSessionId session, int x) =>
-        new(session, 123, 1, 2, x, 200, x, 200, 180, 96, "caret", true);
+    private static ImeCandidateAnchor CreateAnchor(ImeSessionId session, int x, long windowHandle = 123) =>
+        new(new(session, windowHandle, 1, 2), 1, new(ImeAnchorSource.SystemCaret, x, 200, 180, 96));
 }

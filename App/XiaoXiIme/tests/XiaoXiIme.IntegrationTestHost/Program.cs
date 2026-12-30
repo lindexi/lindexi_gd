@@ -65,8 +65,8 @@ static Task RunCandidateWindowStateAsync()
         candidates,
         new ImeCandidateWindowState(10, 9, 3),
         new ImeGuideline(ImeGuidelineLevel.Reading, "ni"),
-        AnchorX: 100,
-        AnchorY: 200
+        Anchor: new(new(new("first"), 123, 1, 2), 1, new(ImeAnchorSource.SystemCaret, 100, 200, 180, 96)),
+        SessionId: new("first")
     );
 
     var state = controller.Update(uiState);
@@ -82,7 +82,7 @@ static Task RunCandidateWindowStateAsync()
         state.Candidates.Single(candidate => candidate.IsSelected).DisplayIndex == 2,
         "Selected candidate display index mismatch."
     );
-    Ensure(state.AnchorX == 100 && state.AnchorY == 200, "Candidate anchor mismatch.");
+    Ensure(state.Anchor == uiState.Anchor, "Candidate anchor mismatch.");
 
     return Task.CompletedTask;
 }
@@ -1064,13 +1064,14 @@ internal static class Win32ImeEditScenario
                         )
                     ), observer
                 );
-                return state.Anchor is { IsValid: true } && !state.SessionId.IsUnspecified;
+                return state.Anchor is { Position: not null } && !state.SessionId.IsUnspecified;
             }, observer, "actual native identity publication"
         );
         Require
         (
             state!.SessionId.Value.StartsWith("imm:", StringComparison.Ordinal)
-            && state.Anchor!.WindowHandle == (long)edit && state.Anchor.ProcessId == (uint)Environment.ProcessId,
+            && state.Anchor is { Target: var target } && target.SessionId == state.SessionId
+            && target.WindowHandle == (long)edit && target.ProcessId == (uint)Environment.ProcessId,
             $"Native identity must belong to the actual focused EDIT: {state}"
         );
         Console.WriteLine
@@ -1090,9 +1091,8 @@ internal static class Win32ImeEditScenario
             var ui = WaitWithPump(client.GetUiStateAsync(session), observer);
             Require
             (
-                ui.SessionId == session && ui.Anchor is { IsValid: true } anchor
-                                        && anchor.SessionId == session &&
-                                        anchor.ProcessId == (uint)Environment.ProcessId,
+                ui.SessionId == session && ui.Anchor is { Position: not null, Target: var target }
+                && target.SessionId == session && target.ProcessId == (uint)Environment.ProcessId,
                 $"Actual HIMC anchor was not valid for session {session}: {ui.Anchor}"
             );
             Console.WriteLine($"ANCHOR-EVIDENCE session={session} anchor={ui.Anchor}");
@@ -1133,7 +1133,9 @@ internal static class Win32ImeEditScenario
         );
         Require
         (
-            ui.SessionId == session && ui.Anchor is { IsValid: true } && ui.Anchor.WindowHandle == (long)edit,
+            ui.SessionId == session && ui.Anchor is { Target: var target }
+                && target.SessionId == session && target.WindowHandle == (long)edit
+                && target.ProcessId == (uint)Environment.ProcessId,
             $"Focus query crossed actual EDIT/session boundary at {stage}: {ui}"
         );
         var candidate = FindWindow(null, "XiaoXiIme Candidate Window");
@@ -1143,24 +1145,19 @@ internal static class Win32ImeEditScenario
         }
 
         Require(GetWindowRect(candidate, out var rect), "Unable to read actual candidate HWND rectangle.");
-        var anchor = ui.Anchor!;
+        var position = ui.Anchor?.Position ?? throw new InvalidOperationException($"Missing EDIT position at {stage}.");
         Require
         (
             XiaoXiIme.ImeInterop.InputTargetMethods.TryGetPhysicalPoint
-                (edit, anchor.ClientX, anchor.ClientY, out var point),
+                (edit, position.ClientX, position.ClientY, out var point),
             "Unable to convert actual EDIT anchor."
         );
-        var top = point.Y + anchor.ExcludeTop - anchor.ScreenY;
-        if (anchor.ClientExcludeTop is { } clientTop)
-        {
-            Require
-            (
-                XiaoXiIme.ImeInterop.InputTargetMethods.TryGetPhysicalPoint
-                    (edit, anchor.ClientX, clientTop, out var upper),
-                "Unable to convert actual exclusion top."
-            );
-            top = upper.Y;
-        }
+        Require
+        (
+            XiaoXiIme.ImeInterop.InputTargetMethods.TryGetPhysicalPoint
+                (edit, position.ClientX, position.ClientExcludeTop, out var upper),
+            "Unable to convert actual exclusion top."
+        );
 
         var work = GetMonitor(edit).Work;
         var width = rect.Right - rect.Left;
@@ -1168,7 +1165,7 @@ internal static class Win32ImeEditScenario
         var expectedX = Math.Clamp(point.X, work.Left, Math.Max(work.Left, work.Right - width));
         var expectedY = Math.Clamp
         (
-            point.Y + height > work.Bottom ? top - height : point.Y,
+            point.Y + height > work.Bottom ? upper.Y - height : point.Y,
             work.Top, Math.Max(work.Top, work.Bottom - height)
         );
         var statusPath = Environment.GetEnvironmentVariable("XIAOXIIME_UI_STATUS");
@@ -1188,7 +1185,7 @@ internal static class Win32ImeEditScenario
                       && status.Contains($"session={session}|", StringComparison.Ordinal);
         Console.WriteLine
         (
-            $"POSITION-EVIDENCE stage={stage} match={matches} edit=0x{edit:X} himc=0x{observer.InputContext:X} session={session} candidate=0x{candidate:X} rect={rect.Left},{rect.Top},{rect.Right},{rect.Bottom} expected={expectedX},{expectedY} work={work.Left},{work.Top},{work.Right},{work.Bottom} dpi={XiaoXiIme.ImeInterop.InputTargetMethods.GetDpiForWindow(candidate)} anchor={anchor} status={status}"
+            $"POSITION-EVIDENCE stage={stage} match={matches} edit=0x{edit:X} himc=0x{observer.InputContext:X} session={session} candidate=0x{candidate:X} rect={rect.Left},{rect.Top},{rect.Right},{rect.Bottom} expected={expectedX},{expectedY} work={work.Left},{work.Top},{work.Right},{work.Bottom} dpi={XiaoXiIme.ImeInterop.InputTargetMethods.GetDpiForWindow(candidate)} anchor={ui.Anchor} status={status}"
         );
         return matches;
     }

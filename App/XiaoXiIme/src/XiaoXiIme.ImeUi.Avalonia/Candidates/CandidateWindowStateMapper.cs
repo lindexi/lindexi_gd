@@ -24,8 +24,6 @@ public static class CandidateWindowStateMapper
                 SessionId = uiState.SessionId,
                 CandidateRevision = uiState.CandidateRevision,
                 GuidelineText = uiState.Guideline.Text,
-                AnchorX = uiState.AnchorX,
-                AnchorY = uiState.AnchorY,
                 AttributionText = uiState.EffectiveAbout.Notice,
                 DiagnosticText = uiState.DiagnosticText ?? string.Empty,
             };
@@ -66,8 +64,6 @@ public static class CandidateWindowStateMapper
             CurrentPage: (pageStart / CandidatePageCapacity) + 1,
             TotalPages: (candidateCount + CandidatePageCapacity - 1) / CandidatePageCapacity,
             uiState.Guideline.Text,
-            uiState.AnchorX,
-            uiState.AnchorY,
             uiState.EffectiveAbout.Notice,
             uiState.DiagnosticText ?? string.Empty,
             uiState.Anchor,

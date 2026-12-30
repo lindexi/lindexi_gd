@@ -7,8 +7,6 @@ public sealed record ImeUiState
     IReadOnlyList<ImeCandidate> Candidates,
     ImeCandidateWindowState CandidateWindow,
     ImeGuideline Guideline,
-    int AnchorX = 0,
-    int AnchorY = 0,
     ImeAboutState? About = null,
     string? DiagnosticText = null,
     bool IsHostUnavailable = false,

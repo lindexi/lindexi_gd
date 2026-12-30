@@ -88,9 +88,7 @@ public class CandidateWindowScreenshotTests(CandidateWindowScreenshotFixture fix
             PageSize: 5,
             CurrentPage: 1,
             TotalPages: 2,
-            GuidelineText: string.Empty,
-            AnchorX: 0,
-            AnchorY: 0
+            GuidelineText: string.Empty
         );
     }
 

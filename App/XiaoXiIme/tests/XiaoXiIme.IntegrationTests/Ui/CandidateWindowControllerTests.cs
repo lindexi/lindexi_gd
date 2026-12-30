@@ -16,8 +16,8 @@ public class CandidateWindowControllerTests
             CreateCandidates(12),
             new ImeCandidateWindowState(10, 9, 3),
             new ImeGuideline(ImeGuidelineLevel.Reading, "ni"),
-            AnchorX: 100,
-            AnchorY: 200
+            Anchor: new(new(new("first"), 123, 1, 2), 1, new(ImeAnchorSource.SystemCaret, 100, 200, 180, 96)),
+            SessionId: new("first")
         );
 
         var state = controller.Update(uiState);
@@ -31,8 +31,7 @@ public class CandidateWindowControllerTests
         Assert.Equal(3, state.Candidates.Count);
         Assert.Equal(10, state.Selection);
         Assert.Equal(2, state.Candidates.Single(candidate => candidate.IsSelected).DisplayIndex);
-        Assert.Equal(100, state.AnchorX);
-        Assert.Equal(200, state.AnchorY);
+        Assert.Equal(uiState.Anchor, state.Anchor);
         Assert.Equal(ImeAboutState.SeWzcNotice, state.AttributionText);
         Assert.True(state.HasAttribution);
 

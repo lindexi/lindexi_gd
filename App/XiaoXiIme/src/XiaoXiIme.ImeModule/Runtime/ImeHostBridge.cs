@@ -129,7 +129,7 @@ public sealed class ImeHostBridge : IDisposable
     }
 
     private static string DescribeInputTarget(ImeInputTargetUpdate request) =>
-        $"seq={request.SequenceNumber} himc=0x{request.ContextKey} session={request.SessionId} active={request.Active} hwnd=0x{request.Anchor?.WindowHandle:X}";
+        $"seq={request.SequenceNumber} himc=0x{request.ContextKey} session={request.SessionId} active={request.Active} hwnd=0x{request.Anchor?.Target.WindowHandle:X}";
 
     public ImeProcessResult ProcessKey(ImeKey key) => ProcessKey(key, ImeSessionId.Default);
 

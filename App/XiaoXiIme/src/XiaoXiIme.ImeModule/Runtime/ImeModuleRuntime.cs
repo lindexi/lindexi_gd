@@ -233,7 +233,7 @@ public static class ImeModuleRuntime
         var session = ImeInputIdentity.Resolve(inputContext);
         var anchor = ImeCandidateAnchorReader.Read(inputContext, session);
         // A focused HIMC can be active before the application supplies a caret or composition position.
-        if (anchor is { WindowHandle: not 0 } && anchor.WindowHandle == (long)GetFocus())
+        if (anchor is { Target.WindowHandle: not 0 } && anchor.Target.WindowHandle == (long)GetFocus())
         {
             SetActiveContext(inputContext, true);
         }
@@ -292,7 +292,7 @@ public static class ImeModuleRuntime
     {
         // Some hosts expose character zero only after WM_IME_STARTCOMPOSITION.
         var anchor = ImeCandidateAnchorReader.Read(inputContext, sessionId, queryStart: true);
-        if (anchor is not { IsValid: true } || anchor.WindowHandle != (long)GetFocus()) return;
+        if (anchor?.Position is null || anchor.Target.WindowHandle != (long)GetFocus()) return;
         lock (SyncRoot)
         {
             if (!s_activeContexts.Contains(inputContext) || !GetSnapshot(sessionId).IsComposing ||

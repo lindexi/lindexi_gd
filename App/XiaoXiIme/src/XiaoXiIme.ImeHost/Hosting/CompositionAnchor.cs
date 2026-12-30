@@ -17,7 +17,7 @@ internal sealed class CompositionAnchor(ImeCandidateAnchor initial)
         if (_start is not { } start) return;
 
         if (next.Target != start.Target || next.Quality > start.Quality ||
-            (next.Quality == start.Quality && next.Dpi != start.Dpi))
+            (next.Quality == start.Quality && next.Position?.Dpi != start.Position?.Dpi))
         {
             _start = next with { CompositionStartSequence = start.CompositionStartSequence };
         }

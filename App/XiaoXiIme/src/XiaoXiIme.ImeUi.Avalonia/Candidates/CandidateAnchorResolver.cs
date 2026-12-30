@@ -33,13 +33,8 @@ internal sealed class CandidateAnchorResolver(
     {
         if (state.Anchor is not { } anchor)
         {
-            Reset();
-            if (state.AnchorX == 0 && state.AnchorY == 0)
-            {
-                writeStatus("hidden-no-valid-anchor", state);
-                return null;
-            }
-            return new Resolution(new PixelPoint(state.AnchorX, state.AnchorY), state.AnchorY, null, 0, false);
+            writeStatus("hidden-no-valid-anchor", state);
+            return null;
         }
 
         var target = anchor.Target;
@@ -126,9 +121,8 @@ internal sealed class CandidateAnchorResolver(
         if (anchor.Position is not { } position ||
             !InputTargetMethods.TryGetPhysicalPoint(window, position.ClientX, position.ClientY, out var current)) return null;
 
-        var top = position.ClientExcludeTop is { } clientTop &&
-                  InputTargetMethods.TryGetPhysicalPoint(window, position.ClientX, clientTop, out var upper)
-            ? upper.Y : current.Y + position.ExcludeTop - position.ScreenY;
+        var top = InputTargetMethods.TryGetPhysicalPoint(window, position.ClientX, position.ClientExcludeTop, out var upper)
+            ? upper.Y : current.Y;
         var exclusion = ToScreen(window, position.ClientExclusion);
         return new Resolution(new PixelPoint(current.X, current.Y), top, exclusion, root, false);
     }
@@ -183,11 +177,11 @@ internal sealed class CandidateAnchorResolver(
 
     private Resolution Cache(ImeCandidateAnchor anchor, nint root, PixelPoint point, int top, ImeAnchorSource source)
     {
-        PixelPoint? origin = InputTargetMethods.TryGetPhysicalPoint((nint)anchor.WindowHandle, 0, 0, out var client)
+        PixelPoint? origin = InputTargetMethods.TryGetPhysicalPoint((nint)anchor.Target.WindowHandle, 0, 0, out var client)
             ? new PixelPoint(client.X, client.Y) : null;
         _cached = new CachedAnchor(point, top, origin, source, anchor.ObservationSequence);
         var fallback = source.GetQuality() == ImeAnchorQuality.Fallback;
-        diagnostics.Write($"[CandidateWindow][Resolve] Observation={anchor.ObservationSequence} Fallback={fallback} Region={anchor.ClientCompositionRegion} Point={point} Top={top} Source={source}");
+        diagnostics.Write($"[CandidateWindow][Resolve] Observation={anchor.ObservationSequence} Fallback={fallback} Region={anchor.ReferenceRegion} Point={point} Top={top} Source={source}");
         return new Resolution(point, top, null, root, fallback);
     }
 

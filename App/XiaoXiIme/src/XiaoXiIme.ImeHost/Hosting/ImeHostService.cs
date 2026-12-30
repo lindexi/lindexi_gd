@@ -444,15 +444,16 @@ public sealed class ImeHostService : IDisposable
 
     private void ObserveAnchor(ImeCandidateAnchor anchor)
     {
-        if (_anchors.TryGetValue(anchor.SessionId, out var existing))
+        var session = anchor.Target.SessionId;
+        if (_anchors.TryGetValue(session, out var existing))
         {
             existing.Observe(anchor);
             return;
         }
 
         var tracker = new CompositionAnchor(anchor);
-        _anchors.Add(anchor.SessionId, tracker);
-        tracker.SetComposing(_imeContexts.GetValueOrDefault(anchor.SessionId)?.Snapshot.IsComposing == true);
+        _anchors.Add(session, tracker);
+        tracker.SetComposing(_imeContexts.GetValueOrDefault(session)?.Snapshot.IsComposing == true);
     }
 
     private void PublishComposition(ImeSessionId session, ImeProcessResult result)
@@ -497,7 +498,7 @@ public sealed class ImeHostService : IDisposable
 
             _targetIdentities[key] = request.SessionId;
             var wasActive = request.Anchor is { } observed &&
-                _activeTargets.GetValueOrDefault((observed.ProcessId, observed.WindowHandle)) == request.SessionId;
+                _activeTargets.GetValueOrDefault((observed.Target.ProcessId, observed.Target.WindowHandle)) == request.SessionId;
             // A live HIMC can move to another HWND without ending its composition lifetime.
             foreach (var target in _activeTargets.Where(pair => pair.Value == request.SessionId).Select
                          (pair => pair.Key).ToArray())
@@ -505,7 +506,7 @@ public sealed class ImeHostService : IDisposable
                 _activeTargets.Remove(target);
             }
 
-            if (request.Anchor is { } anchor && anchor.SessionId == request.SessionId)
+            if (request.Anchor is { } anchor && anchor.Target.SessionId == request.SessionId)
             {
                 ObserveAnchor(anchor);
                 if (!request.Active || !wasActive)
@@ -513,7 +514,7 @@ public sealed class ImeHostService : IDisposable
                     var composing = _imeContexts.GetValueOrDefault(request.SessionId)?.Snapshot.IsComposing == true;
                     _anchors[request.SessionId].SetComposing(request.Active && composing, restart: true);
                 }
-                var target = (anchor.ProcessId, anchor.WindowHandle);
+                var target = (anchor.Target.ProcessId, anchor.Target.WindowHandle);
                 if (request.Active)
                 {
                     _activeTargets[target] = request.SessionId;
@@ -525,7 +526,7 @@ public sealed class ImeHostService : IDisposable
                 }
             }
 
-            CandidateDiagnostic?.Invoke($"target-accepted session={request.SessionId} seq={request.SequenceNumber} active={request.Active} pid={request.Anchor?.ProcessId} hwnd=0x{request.Anchor?.WindowHandle:X} anchorMatches={request.Anchor?.SessionId == request.SessionId}");
+            CandidateDiagnostic?.Invoke($"target-accepted session={request.SessionId} seq={request.SequenceNumber} active={request.Active} pid={request.Anchor?.Target.ProcessId} hwnd=0x{request.Anchor?.Target.WindowHandle:X} anchorMatches={request.Anchor?.Target.SessionId == request.SessionId}");
             CandidateStateChanged?.Invoke();
             return Task.FromResult(new ImeInputTargetUpdateResponse(true));
         }
@@ -571,7 +572,7 @@ public sealed class ImeHostService : IDisposable
                 _imeContexts.Add(sessionId, imeContext);
             }
 
-            if (request.Anchor is { } anchor && anchor.SessionId == sessionId)
+            if (request.Anchor is { } anchor && anchor.Target.SessionId == sessionId)
             {
                 ObserveAnchor(anchor);
             }
@@ -702,8 +703,8 @@ public sealed class ImeHostService : IDisposable
             if (request.SessionId.IsUnspecified && request.FocusWindowHandle is { } focusWindow)
             {
                 var matches = _anchors.Where
-                (pair => pair.Value.Latest.WindowHandle == focusWindow
-                         && pair.Value.Latest.ProcessId == request.FocusProcessId
+                (pair => pair.Value.Latest.Target.WindowHandle == focusWindow
+                         && pair.Value.Latest.Target.ProcessId == request.FocusProcessId
                 ).Select(pair => pair.Key).ToArray();
                 if (request.FocusProcessId is { } pid && _activeTargets.TryGetValue((pid, focusWindow), out var active))
                 {
@@ -741,8 +742,6 @@ public sealed class ImeHostService : IDisposable
                         SessionId = sessionId,
                         CandidateRevision = GetOrCreateContext(sessionId).CandidateRevision,
                         Anchor = anchor,
-                        AnchorX = anchor?.ScreenX ?? 0,
-                        AnchorY = anchor?.ScreenY ?? 0,
                     }
             );
         }
