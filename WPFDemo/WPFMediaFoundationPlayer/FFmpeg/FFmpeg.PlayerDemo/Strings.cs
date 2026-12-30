@@ -1,38 +1,39 @@
-using System.Resources;
+using DotNetCampus.Localizations;
 
 namespace FFmpeg.PlayerDemo;
 
-internal static class Strings
+[LocalizedConfiguration
+(
+    Default = "zh-Hans", EnsureKeysIdentical = true, DependencyMode = DependencyMode.NestedSource,
+    NotificationMode = NotificationMode.CurrentCulturePropertyChanged
+)]
+internal static partial class Strings
 {
-    private static readonly ResourceManager s_resources = new("FFmpeg.PlayerDemo.Strings", typeof(Strings).Assembly);
+    // x:Static 需要直接访问静态字符串属性。
+    public static string Title => Current.Title;
+    public static string Open => Current.Open;
+    public static string Ready => Current.Ready;
+    public static string Play => Current.Play;
+    public static string Pause => Current.Pause;
+    public static string Stop => Current.Stop;
+    public static string Mute => Current.Mute;
+    public static string Unmute => Current.Unmute;
+    public static string Volume => Current.Volume;
+    public static string Rate => Current.Rate;
+    public static string Loop => Current.Loop;
+    public static string LoopOff => Current.LoopOff;
+    public static string Fullscreen => Current.Fullscreen;
+    public static string ExitFullscreen => Current.ExitFullscreen;
+    public static string Seek => Current.Seek;
+    public static string SeekUnavailable => Current.SeekUnavailable;
+    public static string More => Current.More;
+    public static string Feedback => Current.Feedback;
+    public static string FeedbackPrivacy => Current.FeedbackPrivacy;
+    public static string Subtitles => Current.Subtitles;
 
-    public static string Title => Get(nameof(Title));
-    public static string Open => Get(nameof(Open));
-    public static string Ready => Get(nameof(Ready));
-    public static string Play => Get(nameof(Play));
-    public static string Pause => Get(nameof(Pause));
-    public static string Stop => Get(nameof(Stop));
-    public static string Mute => Get(nameof(Mute));
-    public static string Unmute => Get(nameof(Unmute));
-    public static string Volume => Get(nameof(Volume));
-    public static string Rate => Get(nameof(Rate));
-    public static string Loop => Get(nameof(Loop));
-    public static string LoopOff => Get(nameof(LoopOff));
-    public static string Fullscreen => Get(nameof(Fullscreen));
-    public static string ExitFullscreen => Get(nameof(ExitFullscreen));
-    public static string Seek => Get(nameof(Seek));
-    public static string SeekUnavailable => Get(nameof(SeekUnavailable));
-
-    internal static string Filter => Get(nameof(Filter));
-    internal static string Opening => Get(nameof(Opening));
-    internal static string Ended => Get(nameof(Ended));
-    internal static string NoFrame => Get(nameof(NoFrame));
-    internal static string Timeout => Get(nameof(Timeout));
-
-    public static string More => Get(nameof(More));
-    public static string Feedback => Get(nameof(Feedback));
-    public static string FeedbackPrivacy => Get(nameof(FeedbackPrivacy));
-    public static string Subtitles => Get(nameof(Subtitles));
-
-    internal static string Get(string key) => s_resources.GetString(key) ?? key;
+    internal static string Filter => Current.Filter;
+    internal static string Opening => Current.Opening;
+    internal static string Ended => Current.Ended;
+    internal static string NoFrame => Current.NoFrame;
+    internal static string Timeout => Current.Timeout;
 }

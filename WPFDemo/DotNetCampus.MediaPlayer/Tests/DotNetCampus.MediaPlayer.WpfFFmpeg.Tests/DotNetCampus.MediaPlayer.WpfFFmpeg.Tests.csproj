@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.WpfFFmpeg/DotNetCampus.MediaPlayer.WpfFFmpeg.csproj" />
+  </ItemGroup>
+</Project>

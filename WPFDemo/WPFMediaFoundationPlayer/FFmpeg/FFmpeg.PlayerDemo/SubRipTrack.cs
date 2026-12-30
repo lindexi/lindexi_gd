@@ -27,7 +27,7 @@ internal sealed partial class SubRipTrack
     internal static async Task<SubRipTrack> LoadAsync(string path, CancellationToken cancellationToken)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        if (stream.Length > 4 * 1024 * 1024) throw new FormatException(Strings.Get("SubtitleSize"));
+        if (stream.Length > 4 * 1024 * 1024) throw new FormatException(Strings.Current.SubtitleSize);
 
         using var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
         string text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
@@ -48,7 +48,7 @@ internal sealed partial class SubRipTrack
             if (!timing.Success || !TryTime(timing.Groups[1].Value, out var start) ||
                 !TryTime(timing.Groups[2].Value, out var end) || end <= start)
             {
-                throw new FormatException(Strings.Get("SubtitleInvalid"));
+                throw new FormatException(Strings.Current.SubtitleInvalid);
             }
 
             var body = new StringBuilder();
@@ -60,11 +60,11 @@ internal sealed partial class SubRipTrack
             }
 
             string caption = body.ToString().Trim();
-            if (caption.Length == 0) throw new FormatException(Strings.Get("SubtitleInvalid"));
+            if (caption.Length == 0) throw new FormatException(Strings.Current.SubtitleInvalid);
             cues.Add(new Cue(start, end, caption));
         }
 
-        return cues.Count == 0 ? throw new FormatException(Strings.Get("SubtitleInvalid")) : new SubRipTrack(cues);
+        return cues.Count == 0 ? throw new FormatException(Strings.Current.SubtitleInvalid) : new SubRipTrack(cues);
     }
 
     internal string GetText(TimeSpan position)

@@ -44,7 +44,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
     public bool IsFullscreen => _previousWindow.HasValue;
     public bool HasError => _state == PlaybackState.Failed;
     public string StatusText { get; private set; } = string.Empty;
-    public string TimeText { get; private set; } = $"00:00:00 / {Strings.Get("UnknownDuration")}";
+    public string TimeText { get; private set; } = $"00:00:00 / {Strings.Current.UnknownDuration}";
 
     public double Volume
     {
@@ -158,7 +158,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         string path;
         try
         {
-            var dialog = new OpenFileDialog { Title = Strings.Get("OpenFileTitle"), Filter = Strings.Filter, AddExtension = false };
+            var dialog = new OpenFileDialog { Title = Strings.Current.OpenFileTitle, Filter = Strings.Filter, AddExtension = false };
             if (dialog.ShowDialog(this) != true)
             {
                 LogAction("Media.OpenDialog.Cancelled");
@@ -169,7 +169,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
         catch (Exception error) when (IsFileOperationError(error))
         {
             ManagedDiagnostics.Record("Media.OpenDialog", error);
-            ShowToolNotice("MediaOpenFailed");
+            ShowToolNotice(Strings.Current.MediaOpenFailed);
             return;
         }
 
@@ -301,7 +301,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
             }
         }
 
-        string time = $"{Format(position)} / {(duration > TimeSpan.Zero ? Format(duration) : Strings.Get("UnknownDuration"))}";
+        string time = $"{Format(position)} / {(duration > TimeSpan.Zero ? Format(duration) : Strings.Current.UnknownDuration.ToString())}";
         if (TimeText == time) return;
         TimeText = time;
         NotifyPropertyChanged(nameof(TimeText));
@@ -461,7 +461,7 @@ internal partial class MainWindow : Window, INotifyPropertyChanged
 
         CancelSubtitleLoad();
         _lastFailureType = error.GetType().Name;
-        SetPlaybackState(PlaybackState.Failed, Strings.Get("PlaybackFailed"));
+        SetPlaybackState(PlaybackState.Failed, Strings.Current.PlaybackFailed);
     }
 
     internal static bool IsPlaybackError(Exception error) => error switch

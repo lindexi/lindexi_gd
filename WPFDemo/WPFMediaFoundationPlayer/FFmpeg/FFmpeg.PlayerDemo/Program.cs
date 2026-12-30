@@ -47,6 +47,7 @@ internal static class Program
         }
         else if (args.Length > 0 && args[0].StartsWith("--ui-language=", StringComparison.Ordinal)) return 2;
 
+        Strings.SetCurrent(CultureInfo.CurrentUICulture.Name);
         probe = args is ["--probe", ..];
         if (args.Length > (probe ? 2 : 1)) return 2;
         string? source = args switch
@@ -103,7 +104,7 @@ internal static class Program
     {
         try
         {
-            MessageBox.Show(Strings.Get("ApplicationFailed"), Strings.Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Strings.Current.ApplicationFailed, Strings.Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception error)
         {

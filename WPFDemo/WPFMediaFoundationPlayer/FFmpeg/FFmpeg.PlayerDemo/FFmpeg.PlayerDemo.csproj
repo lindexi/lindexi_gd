@@ -15,6 +15,8 @@
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="DotNetCampus.SourceLocalizations" Version="0.1.1-alpha.9" PrivateAssets="all" ExcludeAssets="runtime" />
+    <EmbeddedResource Remove="Strings.resx;Strings.zh-Hans.resx" />
     <ProjectReference Include="../FFmpeg.Wpf/FFmpeg.Wpf.csproj" />
   </ItemGroup>
   <Import Project="../Native/FFmpeg.Native.targets" />
