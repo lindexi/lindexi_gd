@@ -3,6 +3,8 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Demo/Shared/Subtitles/*.cs" Link="Subtitles/%(Filename)%(Extension)" />
     <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.Wpf/DotNetCampus.MediaPlayer.Wpf.csproj" />
   </ItemGroup>
+  <Import Project="../../Demo/Shared/FFmpegNative.targets" />
 </Project>

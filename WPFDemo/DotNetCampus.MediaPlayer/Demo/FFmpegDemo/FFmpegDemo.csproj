@@ -5,6 +5,15 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="SessionLog.cs" />
+    <Page Remove="Themes/Controls.xaml" />
+    <Compile Include="../Shared/SessionLog.cs" Link="Shared/SessionLog.cs" />
+    <Page Include="../Shared/Themes/Controls.xaml" Link="Themes/Controls.xaml" />
+    <Compile Include="../Shared/Subtitles/*.cs" Link="Subtitles/%(Filename)%(Extension)" />
+    <PackageReference Include="DotNetCampus.SourceLocalizations" />
+    <PackageReference Include="FFmpeg.AutoGen" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.WpfFFmpeg/DotNetCampus.MediaPlayer.WpfFFmpeg.csproj" />
   </ItemGroup>
 </Project>

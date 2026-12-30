@@ -1,10 +1,21 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <UseWPF>true</UseWPF>
     <OutputType>WinExe</OutputType>
     <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);MEDIA_FOUNDATION_DEMO</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Lib/DotNetCampus.MediaPlayer.MediaFoundation.Wpf/DotNetCampus.MediaPlayer.MediaFoundation.Wpf.csproj" />
+    <Page Remove="MainWindow.xaml" />
+    <Page Include="../Shared/MainWindow.xaml" Link="MainWindow.xaml" />
+    <Page Include="../Shared/Themes/Controls.xaml" Link="Themes/Controls.xaml" />
+    <Compile Include="../Shared/SessionLog.cs" Link="Shared/SessionLog.cs" />
+    <Compile Include="../Shared/Subtitles/*.cs" Link="Shared/Subtitles/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/MainWindow.xaml.cs" Link="MainWindow.xaml.cs" DependentUpon="MainWindow.xaml" />
+    <PackageReference Include="DotNetCampus.SourceLocalizations" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="../../Lib/DotNetCampus.MediaPlayer.MediaFoundation.Wpf/DotNetCampus.MediaPlayer.MediaFoundation.Wpf.csproj" />
   </ItemGroup>
 </Project>

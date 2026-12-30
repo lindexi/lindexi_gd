@@ -1,0 +1,31 @@
+<Project>
+  <PropertyGroup>
+    <_FFmpegRid>$(RuntimeIdentifier)</_FFmpegRid>
+    <_FFmpegRid Condition="'$(_FFmpegRid)' == '' and ('$(PlatformTarget)' == 'x86' or '$(Platform)' == 'x86')">win-x86</_FFmpegRid>
+    <_FFmpegRid Condition="'$(_FFmpegRid)' == ''">win-x64</_FFmpegRid>
+    <_FFmpegArch Condition="'$(_FFmpegRid)' == 'win-x86'">x86</_FFmpegArch>
+    <_FFmpegArch Condition="'$(_FFmpegRid)' == 'win-x64'">x64</_FFmpegArch>
+    <_FFmpegVersion>7.1.5.1</_FFmpegVersion>
+    <_FFmpegPackage>TqkLibrary.FFmpeg.Lgpl2.Native.Win.$(_FFmpegArch)</_FFmpegPackage>
+    <_FFmpegRoot>$(NuGetPackageRoot)/$(_FFmpegPackage.ToLowerInvariant())/$(_FFmpegVersion)</_FFmpegRoot>
+    <_FFmpegBin>$(_FFmpegRoot)/runtimes/win-$(_FFmpegArch)/native</_FFmpegBin>
+  </PropertyGroup>
+
+  <!-- Restore only: the SDK's default native asset layout does not match ffmpeg.RootPath. -->
+  <ItemGroup Condition="'$(_FFmpegArch)' != ''">
+    <PackageDownload Include="$(_FFmpegPackage)" Version="[$(_FFmpegVersion)]" />
+    <None Include="$(_FFmpegBin)/*.dll;$(_FFmpegRoot)/docs/LICENSE.txt" Condition="'$(NuGetPackageRoot)' != ''"
+          Link="ffmpeg/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <Target Name="ValidateDemoFFmpeg" BeforeTargets="PrepareForBuild;ComputeFilesToPublish" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(_FFmpegArch)' == '' or ('$(Platform)' != 'AnyCPU' and '$(Platform)' != '$(_FFmpegArch)') or ('$(PlatformTarget)' != '' and '$(PlatformTarget)' != 'AnyCPU' and '$(PlatformTarget)' != '$(_FFmpegArch)')"
+           Text="FFmpeg 仅支持匹配的 win-x86 或 win-x64 配置。RID=$(_FFmpegRid), Platform=$(Platform), PlatformTarget=$(PlatformTarget)." />
+    <ItemGroup>
+      <_RequiredFFmpegLibrary Include="avcodec-61;avdevice-61;avfilter-10;avformat-61;avutil-59;swresample-5;swscale-8" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_FFmpegBin)/%(_RequiredFFmpegLibrary.Identity).dll')"
+           Text="缺少 FFmpeg 库 $(_FFmpegBin)/%(_RequiredFFmpegLibrary.Identity).dll，请还原 $(_FFmpegPackage) $(_FFmpegVersion) ($(_FFmpegRid))。" />
+  </Target>
+</Project>

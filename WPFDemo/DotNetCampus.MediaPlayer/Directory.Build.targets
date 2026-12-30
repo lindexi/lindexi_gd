@@ -1,0 +1,13 @@
+<Project>
+  <Target Name="ValidateMediaFoundationDependencies" BeforeTargets="CoreCompile"
+          DependsOnTargets="ResolveReferences"
+          Condition="$(MSBuildProjectName.StartsWith('DotNetCampus.MediaPlayer.MediaFoundation')) or '$(MSBuildProjectName)' == 'MediaFoundationDemo' or '$(MSBuildProjectName)' == 'SparkChecks'">
+    <ItemGroup>
+      <_MediaDependency Include="@(PackageReference);@(PackageDownload);@(ProjectReference);@(ReferencePath);@(ReferenceCopyLocalPaths);@(NativeCopyLocalItems);@(Content);@(None)" />
+      <_ForbiddenMediaDependency Include="@(_MediaDependency)"
+          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_MediaDependency.Filename)', '(?i)ffmpeg|^(lib)?(avcodec|avformat|avutil|avfilter|avdevice|swresample|swscale|ffprobe|ffplay)([.\-]|$)'))" />
+    </ItemGroup>
+    <Error Condition="'@(_ForbiddenMediaDependency)' != ''"
+           Text="$(MSBuildProjectName) 禁止依赖 FFmpeg：@(_ForbiddenMediaDependency, ', ')。请检查 Docs/Architecture/Playback.md。" />
+  </Target>
+</Project>
