@@ -18,6 +18,9 @@ public sealed record CandidateWindowViewState
     long CandidateRevision = 0
 )
 {
+    internal bool HasSameContent(CandidateWindowViewState other) =>
+        this with { Candidates = other.Candidates } == other && Candidates.SequenceEqual(other.Candidates);
+
     public string? ModeLabel { get; init; }
     public string? ConfirmedText { get; init; }
     public bool HasMode => ModeLabel is not null;

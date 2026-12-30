@@ -69,6 +69,77 @@ public class CandidateWindowScreenshotTests(CandidateWindowScreenshotFixture fix
         }, CancellationToken.None);
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task ReopenedWindowUsesCurrentContentAtBottomRight()
+    {
+        await fixture.Session.Dispatch(() =>
+        {
+            var window = new CandidateWindow();
+            try
+            {
+                var screen = Assert.Single(window.Screens.All);
+                var area = screen.WorkingArea;
+                var point = new PixelPoint(area.Right - 10, area.Bottom - 10);
+                var state = CreateState();
+                window.Present(state with { Candidates = [] }, point, point.Y - 20, null);
+                window.Hide();
+                Assert.Equal(CandidatePresentationResult.Presented, window.Present(state, point, point.Y - 20, null));
+                var initial = window.Position;
+                using var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                Assert.Equal(new PixelPoint(area.Right - frame.PixelSize.Width, point.Y - 20 - frame.PixelSize.Height), initial);
+                Assert.Equal(initial, window.Position);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task ReadingOnlyReservesSpaceForCandidatesNearBottom()
+    {
+        await fixture.Session.Dispatch(() =>
+        {
+            var window = new CandidateWindow();
+            try
+            {
+                var area = Assert.Single(window.Screens.All).WorkingArea;
+                var point = new PixelPoint(area.X + 10, area.Bottom - 70);
+                var state = CreateState();
+                window.Present(state with { Candidates = [] }, point, point.Y - 20, null);
+                var initial = window.Position;
+                window.Present(state, point, point.Y - 20, null);
+
+                Assert.True(initial.Y < point.Y - 20);
+                Assert.Equal(initial, window.Position);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task EquivalentCandidateListsSkipPresentation()
+    {
+        await fixture.Session.Dispatch(() =>
+        {
+            var window = new CandidateWindow();
+            try
+            {
+                window.Present(CreateState(), new PixelPoint(100, 100), 80, null);
+                Assert.Equal(CandidatePresentationResult.Unchanged, window.Present(CreateState(), new PixelPoint(100, 100), 80, null));
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+    }
+
     private static CandidateWindowViewState CreateState()
     {
         return new CandidateWindowViewState

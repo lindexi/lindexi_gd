@@ -13,24 +13,25 @@ internal sealed class CandidateAnchorResolver(
     private static readonly TimeSpan AutomationBudget = TimeSpan.FromMilliseconds(150);
 
     internal readonly record struct Resolution(PixelPoint Point, int Top, PixelRect? Exclusion, nint TargetRoot, bool UsedFallback);
-    private readonly record struct CompositionKey(ImeInputTargetIdentity Target, long StartSequence);
+    private sealed record CompositionKey(ImeInputTargetIdentity Target, long StartSequence);
     private sealed record CachedAnchor(PixelPoint Point, int Top, PixelPoint? Origin, ImeAnchorSource Source, long Observation);
 
     private CompositionKey? _composition;
     private CachedAnchor? _cached;
     private Task<PixelRect?>? _query;
-    private bool _canReuseQuery;
+    private CompositionKey? _queryOwner;
 
     internal void Reset()
     {
         _composition = null;
         _cached = null;
         // Keep the worker until it finishes, but never reuse its result after a reset.
-        _canReuseQuery = false;
+        _queryOwner = null;
     }
 
     internal async Task<Resolution?> ResolveAsync(CandidateWindowViewState state, long version, Func<bool> isCurrent)
     {
+        if (!isCurrent()) return null;
         if (state.Anchor is not { } anchor)
         {
             writeStatus("hidden-no-valid-anchor", state);
@@ -45,24 +46,28 @@ internal sealed class CandidateAnchorResolver(
         }
         if (!ValidateTarget(target, state, out var root)) return null;
 
-        var key = new CompositionKey(target, anchor.CompositionStartSequence);
-        if (_composition != key)
+        var key = _composition;
+        if (key is null || key.Target != target || key.StartSequence != anchor.CompositionStartSequence)
         {
             Reset();
+            key = new CompositionKey(target, anchor.CompositionStartSequence);
             _composition = key;
         }
+
+        // Reset starts a new lifetime even when the target and sequence are identical.
+        bool IsActive() => ReferenceEquals(_composition, key) && isCurrent();
 
         var window = (nint)target.WindowHandle;
         var direct = FromClient(anchor, window, root);
         PixelRect? automation = null;
         var sameObservation = _cached?.Observation == anchor.ObservationSequence;
         var hasCaret = _cached?.Source == ImeAnchorSource.AutomationCaret;
-        var lateResult = _canReuseQuery && _query is { IsCompleted: true };
+        var lateResult = ReferenceEquals(_queryOwner, key) && _query is { IsCompleted: true };
         if (direct is null && !hasCaret && (!sameObservation || lateResult))
         {
-            automation = await QueryAutomationAsync(state, target.ProcessId, version, isCurrent);
-            if (!isCurrent() || !ValidateTarget(target, state, out root)) return null;
-            direct = FromClient(anchor, window, root);
+            automation = await QueryAutomationAsync(state, key, version, IsActive);
+            if (!IsActive() || !ValidateTarget(target, state, out root)) return null;
+            if (anchor.Position is not null) direct = FromClient(anchor, window, root);
         }
 
         diagnostics.Phase($"position-start version={version} automation={automation}");
@@ -83,35 +88,41 @@ internal sealed class CandidateAnchorResolver(
         return direct ?? Fallback(anchor, window, root, version);
     }
 
-    private async Task<PixelRect?> QueryAutomationAsync(CandidateWindowViewState state, uint processId, long version, Func<bool> isCurrent)
+    private async Task<PixelRect?> QueryAutomationAsync(CandidateWindowViewState state, CompositionKey key, long version, Func<bool> isActive)
     {
         diagnostics.Phase($"automation-start version={version} pending={_query is { IsCompleted: false }}");
         using var budget = new CancellationTokenSource(AutomationBudget);
         try
         {
-            if (!_canReuseQuery && _query is { IsCompleted: false } pending)
+            if (!ReferenceEquals(_queryOwner, key) && _query is { IsCompleted: false } pending)
             {
                 await pending.WaitAsync(budget.Token);
+                if (!isActive())
+                {
+                    diagnostics.Write($"automation-cancelled version={version}");
+                    return null;
+                }
+                budget.Token.ThrowIfCancellationRequested();
             }
-            if (!isCurrent())
+
+            if (!ReferenceEquals(_queryOwner, key) || _query is null)
             {
-                diagnostics.Write($"automation-cancelled version={version}");
-                return null;
-            }
-            if (!_canReuseQuery || _query is null)
-            {
-                _canReuseQuery = true;
-                _query = Task.Run(() => AutomationCandidateAnchor.Read(processId,
+                _queryOwner = key;
+                _query = Task.Run(() => AutomationCandidateAnchor.Read(key.Target.ProcessId,
                     reason => diagnostics.Write($"automation-rejected version={version} reason={reason}")));
             }
-            var result = await _query.WaitAsync(budget.Token);
-            if (isCurrent()) _canReuseQuery = false;
+
+            var query = _query;
+            var result = await query.WaitAsync(budget.Token);
+            if (!isActive() || !ReferenceEquals(_query, query)) return null;
+            _queryOwner = null;
+            _query = null;
             return result;
         }
         catch (OperationCanceledException) when (budget.IsCancellationRequested)
         {
             diagnostics.Write($"automation-budget-exceeded version={version}");
-            if (isCurrent()) writeStatus("automation-timeout", state);
+            if (isActive()) writeStatus("automation-timeout", state);
             return null;
         }
     }

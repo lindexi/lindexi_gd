@@ -29,7 +29,7 @@ public static class CandidateWindowPlacement
     public static PixelPoint Calculate
     (
         PixelPoint anchor, int excludeTop, Size logicalSize, double scaling, PixelRect workArea,
-        PixelRect? exclusion = null
+        PixelRect? exclusion = null, PixelPoint? previous = null
     )
     {
         if (!double.IsFinite(scaling) || scaling <= 0)
@@ -47,15 +47,19 @@ public static class CandidateWindowPlacement
             (int)Math.Clamp(top, workArea.Y, Math.Max((long)workArea.Y, (long)workArea.Bottom - height))
         );
 
-        var position = Clamp(anchor.X, y);
-        if (exclusion is not { } area || area.Width <= 0 || area.Height <= 0)
+        var area = exclusion.GetValueOrDefault();
+        bool Overlaps(PixelPoint p) => area.Width > 0 && area.Height > 0 &&
+            p.X < area.Right && (long)p.X + width > area.X && p.Y < area.Bottom && (long)p.Y + height > area.Y;
+
+        // Keep the same corner when content shrinks. Growth only moves the constrained axis.
+        var x = previous?.X ?? anchor.X;
+        if (previous is { } last && (last.Y == anchor.Y || (long)last.Y + height <= excludeTop))
         {
-            return position;
+            var retained = Clamp(x, last.Y);
+            if (retained.Y == last.Y && !Overlaps(retained)) return retained;
         }
 
-        bool Overlaps(PixelPoint p) => (long)p.X < area.Right && (long)p.X + width > area.X
-                                                              && (long)p.Y < area.Bottom && (long)p.Y + height > area.Y;
-
+        var position = Clamp(x, y);
         if (!Overlaps(position))
         {
             return position;

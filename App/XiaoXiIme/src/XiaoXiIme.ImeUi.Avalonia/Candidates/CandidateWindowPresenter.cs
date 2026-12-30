@@ -102,9 +102,9 @@ internal sealed class CandidateWindowPresenter : IDisposable
         CandidateWindow? replacement = null;
         try
         {
-            replacement = new CandidateWindow { DataContext = state, Position = previous.Position };
+            replacement = new CandidateWindow { DataContext = state };
             replacement.Diagnostic += _diagnostics.Write;
-            replacement.ShowAtAnchor(previous);
+            replacement.RestorePlacement(previous);
             replacement.RaiseWithoutActivation();
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -304,8 +304,10 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
 
         var (point, top, exclusion, targetRoot, usedFallback) = resolved;
-        _window.DataContext = state;
-        if (!_window.SetAnchor(point, top, exclusion))
+        var wasVisible = _window.IsVisible;
+        var presentation = _window.Present(state, point, top, exclusion);
+        if (presentation == CandidatePresentationResult.Unchanged) return;
+        if (presentation == CandidatePresentationResult.ScreenUnavailable)
         {
             _diagnostics.Write($"screen-missing version={version} point={point}");
             HideWindow();
@@ -313,11 +315,6 @@ internal sealed class CandidateWindowPresenter : IDisposable
         }
 
         _diagnostics.Phase($"show-check version={version} root=0x{targetRoot:X} fallback={usedFallback} {CandidateNativeDiagnostics.Capture(_window)}");
-        var wasVisible = _window.IsVisible;
-        if (!wasVisible)
-        {
-            _window.ShowAtAnchor();
-        }
         _diagnostics.Phase($"raise version={version} calledShow={!wasVisible}");
         _window.RaiseWithoutActivation();
         _diagnostics.Phase($"show-result version={version} {CandidateNativeDiagnostics.Capture(_window)}");

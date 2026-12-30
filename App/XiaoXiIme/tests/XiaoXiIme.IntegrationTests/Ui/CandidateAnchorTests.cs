@@ -61,6 +61,27 @@ public class CandidateAnchorTests
     }
 
     [Fact]
+    public void Placement_ShrinkingContentDoesNotReturnToBottomOrRightEdge()
+    {
+        var point = new PixelPoint(4200, 1277);
+        var workArea = new PixelRect(1920, 0, 2560, 1380);
+        var first = CandidateWindowPlacement.Calculate(point, 1250, new Size(519.2, 90.4), 1.25, workArea);
+
+        var next = CandidateWindowPlacement.Calculate(point, 1250, new Size(320, 58.4), 1.25, workArea, previous: first);
+
+        Assert.Equal(new PixelPoint(3831, 1137), next);
+    }
+
+    [Fact]
+    public void Placement_GrowthMovesOnlyTheConstrainedAxis()
+    {
+        var position = CandidateWindowPlacement.Calculate(new PixelPoint(900, 850), 820, new Size(400, 110),
+            1, new PixelRect(0, 0, 1000, 900), previous: new PixelPoint(700, 700));
+
+        Assert.Equal(new PixelPoint(600, 700), position);
+    }
+
+    [Fact]
     public void Placement_NegativeMonitorOriginIsPreserved()
     {
         Assert.Equal
