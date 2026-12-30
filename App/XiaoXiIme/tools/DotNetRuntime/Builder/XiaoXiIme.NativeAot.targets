@@ -1,0 +1,27 @@
+<Project>
+  <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' == 'true' and '$(PublishAot)' == 'true' and '$(AssemblyName)' == 'XiaoXiIme.ImeModule' and '$(Configuration)' == 'Release' and '$(NativeLib)' == 'Shared' and ('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-x86')">
+    <_XiaoXiImeNativeAot>true</_XiaoXiImeNativeAot>
+    <_XiaoXiImeRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\..\..\..'))</_XiaoXiImeRoot>
+    <RestorePackagesPath Condition="'$(RestorePackagesPath)' == ''">$(_XiaoXiImeRoot)nuget-packages</RestorePackagesPath>
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(_XiaoXiImeRoot)offline-feed</RestoreAdditionalProjectSources>
+    <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == ''">@RUNTIME@</RuntimeFrameworkVersion>
+    <IlcToolsPath>$(_XiaoXiImeRoot)packs\XiaoXiIme.NativeAOT.win-x64\@RUNTIME@\tools\</IlcToolsPath>
+    <_IlcEnvironmentVariables>DOTNET_ROOT_X64=$(_XiaoXiImeRoot);DOTNET_ROOT=$(_XiaoXiImeRoot);$(_IlcEnvironmentVariables)</_IlcEnvironmentVariables>
+    <_XiaoXiImeJit>clrjit.dll</_XiaoXiImeJit>
+    <_XiaoXiImeJit Condition="'$(RuntimeIdentifier)' == 'win-x86'">clrjit_win_x86_x64.dll</_XiaoXiImeJit>
+    <_XiaoXiImeGc>$(_XiaoXiImeRoot)packs\XiaoXiIme.NativeAOT.$(RuntimeIdentifier)\@RUNTIME@\native\Runtime.WorkstationGC.lib</_XiaoXiImeGc>
+  </PropertyGroup>
+
+  <Target Name="UseXiaoXiImeSdkNativeAot" AfterTargets="SetupOSSpecificProps" Condition="'$(_XiaoXiImeNativeAot)' == 'true'">
+    <Error Condition="'$(TargetFrameworkIdentifier)' != '.NETCoreApp' or '$(TargetFrameworkVersion)' != 'v@FRAMEWORK@' or '$(RuntimeFrameworkVersion)' != '@RUNTIME@'"
+           Text="XiaoXiIme SDK @SDK@ requires net@FRAMEWORK@ and runtime @RUNTIME@. Project targets $(TargetFramework) with runtime $(RuntimeFrameworkVersion)." />
+    <ItemGroup>
+      <IlcArg Include="--experimental-xiaoxiime-detached-ime-select" />
+      <IlcArg Include="--jitpath:&quot;$(IlcToolsPath)$(_XiaoXiImeJit)&quot;" />
+      <NativeLibrary Remove="$(IlcSdkPath)Runtime.WorkstationGC.lib" />
+      <NativeLibrary Include="$(_XiaoXiImeGc)" />
+      <LinkerArg Remove="&quot;$(IlcSdkPath)Runtime.WorkstationGC.lib&quot;" />
+      <LinkerArg Include="&quot;$(_XiaoXiImeGc)&quot;" />
+    </ItemGroup>
+  </Target>
+</Project>

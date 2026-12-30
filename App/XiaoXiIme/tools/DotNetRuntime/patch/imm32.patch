@@ -1,0 +1,173 @@
+diff --git a/src/coreclr/nativeaot/Runtime/Full/CMakeLists.txt b/src/coreclr/nativeaot/Runtime/Full/CMakeLists.txt
+--- a/src/coreclr/nativeaot/Runtime/Full/CMakeLists.txt
++++ b/src/coreclr/nativeaot/Runtime/Full/CMakeLists.txt
+@@ -26,6 +26,11 @@
+   endif()
+ endif (CLR_CMAKE_TARGET_WIN32)
+ 
++if(CLR_CMAKE_TARGET_WIN32 AND (CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_ARCH_I386))
++  set_property(SOURCE ../threadstore.cpp APPEND PROPERTY
++    COMPILE_DEFINITIONS NATIVEAOT_IMM32_DETACHED_INT32_PROBE)
++endif()
++
+ add_library(Runtime.WorkstationGC STATIC ${COMMON_RUNTIME_SOURCES} ${FULL_RUNTIME_SOURCES} ${RUNTIME_SOURCES_ARCH_ASM} ${RUNTIME_ARCH_ASM_OBJECTS})
+ add_dependencies(Runtime.WorkstationGC aot_eventing_headers)
+ target_link_libraries(Runtime.WorkstationGC PRIVATE aotminipal)
+diff --git a/src/coreclr/nativeaot/Runtime/threadstore.cpp b/src/coreclr/nativeaot/Runtime/threadstore.cpp
+--- a/src/coreclr/nativeaot/Runtime/threadstore.cpp
++++ b/src/coreclr/nativeaot/Runtime/threadstore.cpp
+@@ -67,6 +67,15 @@
+ 
+ #ifndef DACCESS_COMPILE
+ 
++#if defined(NATIVEAOT_IMM32_DETACHED_INT32_PROBE)
++EXTERN_C int32_t __stdcall RhpImm32DetachedInt32ProbeGate(intptr_t arg, int32_t flag, int32_t (__stdcall *entry)(intptr_t, int32_t))
++{
++    // Do not reattach a thread after FLS shutdown.
++    if (ThreadStore::RawGetCurrentThread()->IsDetached())
++        return 0;
++    return entry(arg, flag);
++}
++#endif
+ 
+ ThreadStore::ThreadStore() :
+     m_ThreadList(),
+diff --git a/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs
+--- a/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs
++++ b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs
+@@ -39,6 +39,27 @@
+                 _rootAdder(_factory.MethodGenericDictionary(method), reason);
+         }
+ 
++        internal void AddImm32DetachedInt32Probe(MethodDesc method, string exportName)
++        {
++            MethodSignature sig = method.Signature;
++            if (!_factory.Target.IsWindows || _factory.Target.Architecture is not (TargetArchitecture.X64 or TargetArchitecture.X86) ||
++                !sig.IsStatic || method.HasInstantiation || method.OwningType.HasInstantiation ||
++                sig.ReturnType.Category != TypeFlags.Int32 || sig.Length != 2 ||
++                sig[0].Category != TypeFlags.IntPtr || sig[1].Category != TypeFlags.Int32)
++            {
++                throw new System.InvalidOperationException("ImeSelect must be a non-generic static int(nint, int) export on Windows x64 or x86.");
++            }
++
++            if (_factory.Target.Architecture == TargetArchitecture.X86 &&
++                method.GetUnmanagedCallersOnlyMethodCallingConventions() != UnmanagedCallingConventions.Stdcall)
++                throw new System.InvalidOperationException("Windows x86 ImeSelect must use stdcall.");
++
++            IMethodNode entryPoint = _factory.MethodEntrypoint(method);
++            var gate = new Imm32DetachedInt32ProbeNode(entryPoint);
++            _rootAdder(gate, "IMM32 ImeSelect");
++            _factory.NodeAliases.Add(gate, (_factory.NameMangler.NodeMangler.ExternMethod(exportName, method), false));
++        }
++
+         public void AddCompilationRoot(TypeDesc type, string reason)
+         {
+             _rootAdder(_factory.MaximallyConstructableType(type), reason);
+diff --git a/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UnmanagedEntryPointsRootProvider.cs b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UnmanagedEntryPointsRootProvider.cs
+--- a/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UnmanagedEntryPointsRootProvider.cs
++++ b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UnmanagedEntryPointsRootProvider.cs
+@@ -15,6 +15,8 @@
+     public class UnmanagedEntryPointsRootProvider : ICompilationRootProvider
+     {
+         private EcmaModule _module;
++
++        public bool GateImeSelect { get; init; }
+ 
+         public UnmanagedEntryPointsRootProvider(EcmaModule module, bool hidden = false)
+         {
+@@ -60,12 +62,23 @@
+ 
+         public void AddCompilationRoots(IRootingServiceProvider rootProvider)
+         {
++            bool rooted = false;
+             foreach (var ecmaMethod in ExportedMethods)
+             {
+                 if (ecmaMethod.IsUnmanagedCallersOnly)
+                 {
+                     string unmanagedCallersOnlyExportName = ecmaMethod.GetUnmanagedCallersOnlyExportName();
+-                    rootProvider.AddCompilationRoot((MethodDesc)ecmaMethod, "Native callable", unmanagedCallersOnlyExportName, Hidden);
++                    if (GateImeSelect && unmanagedCallersOnlyExportName == "ImeSelect")
++                    {
++                        if (rooted)
++                            throw new System.InvalidOperationException("Duplicate ImeSelect export.");
++                        ((RootingServiceProvider)rootProvider).AddImm32DetachedInt32Probe(ecmaMethod, unmanagedCallersOnlyExportName);
++                        rooted = true;
++                    }
++                    else
++                    {
++                        rootProvider.AddCompilationRoot((MethodDesc)ecmaMethod, "Native callable", unmanagedCallersOnlyExportName, Hidden);
++                    }
+                 }
+                 else
+                 {
+@@ -73,6 +86,9 @@
+                     rootProvider.AddCompilationRoot((MethodDesc)ecmaMethod, "Runtime export", runtimeExportName, Hidden);
+                 }
+             }
++
++            if (GateImeSelect && !rooted)
++                throw new System.InvalidOperationException("Missing XiaoXiIme.ImeModule!ImeSelect export.");
+         }
+     }
+ }
+diff --git a/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj b/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+--- a/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
++++ b/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+@@ -580,10 +580,12 @@
+     <Compile Include="Compiler\DependencyAnalysis\VirtualMethodUseNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\SealedVTableNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\StackTraceMethodMappingNode.cs" />
++    <Compile Include="Compiler\DependencyAnalysis\Target_X64\Imm32DetachedInt32ProbeNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\Target_X64\X64JumpStubNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\Target_X64\X64ReadyToRunHelperNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\InterfaceDispatchMapNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\Target_X86\X86UnboxingStubNode.cs" />
++    <Compile Include="Compiler\DependencyAnalysis\Target_X86\Imm32DetachedInt32ProbeNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\Target_X86\X86JumpStubNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\Target_X86\X86ReadyToRunHelperNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\Target_X86\X86ReadyToRunGenericHelperNode.cs" />
+diff --git a/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs b/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs
+--- a/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs
++++ b/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs
+@@ -163,6 +163,8 @@
+             new("--targetarch") { CustomParser = MakeTargetArchitecture, DefaultValueFactory = MakeTargetArchitecture, Description = "Target architecture for cross compilation", HelpName = "arg" };
+         public Option<TargetOS> TargetOS { get; } =
+             new("--targetos") { CustomParser = result => Helpers.GetTargetOS(result.Tokens.Count > 0 ? result.Tokens[0].Value : null), DefaultValueFactory = result => Helpers.GetTargetOS(result.Tokens.Count > 0 ? result.Tokens[0].Value : null), Description = "Target OS for cross compilation", HelpName = "arg" };
++        internal Option<bool> XiaoXiImeDetachedImeSelect { get; } =
++            new("--experimental-xiaoxiime-detached-ime-select") { Description = "Gate XiaoXiIme.ImeModule!ImeSelect on Windows x64 and x86" };
+         public Option<string> JitPath { get; } =
+             new("--jitpath") { Description = "Path to JIT compiler library" };
+         public Option<string> SingleMethodTypeName { get; } =
+@@ -266,6 +268,7 @@
+             Options.Add(TargetArchitecture);
+             Options.Add(TargetOS);
+             Options.Add(JitPath);
++            Options.Add(XiaoXiImeDetachedImeSelect);
+             Options.Add(SingleMethodTypeName);
+             Options.Add(SingleMethodName);
+             Options.Add(SingleMethodGenericArgs);
+diff --git a/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/coreclr/tools/aot/ILCompiler/Program.cs
+--- a/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -208,6 +208,7 @@
+             {
+                 // Either single file, or multifile library, or multifile consumption.
+                 EcmaModule entrypointModule = null;
++                bool gateImeSelect = Get(_command.XiaoXiImeDetachedImeSelect);
+                 foreach (var inputFile in typeSystemContext.InputFilePaths)
+                 {
+                     EcmaModule module = typeSystemContext.GetModuleFromPath(inputFile.Value);
+@@ -219,9 +220,12 @@
+                         entrypointModule = module;
+                     }
+ 
+-                    compilationRoots.Add(new UnmanagedEntryPointsRootProvider(module));
++                    compilationRoots.Add(new UnmanagedEntryPointsRootProvider(module)
++                    {
++                        GateImeSelect = gateImeSelect && module.Assembly.GetName().Name == "XiaoXiIme.ImeModule"
++                    });
+                 }
+ 
+                 bool nativeLib = Get(_command.NativeLib);
+                 bool SplitExeInitialization = Get(_command.SplitExeInitialization);
+                 if (multiFile)

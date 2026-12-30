@@ -1,0 +1,73 @@
+diff --git a/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_X64/Imm32DetachedInt32ProbeNode.cs b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_X64/Imm32DetachedInt32ProbeNode.cs
+new file mode 100644
+--- /dev/null
++++ b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_X64/Imm32DetachedInt32ProbeNode.cs
+@@ -0,0 +1,39 @@
++// Licensed to the .NET Foundation under one or more agreements.
++// The .NET Foundation licenses this file to you under the MIT license.
++
++using System.Collections.Generic;
++
++using ILCompiler.DependencyAnalysis.X64;
++using ILCompiler.DependencyAnalysisFramework;
++using Internal.Text;
++
++namespace ILCompiler.DependencyAnalysis
++{
++    internal sealed partial class Imm32DetachedInt32ProbeNode(IMethodNode target) : JumpStubNode(target)
++    {
++        protected override bool IsVisibleFromManagedCode => false;
++        public override int ClassCode => 0x490e3cd;
++
++        public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
++        {
++            sb.Append("__Imm32DetachedInt32ProbeGate_");
++            Target.AppendMangledName(nameMangler, sb);
++        }
++
++        protected override void EmitCode(NodeFactory factory, ref X64Emitter encoder, bool relocsOnly)
++        {
++            // RCX/RDX carry the original arguments. The leaf thunk passes the original entry in R8.
++            encoder.EmitLEAQ(Register.R8, Target);
++            encoder.EmitJMP(factory.ExternFunctionSymbol("RhpImm32DetachedInt32ProbeGate"));
++        }
++
++        public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDependencies(NodeFactory factory) => null;
++        public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependencies(List<DependencyNodeCore<NodeFactory>> markedNodes, int firstNode, NodeFactory context) => null;
++        public override bool InterestingForDynamicDependencyAnalysis => false;
++        public override bool HasDynamicDependencies => false;
++        public override bool HasConditionalStaticDependencies => false;
++
++        public override int CompareToImpl(ISortableNode other, CompilerComparer comparer) =>
++            comparer.Compare((IMethodNode)Target, (IMethodNode)((Imm32DetachedInt32ProbeNode)other).Target);
++    }
++}
+diff --git a/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_X86/Imm32DetachedInt32ProbeNode.cs b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_X86/Imm32DetachedInt32ProbeNode.cs
+new file mode 100644
+--- /dev/null
++++ b/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/Target_X86/Imm32DetachedInt32ProbeNode.cs
+@@ -0,0 +1,24 @@
++// Licensed to the .NET Foundation under one or more agreements.
++// The .NET Foundation licenses this file to you under the MIT license.
++
++using ILCompiler.DependencyAnalysis.X86;
++
++namespace ILCompiler.DependencyAnalysis
++{
++    internal sealed partial class Imm32DetachedInt32ProbeNode
++    {
++        protected override void EmitCode(NodeFactory factory, ref X86Emitter encoder, bool relocsOnly)
++        {
++            // Incoming stack: return address, context, select. Make a separate stdcall frame
++            // for the native gate, which also receives the original managed entry address.
++            encoder.Builder.EmitByte(0x68); // push entry
++            encoder.Builder.EmitReloc(Target, RelocType.IMAGE_REL_BASED_HIGHLOW);
++            encoder.Builder.EmitBytes([0xFF, 0x74, 0x24, 0x0C]); // push [esp+12] (select)
++            encoder.Builder.EmitBytes([0xFF, 0x74, 0x24, 0x0C]); // push [esp+12] (context)
++            encoder.Builder.EmitByte(0xE8); // call: callee pops the three gate arguments
++            encoder.Builder.EmitReloc(factory.ExternFunctionSymbol("_RhpImm32DetachedInt32ProbeGate@12"), RelocType.IMAGE_REL_BASED_REL32);
++            encoder.Builder.EmitByte(0xC2); // ret 8: pop the original two arguments, keep EAX
++            encoder.Builder.EmitShort(8);
++        }
++    }
++}
