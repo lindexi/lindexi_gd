@@ -122,6 +122,23 @@ DebugHint = "本地词库体验：方案应用后重建会话；保留活动输�
 DebugSaved = "本地配置已保存，方案已生效；活动输入及已提交文本已保留。"
 ExperienceStartupDetails = "配置：{profile}\n错误代码：0x{errorCode}\n详细信息：{message}"
 
+[WordCreation]
+Title = "自造词"
+Word = "词语"
+WordHint = "按 Ctrl+V 粘贴或输入词语"
+Reading = "全拼"
+ReadingHint = "自动推测，可修改"
+ManualHint = "输入全拼，音节间用空格分隔"
+Hint = "保存到个人词库，不会重复输入。"
+EditHint = "可修改读音，音节间用空格分隔。"
+Unknown = "无法推测读音，请手动填写全拼。"
+Invalid = "请填写有效的全拼，音节间用空格分隔。"
+InvalidWord = "词语过长或包含控制字符，请修改后重试。"
+Failed = "未能保存到个人词库，请重试。"
+Save = "保存 (Enter)"
+Cancel = "取消 (Esc)"
+Close = "关闭"
+
 [Debug]
 PackagePath = "词库路径：{path}"
 LoadSucceeded = "词库加载成功，可以在上方输入区调试。"

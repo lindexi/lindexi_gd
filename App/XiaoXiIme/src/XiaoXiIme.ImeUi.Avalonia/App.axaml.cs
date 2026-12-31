@@ -169,6 +169,21 @@ public sealed partial class App : Application
             ) : null;
             if (host is not null)
             {
+                WordCreationWindow? editor = null;
+                host.WordEditorRequested += () => global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (editor is null)
+                    {
+                        editor = new WordCreationWindow { Host = host };
+                        editor.Closed += (_, _) => editor = null;
+                        editor.Show();
+                    }
+                    else
+                    {
+                        if (editor.WindowState == WindowState.Minimized) editor.WindowState = WindowState.Normal;
+                        editor.Activate();
+                    }
+                });
                 host.CandidateDiagnostic += diagnostics.Write;
                 diagnostics.Phase("startup-ipc");
                 Program.TraceStartup("Starting IPC listener");

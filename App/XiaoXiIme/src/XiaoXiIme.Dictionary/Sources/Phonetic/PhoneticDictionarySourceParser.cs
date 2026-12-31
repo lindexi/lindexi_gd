@@ -125,6 +125,10 @@ public static class PhoneticDictionarySourceParser
             .ToArray();
     }
 
+    /// <summary>Checks a space-separated canonical reading against the supported pinyin syllables.</summary>
+    public static bool IsPinyinReading(string reading) => !string.IsNullOrWhiteSpace(reading) &&
+        reading.Length <= MaxReadingLength && reading.Split(' ').All(PhoneticInputProjection.IsLegalSyllable);
+
     private static bool IsValidReading(string reading)
     {
         foreach (var character in reading)

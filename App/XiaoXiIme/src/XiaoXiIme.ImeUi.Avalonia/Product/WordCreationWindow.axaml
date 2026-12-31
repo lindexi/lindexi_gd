@@ -1,0 +1,77 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:XiaoXiIme.ImeUi.Avalonia" x:Class="XiaoXiIme.ImeUi.Avalonia.WordCreationWindow"
+        Width="420" Height="288" CanResize="False" SystemDecorations="BorderOnly" TransparencyLevelHint="Mica"
+        WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI, Segoe UI, Inter" FontSize="14"
+        Background="#DDEBEFF7" Foreground="#161616" Icon="/Assets/XiaoXiIme.ico"
+        Title="{Binding WordCreation.Title, Source={x:Static local:LocalizedText.Current}}">
+    <Window.Styles>
+        <Style Selector="TextBox">
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+        <Style Selector="TextBox /template/ TextBlock#PART_Watermark">
+            <Setter Property="Foreground" Value="#6C6C77" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="Padding" Value="11,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="BorderBrush" Value="#AEB0B7" />
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderThickness" Value="1,1,1,2" />
+            <Setter Property="BorderBrush">
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0.93" Color="#AEB0B7" />
+                    <GradientStop Offset="0.94" Color="#0067E6" />
+                </LinearGradientBrush>
+            </Setter>
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </Window.Styles>
+    <Grid RowDefinitions="40,*,54">
+        <Grid ColumnDefinitions="Auto,*,46" Background="Transparent" PointerPressed="DragTitleBar">
+            <Image Source="/Assets/XiaoXiIme.png" Width="24" Height="24" Margin="14,0,10,0" />
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"
+                       Text="{Binding WordCreation.Title, Source={x:Static local:LocalizedText.Current}}" />
+            <Button Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsTabStop="False"
+                    Background="Transparent" BorderThickness="0" CornerRadius="0" Click="Cancel"
+                    AutomationProperties.Name="{Binding WordCreation.Close, Source={x:Static local:LocalizedText.Current}}">
+                <Path Stroke="#181818" StrokeThickness="1.2" Data="M0,0 L11,11 M0,11 L11,0" />
+            </Button>
+        </Grid>
+        <Grid Grid.Row="1" Background="#BFFFFFFF" RowDefinitions="Auto,Auto,Auto,Auto,*">
+            <TextBlock Margin="24,12,24,5" Text="{Binding WordCreation.Word, Source={x:Static local:LocalizedText.Current}}" />
+            <TextBox Grid.Row="1" x:Name="Word" Margin="24,0" Watermark="{Binding WordCreation.WordHint, Source={x:Static local:LocalizedText.Current}}" />
+            <TextBlock Grid.Row="2" Margin="24,11,24,5" Text="{Binding WordCreation.Reading, Source={x:Static local:LocalizedText.Current}}" />
+            <TextBox Grid.Row="3" x:Name="Reading" Margin="24,0" InputMethod.IsInputMethodEnabled="False" />
+            <Grid Grid.Row="4" ColumnDefinitions="18,*" Margin="24,0,24,4" VerticalAlignment="Center">
+                <Viewbox x:Name="InfoIcon" Width="16" Height="16">
+                    <Canvas Width="18" Height="18">
+                        <Ellipse Width="18" Height="18" Stroke="#55565A" StrokeThickness="1.5" />
+                        <Path Stroke="#55565A" StrokeThickness="2" Data="M9,4 V6 M9,8 V14" />
+                    </Canvas>
+                </Viewbox>
+                <Canvas x:Name="WarningIcon" Width="18" Height="18" IsVisible="False">
+                    <Path Fill="#FFB400" Stroke="#BF7800" StrokeThickness="0.7" Data="M8,2 Q9,0 10,2 L17,15 Q18,17 16,17 H2 Q0,17 1,15 Z" />
+                    <Path Stroke="White" StrokeThickness="1.8" Data="M9,6 V11 M9,13 V15" />
+                </Canvas>
+                <Canvas x:Name="ErrorIcon" Width="18" Height="18" IsVisible="False">
+                    <Ellipse Width="18" Height="18" Fill="#C5231B" />
+                    <Path Stroke="White" StrokeThickness="1.6" Data="M5,5 L13,13 M5,13 L13,5" />
+                </Canvas>
+                <TextBlock Grid.Column="1" x:Name="Message" Foreground="#34353B" Margin="9,0,0,0" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+        </Grid>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="10" Margin="0,0,14,0">
+            <Button x:Name="Save" Classes="accent" IsDefault="True" Width="104" Click="SaveAsync"
+                    Content="{Binding WordCreation.Save, Source={x:Static local:LocalizedText.Current}}" />
+            <Button Width="94" Background="White" IsCancel="True" Click="Cancel" BorderBrush="#A5A6AB"
+                    Content="{Binding WordCreation.Cancel, Source={x:Static local:LocalizedText.Current}}" />
+        </StackPanel>
+    </Grid>
+</Window>
