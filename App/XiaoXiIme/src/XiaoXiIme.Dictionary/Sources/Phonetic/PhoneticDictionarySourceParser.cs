@@ -63,7 +63,7 @@ public static class PhoneticDictionarySourceParser
 
             if (line.Length > MaxLineLength)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.LineTooLong);
+                throw CreateException(filePath, lineNumber, $"音码词库源文件的行长度超过上限 {MaxLineLength}。");
             }
 
             if (string.IsNullOrWhiteSpace
@@ -75,39 +75,39 @@ public static class PhoneticDictionarySourceParser
             var columns = line.Split(ImeDictionarySourceFormat.ColumnSeparator);
             if (columns.Length != 3)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidColumnCount);
+                throw CreateException(filePath, lineNumber, "音码词条必须包含用制表符分隔的三列：文本、读音、词频。");
             }
 
             var text = columns[0].Trim();
             if (text.Length == 0)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.EmptyText);
+                throw CreateException(filePath, lineNumber, "音码词条的文本不能为空。");
             }
 
             if (text.Length > MaxTextLength)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.TextTooLong);
+                throw CreateException(filePath, lineNumber, $"音码词条的文本长度超过上限 {MaxTextLength}。");
             }
 
             var reading = CanonicalizeReading(columns[1]);
             if (reading.Length == 0)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.EmptyReading);
+                throw CreateException(filePath, lineNumber, "音码词条的读音不能为空。");
             }
 
             if (reading.Length > MaxReadingLength)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.ReadingTooLong);
+                throw CreateException(filePath, lineNumber, $"音码词条的读音长度超过上限 {MaxReadingLength}。");
             }
 
             if (!IsValidReading(reading))
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidReading);
+                throw CreateException(filePath, lineNumber, "音码词条的读音只能包含小写英文字母和音节间的空格。");
             }
 
             if (!int.TryParse(columns[2].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var frequency))
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidFrequency);
+                throw CreateException(filePath, lineNumber, "音码词条的词频必须是非负的 32 位整数。");
             }
 
             var key = (text, reading);
@@ -124,6 +124,10 @@ public static class PhoneticDictionarySourceParser
             .ThenBy(entry => entry.Text, StringComparer.Ordinal)
             .ToArray();
     }
+
+    /// <summary>Checks a space-separated canonical reading against the supported pinyin syllables.</summary>
+    public static bool IsPinyinReading(string reading) => !string.IsNullOrWhiteSpace(reading) &&
+        reading.Length <= MaxReadingLength && reading.Split(' ').All(PhoneticInputProjection.IsLegalSyllable);
 
     private static bool IsValidReading(string reading)
     {

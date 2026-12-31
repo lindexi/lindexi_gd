@@ -36,7 +36,7 @@ public static class UserDictionaryLocations
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new ArgumentException(DictionaryResources.InvalidUserDictionaryPath, nameof(path));
+            throw new ArgumentException("清理用户词库时，文件路径不能为空。", nameof(path));
         }
 
         var fullPath = Path.GetFullPath(path);

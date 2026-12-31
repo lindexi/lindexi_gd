@@ -1,4 +1,3 @@
-using System.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -10,16 +9,26 @@ namespace XiaoXiIme.IntegrationTests;
 [Collection(nameof(CandidateWindowScreenshotCollection))]
 public class ProductUiTests(CandidateWindowScreenshotFixture fixture)
 {
-    [Theory]
-    [InlineData("NaturalCode", "自然码双拼")]
-    [InlineData("UnavailableSchemes", "暂不可用：大牛双拼、小月双拼（缺作者/版本/完整规则，不造表）。自然码采用用户授权回忆的常见产品基线，非官方来源核验；小鹤沿用仓库实现基线。")]
-    [InlineData("SettingsTitle", "小希输入法设置")]
-    [InlineData("Attribution", "词库数据及词库逻辑贡献：{0}")]
-    [InlineData("Hint", "应用后立即切换输入方案。")]
-    public void WhenChineseResourcesAreLoadedThenProductTextIsAvailable(string key, string expected)
+    [Fact(Timeout = 15_000)]
+    public async Task WhenSettingsOpenThenChineseInstructionsAreDisplayed()
     {
-        var resources = new ResourceManager("XiaoXiIme.ImeUi.Avalonia.ProductResources", typeof(App).Assembly);
-        Assert.Equal(expected, resources.GetString(key));
+        var found = await fixture.Session.Dispatch<bool>
+        (
+            () =>
+            {
+                Window? settings = null;
+                using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+                {
+                    if (window.Title == "小希输入法设置") settings = window;
+                });
+                using var session = Assert.IsType<App>(Application.Current).OpenProductSettings
+                    (new XiaoXiIme.ImeIpc.XiaoXiImeIpcOptions("ChineseText_" + Guid.NewGuid().ToString("N")));
+                Assert.NotNull(settings);
+                var controls = global::Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(settings);
+                return controls.OfType<TextBlock>().Any(text => text.Text == "应用后立即切换输入方案。");
+            }, CancellationToken.None
+        );
+        Assert.True(found);
     }
 
     [Theory(Timeout = 15_000)]
@@ -72,8 +81,7 @@ public class ProductUiTests(CandidateWindowScreenshotFixture fixture)
                 Assert.Equal("自然码双拼", items.Single(item => item.Name == "SchemeNaturalCode").Content);
                 Assert.Contains
                 (
-                    controls.OfType<TextBlock>(), text => text.Text ==
-                                                          "暂不可用：大牛双拼、小月双拼（缺作者/版本/完整规则，不造表）。自然码采用用户授权回忆的常见产品基线，非官方来源核验；小鹤沿用仓库实现基线。"
+                    controls.OfType<TextBlock>(), text => text.Text == "暂不可用：大牛双拼、小月双拼。"
                 );
                 var button = controls.OfType<Button>().Single(b => Equals(b.Content, defaults ? "恢复默认" : "取消"));
                 button.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

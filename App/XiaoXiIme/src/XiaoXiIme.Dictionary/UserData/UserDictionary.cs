@@ -165,7 +165,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
                 if (string.IsNullOrWhiteSpace(entry.Text) || string.IsNullOrWhiteSpace
                         (entry.Reading) || entry.SelectionCount <= 0)
                 {
-                    throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(entries));
+                    throw new ArgumentException("用户词条的文本和读音不能为空，选择次数必须大于零。", nameof(entries));
                 }
 
                 var key = new UserDictionaryKey(entry.Text, NormalizeReading(entry.Reading));
@@ -416,12 +416,12 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
         ArgumentNullException.ThrowIfNull(learning.Candidate);
         if (string.IsNullOrWhiteSpace(learning.Candidate.Text))
         {
-            throw new ArgumentException(DictionaryResources.EmptyText, nameof(learning));
+            throw new ArgumentException("学习候选时，候选文本不能为空。", nameof(learning));
         }
 
         if (string.IsNullOrWhiteSpace(learning.OriginalInput))
         {
-            throw new ArgumentException(DictionaryResources.EmptyReading, nameof(learning));
+            throw new ArgumentException("学习候选时，原始输入不能为空。", nameof(learning));
         }
 
         ArgumentNullException.ThrowIfNull(learning.Segments);
@@ -443,7 +443,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
                     !learning.Candidate.Text.AsSpan(segment.OutputStart, segment.OutputLength).SequenceEqual
                         (segment.Text))
                 {
-                    throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(learning));
+                    throw new ArgumentException("学习分段必须匹配系统词条，并按顺序对应原始输入和候选文本。", nameof(learning));
                 }
 
                 keys.Add
@@ -460,7 +460,7 @@ public sealed class UserDictionary : IImeDictionary, IShapeDictionary, ISymbolDi
 
             if (outputEnd != learning.Candidate.Text.Length || inputEnd != learning.OriginalInput.Length)
             {
-                throw new ArgumentException(DictionaryResources.InvalidCompilerEntry, nameof(learning));
+                throw new ArgumentException("学习分段未完整覆盖原始输入和候选文本。", nameof(learning));
             }
 
             lock (_syncRoot)

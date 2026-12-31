@@ -18,7 +18,7 @@ public static class UserDictionaryStore
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new ArgumentException(DictionaryResources.InvalidUserDictionaryPath, nameof(path));
+            throw new ArgumentException("加载用户词库时，文件路径不能为空。", nameof(path));
         }
 
         var fullPath = Path.GetFullPath(path);
@@ -27,7 +27,7 @@ public static class UserDictionaryStore
             using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (stream.Length <= 0 || stream.Length > MaxFileLength)
             {
-                throw new InvalidDataException(DictionaryResources.InvalidUserDictionary);
+                throw new InvalidDataException($"用户词库文件“{fullPath}”为空或超过 {MaxFileLength} 字节。");
             }
 
             var document = JsonSerializer.Deserialize
@@ -35,7 +35,7 @@ public static class UserDictionaryStore
             if (document is null || document.FormatVersion != FormatVersion || document.Entries is null ||
                 document.Entries.Length > MaxEntryCount)
             {
-                throw new InvalidDataException(DictionaryResources.InvalidUserDictionary);
+                throw new InvalidDataException($"用户词库“{fullPath}”格式无效、版本不受支持或词条数超过 {MaxEntryCount}。");
             }
 
             if (document.Entries.Any
@@ -45,7 +45,7 @@ public static class UserDictionaryStore
                     entry.SelectionCount <= 0
                 ))
             {
-                throw new InvalidDataException(DictionaryResources.InvalidUserDictionary);
+                throw new InvalidDataException($"用户词库“{fullPath}”中存在文本或读音为空、选择次数非正的无效词条。");
             }
 
             return new UserDictionaryLoadResult(document.Entries, null, null);
@@ -72,19 +72,19 @@ public static class UserDictionaryStore
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new ArgumentException(DictionaryResources.InvalidUserDictionaryPath, nameof(path));
+            throw new ArgumentException("保存用户词库时，文件路径不能为空。", nameof(path));
         }
 
         ArgumentNullException.ThrowIfNull(entries);
         if (entries.Count > MaxEntryCount)
         {
             throw new ArgumentOutOfRangeException
-                (nameof(entries), DictionaryResources.UserDictionaryEntryCountTooLarge);
+                (nameof(entries), $"保存用户词库时，词条数不能超过 {MaxEntryCount}。");
         }
 
         var fullPath = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName
-            (fullPath) ?? throw new ArgumentException(DictionaryResources.InvalidUserDictionaryPath, nameof(path));
+            (fullPath) ?? throw new ArgumentException($"无法确定用户词库文件“{fullPath}”的父目录。", nameof(path));
         Directory.CreateDirectory(directory);
         var temporaryPath = fullPath + $".{Guid.NewGuid():N}.tmp";
 
@@ -118,14 +118,14 @@ public static class UserDictionaryStore
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new ArgumentException(DictionaryResources.InvalidUserDictionaryPath, nameof(path));
+            throw new ArgumentException("保存用户词库时，文件路径不能为空。", nameof(path));
         }
 
         ArgumentNullException.ThrowIfNull(entries);
         if (entries.Count > MaxEntryCount)
         {
             throw new ArgumentOutOfRangeException
-                (nameof(entries), DictionaryResources.UserDictionaryEntryCountTooLarge);
+                (nameof(entries), $"保存用户词库时，词条数不能超过 {MaxEntryCount}。");
         }
 
         cancellationToken.ThrowIfCancellationRequested();

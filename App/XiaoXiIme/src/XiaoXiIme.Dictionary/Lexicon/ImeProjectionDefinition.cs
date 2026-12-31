@@ -25,7 +25,7 @@ public sealed class ImeProjectionDefinition
                 (entry.Initial + entry.Final).Any(c => c is < 'a' or > 'z') ||
                 entry.Input.Any(c => c is not (>= 'a' and <= 'z') and not ';'))
             {
-                throw new ArgumentException(DictionaryResources.InvalidReading, nameof(entries));
+                throw new ArgumentException("拼音映射的韵母和输入码不能为空，声母和韵母仅限小写英文字母，输入码还可包含分号。", nameof(entries));
             }
         }
 

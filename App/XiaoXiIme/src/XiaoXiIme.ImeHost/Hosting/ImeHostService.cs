@@ -532,6 +532,57 @@ public sealed class ImeHostService : IDisposable
         }
     }
 
+    /// <summary>Requests a standalone editor instead of collecting the word in the active composition.</summary>
+    public event Action? WordEditorRequested;
+
+    /// <summary>Looks up a whole word first, then suggests a reading for each character of a new word.</summary>
+    public Task<string> SuggestWordReadingAsync(string text, CancellationToken token)
+    {
+        if (_userDictionarySaveCoordinator is null || string.IsNullOrWhiteSpace(text) ||
+            text.Length > PhoneticDictionarySourceParser.MaxTextLength)
+        {
+            return Task.FromResult(string.Empty);
+        }
+
+        var dictionary = _userDictionarySaveCoordinator.Dictionary;
+        return Task.Run(() =>
+        {
+            string? Lookup(string value) => dictionary.QueryByText(value, 1).FirstOrDefault()?.Reading;
+            if (Lookup(text) is { } reading)
+            {
+                var canonical = PhoneticDictionarySourceParser.CanonicalizeReading(reading);
+                if (PhoneticDictionarySourceParser.IsPinyinReading(canonical)) return canonical;
+            }
+
+            var syllables = new List<string>();
+            foreach (var rune in text.EnumerateRunes())
+            {
+                token.ThrowIfCancellationRequested();
+                if (Lookup(rune.ToString()) is not { } syllable) return string.Empty;
+                syllables.Add(syllable);
+            }
+            return string.Join(' ', syllables);
+        }, token);
+    }
+
+    /// <summary>Publishes an edited word only after the personal dictionary has been saved.</summary>
+    public Task<bool> SaveWordAsync(string text, string reading)
+    {
+        if (_userDictionarySaveCoordinator is not ISpecialWordStore store || string.IsNullOrWhiteSpace(text) ||
+            text.Length > PhoneticDictionarySourceParser.MaxTextLength || text.Any(char.IsControl) ||
+            !PhoneticDictionarySourceParser.IsPinyinReading(reading))
+        {
+            return Task.FromResult(false);
+        }
+
+        lock (_syncRoot)
+        {
+            var registration = store.RegisterAsync(new(text.Trim(), reading, 1), _inputShutdown.Token);
+            _pendingRegistration = registration;
+            return registration;
+        }
+    }
+
     public Task<ImeProcessKeyResponse> ProcessKeyAsync(ImeProcessKeyRequest request)
     {
         lock (_syncRoot)
@@ -601,6 +652,11 @@ public sealed class ImeHostService : IDisposable
                         return pending;
                     }
                     result = operation.Result;
+                }
+                if (imeContext.IsCreatingWord && WordEditorRequested is { } openEditor)
+                {
+                    result = imeContext.ProcessKey(new ImeKey(ImeKeyKind.Escape));
+                    openEditor();
                 }
                 CandidateDiagnostic?.Invoke($"engine-end {InputId(request)} revision={imeContext.CandidateRevision} composing={result.Snapshot.IsComposing} candidates={result.Snapshot.Candidates.Count} handled={result.Handled} committed={result.CommitText is not null} elapsedMs={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}");
                 if (Environment.GetEnvironmentVariable("XIAOXIIME_LIFECYCLE_LOG") is not null)

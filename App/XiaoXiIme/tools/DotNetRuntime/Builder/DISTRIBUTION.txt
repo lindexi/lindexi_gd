@@ -1,0 +1,7 @@
+XiaoXiIme custom .NET SDK @SDK@ - Windows x64 host, win-x64 and win-x86 targets
+
+Based on the official .NET SDK @SDK@ win-x64 archive with runtime @RUNTIME@. This customized distribution is not an official Microsoft SDK. Unmodified upstream files may retain their original signatures.
+
+Includes an x64-hosted NativeAOT compiler, JIT interface, x64 and x86 JITs, patched WorkstationGC libraries and an offline feed of .NET @RUNTIME@ packages. SDK-local MSBuild integration applies to Release NativeAOT shared libraries for XiaoXiIme.ImeModule targeting net@FRAMEWORK@ on win-x64 or win-x86.
+
+See LICENSE.txt, ThirdPartyNotices.txt and licenses/dotnet-runtime for notices.

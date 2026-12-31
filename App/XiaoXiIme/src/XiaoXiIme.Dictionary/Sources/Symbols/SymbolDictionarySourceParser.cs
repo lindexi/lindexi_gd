@@ -42,7 +42,7 @@ public static class SymbolDictionarySourceParser
             lineNumber++;
             if (line.Length > MaxLineLength)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.LineTooLong);
+                throw CreateException(filePath, lineNumber, $"符号词库源文件的行长度超过上限 {MaxLineLength}。");
             }
 
             if (string.IsNullOrWhiteSpace
@@ -54,14 +54,14 @@ public static class SymbolDictionarySourceParser
             var columns = line.Split(ImeDictionarySourceFormat.ColumnSeparator);
             if (columns.Length < 2)
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidSymbolColumnCount);
+                throw CreateException(filePath, lineNumber, "符号输入码后必须有至少一个候选，各列用制表符分隔。");
             }
 
             var input = columns[0].Trim().ToLowerInvariant();
             if (input.Length is 0 or > MaxInputLength || input.Any
                     (character => character > 0x7F || char.IsWhiteSpace(character)))
             {
-                throw CreateException(filePath, lineNumber, DictionaryResources.InvalidSymbolInput);
+                throw CreateException(filePath, lineNumber, $"符号输入码必须由 1 至 {MaxInputLength} 个非空白 ASCII 字符组成。");
             }
 
             if (!entries.TryGetValue(input, out var candidates))
@@ -76,7 +76,7 @@ public static class SymbolDictionarySourceParser
                 var candidate = column.Trim();
                 if (candidate.Length is 0 or > MaxCandidateLength)
                 {
-                    throw CreateException(filePath, lineNumber, DictionaryResources.InvalidSymbolCandidate);
+                    throw CreateException(filePath, lineNumber, $"符号候选不能为空，长度不能超过 {MaxCandidateLength}。");
                 }
 
                 if (seenCandidates[input].Add(candidate))
@@ -84,7 +84,7 @@ public static class SymbolDictionarySourceParser
                     candidates.Add(candidate);
                     if (candidates.Count > MaxCandidatesPerInput)
                     {
-                        throw CreateException(filePath, lineNumber, DictionaryResources.PackageCountTooLarge);
+                        throw CreateException(filePath, lineNumber, $"同一符号输入码的候选数不能超过 {MaxCandidatesPerInput}。");
                     }
                 }
             }

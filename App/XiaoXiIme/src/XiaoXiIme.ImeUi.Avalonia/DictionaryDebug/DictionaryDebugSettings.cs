@@ -38,7 +38,7 @@ internal sealed class DictionaryDebugSettings : IDisposable
             (path ?? Path.Combine(Path.GetDirectoryName(formal)!, "debug-product-settings.json"));
         if (string.Equals(formal, isolated, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException(nameof(path));
+            throw new ArgumentException("调试配置不能使用正式配置文件路径。", nameof(path));
         }
 
         return isolated;
@@ -85,7 +85,7 @@ internal sealed class DictionaryDebugSettings : IDisposable
         };
         window.Observe(Read());
         window.SetAvailable(scheme is not null);
-        window.Message("DebugHint");
+        window.Message(LocalizedText.Current.Product.DebugHint);
         window.Show(owner);
     }
 
@@ -108,7 +108,7 @@ internal sealed class DictionaryDebugSettings : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         SettingsApplyTrace.Mark("ui-apply-start", started);
         target.SetBusy(true);
-        target.Message("Saving");
+        target.Message(LocalizedText.Current.Product.Saving);
         try
         {
             var original = owner.CaptureSettingsSession();
@@ -125,7 +125,7 @@ internal sealed class DictionaryDebugSettings : IDisposable
                 );
                 if (dictionary.InputScheme != nextScheme)
                 {
-                    target.Message("PackageUnavailable");
+                    target.Message(LocalizedText.Current.Product.PackageUnavailable);
                     return false;
                 }
 
@@ -145,7 +145,7 @@ internal sealed class DictionaryDebugSettings : IDisposable
             SettingsApplyTrace.Mark("store-commit-end", started);
             if (result.Error != ImeProductSettingsError.None)
             {
-                target.Message(result.Error.ToString());
+                target.Message(ProductSettingsWindow.GetErrorText(result.Error));
                 return false;
             }
 
@@ -160,13 +160,13 @@ internal sealed class DictionaryDebugSettings : IDisposable
                 (() => SettingsApplyTrace.Mark("dispatcher-response", started));
             scheme = nextScheme;
             target.Saved(Read());
-            target.Message("DebugSaved");
+            target.Message(LocalizedText.Current.Product.DebugSaved);
             return true;
         }
         catch (DictionaryPackageException exception)
         {
             System.Diagnostics.Trace.WriteLine(exception);
-            target.Message("PackageUnavailable");
+            target.Message(LocalizedText.Current.Product.PackageUnavailable);
             return false;
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)

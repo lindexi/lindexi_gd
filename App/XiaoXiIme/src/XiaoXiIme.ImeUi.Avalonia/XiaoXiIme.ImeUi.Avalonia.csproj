@@ -9,6 +9,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <AvaloniaResource Include="Assets\ControlCenter\Keyboard.png" />
+    <AvaloniaResource Include="Assets\XiaoXiIme.ico" />
+    <AvaloniaResource Include="Assets\XiaoXiIme.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DotNetCampus.CommandLine" Version="4.2.0" />
+    <PackageReference Include="DotNetCampus.SourceLocalizations" Version="0.1.1-alpha.9" />
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.7" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.7" />

@@ -34,7 +34,7 @@ internal static class DictionaryPackageFormat
         var bytes = Encoding.UTF8.GetBytes(value);
         if (bytes.Length > MaxStringUtf8Bytes)
         {
-            throw new InvalidDataException(DictionaryResources.PackageStringTooLong);
+            throw new InvalidDataException($"词库字段的 UTF-8 长度为 {bytes.Length} 字节，超过上限 {MaxStringUtf8Bytes} 字节。");
         }
 
         writer.Write(bytes.Length);

@@ -27,12 +27,12 @@ internal sealed class DictionaryDebugWindow : Window
 
     private readonly Button previousPage = new()
     {
-        Name = "DictionaryDebugPreviousPage", Content = DebugResources.PreviousPage, Focusable = false,
+        Name = "DictionaryDebugPreviousPage", Content = LocalizedText.Current.Debug.PreviousPage, Focusable = false,
         IsEnabled = false
     };
 
     private readonly Button nextPage = new()
-        { Name = "DictionaryDebugNextPage", Content = DebugResources.NextPage, Focusable = false, IsEnabled = false };
+        { Name = "DictionaryDebugNextPage", Content = LocalizedText.Current.Debug.NextPage, Focusable = false, IsEnabled = false };
 
     private DictionaryDebugSession? session;
     private readonly SemaphoreSlim keyQueue = new(1, 1);
@@ -47,7 +47,7 @@ internal sealed class DictionaryDebugWindow : Window
     internal DictionaryDebugWindow(string? settingsPath = null, bool openSettings = false, string? packagePath = null)
     {
         this.packagePath = packagePath;
-        Title = DebugResources.WindowTitle;
+        Title = LocalizedText.Current.Debug.WindowTitle;
         Width = 800;
         Height = 640;
         MinHeight = 360;
@@ -56,8 +56,8 @@ internal sealed class DictionaryDebugWindow : Window
             Margin = new Thickness(16),
             RowDefinitions = new RowDefinitions("Auto,3*,Auto,2*"),
         };
-        var outputLabel = new TextBlock { Text = DebugResources.OutputLabel, Margin = new Thickness(0, 0, 0, 6) };
-        var logLabel = new TextBlock { Text = DebugResources.LogLabel, Margin = new Thickness(0, 0, 0, 6) };
+        var outputLabel = new TextBlock { Text = LocalizedText.Current.Debug.OutputLabel, Margin = new Thickness(0, 0, 0, 6) };
+        var logLabel = new TextBlock { Text = LocalizedText.Current.Debug.LogLabel, Margin = new Thickness(0, 0, 0, 6) };
         var splitter = new GridSplitter
         {
             Height = 10,
@@ -74,7 +74,7 @@ internal sealed class DictionaryDebugWindow : Window
         Grid.SetRow(logPanel, 3);
         var toolbar = new StackPanel { Orientation = global::Avalonia.Layout.Orientation.Horizontal, Spacing = 12 };
         var settingsButton = new Button
-            { Name = "DictionaryDebugSettings", Content = ProductResources.Text("Settings") };
+            { Name = "DictionaryDebugSettings", Content = LocalizedText.Current.Product.Settings };
         global::Avalonia.Automation.AutomationProperties.SetAutomationId(settingsButton, settingsButton.Name);
         global::Avalonia.Automation.AutomationProperties.SetAutomationId(previousPage, previousPage.Name);
         global::Avalonia.Automation.AutomationProperties.SetAutomationId(nextPage, nextPage.Name);
@@ -195,9 +195,9 @@ internal sealed class DictionaryDebugWindow : Window
     {
         var packagePath = DictionaryPackageLocations.ResolvePackageDirectory
             (this.packagePath);
-        Title = DebugResources.LoadingTitle;
-        AppendLog(string.Format(DebugResources.PackagePath, packagePath));
-        AppendLog(DebugResources.LoadingTitle);
+        Title = LocalizedText.Current.Debug.LoadingTitle;
+        AppendLog(LocalizedText.Current.Debug.PackagePath.ToString(packagePath));
+        AppendLog(LocalizedText.Current.Debug.LoadingTitle);
         try
         {
             var initialRuleMask = settings.InitialRuleMask;
@@ -217,8 +217,8 @@ internal sealed class DictionaryDebugWindow : Window
             session = prepared.Session;
             settings.SetScheme(prepared.Scheme);
             UpdatePagingControls();
-            Title = DebugResources.WindowTitle;
-            AppendLog(DebugResources.LoadSucceeded);
+            Title = LocalizedText.Current.Debug.WindowTitle;
+            AppendLog(LocalizedText.Current.Debug.LoadSucceeded);
             if (!log.IsKeyboardFocusWithin)
             {
                 output.Focus();
@@ -228,9 +228,9 @@ internal sealed class DictionaryDebugWindow : Window
         {
             if (!closed)
             {
-                Title = DebugResources.LoadFailedTitle;
+                Title = LocalizedText.Current.Debug.LoadFailedTitle;
                 AppendLog(exception.ToString());
-                AppendLog(DebugResources.PackageHint);
+                AppendLog(LocalizedText.Current.Debug.PackageHint);
             }
         }
     }

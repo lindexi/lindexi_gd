@@ -48,7 +48,7 @@ public static class DictionaryPackageLoader
         if (!dictionary.Query(new("ni", int.MaxValue)).Any(candidate => candidate.Text == "你") ||
             !shapes.Any(shape => shape.Text == "你" && shape.ShapeCode.Length >= 2))
         {
-            throw new DictionaryPackageException(distributionRoot, DictionaryResources.InvalidReleaseDictionaryProbe);
+            throw new DictionaryPackageException(distributionRoot, "发布词库校验失败：“你”必须能通过 ni 查到，且墨奇形码至少有两位。");
         }
 
         lock (Shared)
@@ -77,7 +77,7 @@ public static class DictionaryPackageLoader
             var decomposition = ReadString(reader);
             if (code.Any(c => c is < 'a' or > 'z'))
             {
-                throw new InvalidDataException(DictionaryResources.InvalidShapeCode);
+                throw new InvalidDataException($"形码分片第 {i + 1} 条记录的编码包含小写英文字母以外的字符。");
             }
 
             entries[i] = new(text, code, decomposition);
@@ -93,19 +93,19 @@ public static class DictionaryPackageLoader
         using var stream = File.OpenRead(manifestPath);
         if (stream.Length > DictionaryPackageFormat.MaxManifestBytes)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidManifestLength);
+            throw new InvalidDataException($"词库清单大小超过 {DictionaryPackageFormat.MaxManifestBytes} 字节。");
         }
 
         var manifest = JsonSerializer.Deserialize<DictionaryPackageManifest>(stream, DictionaryPackageFormat.JsonOptions);
         if (manifest is null || manifest.FormatVersion != DictionaryPackageManifest.CurrentFormatVersion ||
             manifest.PackageKind != DictionaryPackageManifest.ExpectedPackageKind)
         {
-            throw new InvalidDataException(DictionaryResources.UnsupportedPackageVersion);
+            throw new InvalidDataException("词库清单为空，或词库包的格式版本或类型不受支持。");
         }
 
         if (manifest.Shards is not { Count: 2 } || manifest.Counts is null)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidManifest);
+            throw new InvalidDataException("词库清单必须包含两个分片及词条计数信息。");
         }
 
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -118,14 +118,14 @@ public static class DictionaryPackageLoader
             var shard = manifest.Shards.FirstOrDefault(item => item is not null && item.Role == role);
             if (shard is null || shard.Path != file)
             {
-                throw new InvalidDataException(DictionaryResources.InvalidShardSet);
+                throw new InvalidDataException($"词库清单缺少 {role} 分片，或其路径不是“{file}”。");
             }
 
             var filePath = Path.Combine(path, file);
             if (shard.Length < 0 || shard.Length > DictionaryPackageFormat.MaxShardBytes ||
                 new FileInfo(filePath).Length != shard.Length)
             {
-                throw new InvalidDataException(DictionaryResources.InvalidShardLength);
+                throw new InvalidDataException($"分片“{file}”的声明长度超出允许范围或与文件大小不符。");
             }
 
             files.Add(role, filePath);
@@ -138,7 +138,7 @@ public static class DictionaryPackageLoader
         var entries = new ImePhoneticEntry[ReadCount(reader, DictionaryPackageFormat.MaxCandidates)];
         if (entries.Length == 0 || entries.Length != inspection.Manifest.Counts.Candidates)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
+            throw new InvalidDataException($"音码词条数必须大于零且与清单一致，实际为 {entries.Length}，清单为 {inspection.Manifest.Counts.Candidates}。");
         }
 
         var previous = string.Empty;
@@ -149,7 +149,7 @@ public static class DictionaryPackageLoader
             var frequency = reader.ReadInt32();
             if (frequency < 0 || !ImeLexiconValidator.IsReading(reading) || string.CompareOrdinal(previous, reading) > 0)
             {
-                throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
+                throw new InvalidDataException($"第 {i + 1} 条音码词条的词频为负、读音无效或读音顺序错误。");
             }
 
             entries[i] = new(text, reading, frequency);
@@ -164,7 +164,7 @@ public static class DictionaryPackageLoader
             if (alias.Input.Any(c => c is < 'a' or > 'z') || !readings.Find(alias.CanonicalReading, false)
                     .Any(index => entries[index].Text == alias.Text))
             {
-                throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
+                throw new InvalidDataException($"第 {i + 1} 条查询别名的输入码无效或找不到对应的音码词条。");
             }
 
             aliases[i] = alias;
@@ -175,7 +175,7 @@ public static class DictionaryPackageLoader
         var symbolCount = ReadCount(symbolReader, DictionaryPackageFormat.MaxCandidates);
         if (symbolCount != inspection.Manifest.Counts.SymbolInputs)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
+            throw new InvalidDataException($"符号输入码数量为 {symbolCount}，与清单中的 {inspection.Manifest.Counts.SymbolInputs} 不符。");
         }
 
         var symbols = new Dictionary<string, IReadOnlyList<ImeCandidate>>(symbolCount, StringComparer.Ordinal);
@@ -190,7 +190,7 @@ public static class DictionaryPackageLoader
 
             if (candidates.Length == 0 || !symbols.TryAdd(input, candidates))
             {
-                throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
+                throw new InvalidDataException($"符号分片第 {i + 1} 条记录缺少候选或输入码重复。");
             }
         }
 
@@ -220,7 +220,7 @@ public static class DictionaryPackageLoader
                 !reader.ReadBytes(magic.Length).AsSpan().SequenceEqual(magic) ||
                 reader.ReadInt32() != DictionaryPackageFormat.ShardVersion)
             {
-                throw new InvalidDataException(DictionaryResources.InvalidShardMagic);
+                throw new InvalidDataException($"词库分片“{path}”过大、文件头标识错误或版本不受支持。");
             }
 
             return reader;
@@ -235,7 +235,7 @@ public static class DictionaryPackageLoader
     private static int ReadCount(BinaryReader reader, int maximum)
     {
         var count = reader.ReadInt32();
-        return count >= 0 && count <= maximum ? count : throw new InvalidDataException(DictionaryResources.InvalidPackageCount);
+        return count >= 0 && count <= maximum ? count : throw new InvalidDataException($"词库分片中的计数 {count} 超出范围 0 至 {maximum}。");
     }
 
     private static string ReadString(BinaryReader reader)
@@ -244,7 +244,7 @@ public static class DictionaryPackageLoader
         var bytes = reader.ReadBytes(count);
         if (bytes.Length != count || count == 0)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidCandidateData);
+            throw new InvalidDataException($"词库字符串为空或不完整：声明 {count} 字节，实际读取 {bytes.Length} 字节。");
         }
 
         return new UTF8Encoding(false, true).GetString(bytes);
@@ -254,7 +254,7 @@ public static class DictionaryPackageLoader
     {
         if (reader.BaseStream.Position != reader.BaseStream.Length)
         {
-            throw new InvalidDataException(DictionaryResources.InvalidShardLength);
+            throw new InvalidDataException("词库分片末尾存在多余数据。");
         }
     }
 }

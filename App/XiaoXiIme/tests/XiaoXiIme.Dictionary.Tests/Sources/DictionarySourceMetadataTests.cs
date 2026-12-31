@@ -67,7 +67,7 @@ public class DictionarySourceMetadataTests
         using var reader = new StringReader("---\nname: core\n...\nbad");
         var exception = Assert.Throws<PhoneticDictionarySourceException>
             (() => PhoneticDictionarySourceParser.Parse(reader, "core.phonetic.tsv"));
-        Assert.Contains("(4)", exception.Message);
+        Assert.Contains("core.phonetic.tsv(4): 音码词条", exception.Message);
     }
 
     [Fact]

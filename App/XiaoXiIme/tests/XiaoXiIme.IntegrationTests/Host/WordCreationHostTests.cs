@@ -23,6 +23,41 @@ public class WordCreationHostTests(ProductionDictionaryFixture fixture)
         }
     }
 
+    [Theory(Timeout = 60_000)]
+    [InlineData("/zzc")]
+    [InlineData("/ck")]
+    [InlineData("/zc")]
+    public async Task EditorRequestEndsCommandWithoutCommitting(string command)
+    {
+        using var host = CreateHost();
+        var requests = 0;
+        host.WordEditorRequested += () => requests++;
+        await TypeAsync(host, command);
+        var result = await host.ProcessKeyAsync(new ImeKey(ImeKeyKind.Space));
+        Assert.Equal((1, true, false, (string?)null),
+            (requests, result.Handled, result.Snapshot.IsComposing, result.CommitText));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task NewWordUsesCharacterReadingsAndPersistsEditedPronunciation()
+    {
+        using (var host = CreateHost())
+        {
+            Assert.Equal("ni hao ni", await host.SuggestWordReadingAsync("你好你", CancellationToken.None));
+            Assert.True(await host.SaveWordAsync("你好你", "ni hao ni"));
+        }
+        using var reopened = CreateHost();
+        Assert.Contains(await reopened.QueryReverseConversionListAsync("你好你"), item => item.Reading == "nihaoni");
+        Assert.Equal("ni hao ni", await reopened.SuggestWordReadingAsync("你好你", CancellationToken.None));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task InvalidReadingIsNotRegistered()
+    {
+        using var host = CreateHost();
+        Assert.False(await host.SaveWordAsync("你好你", "ni 123 ni"));
+    }
+
     [Fact(Timeout = 60_000)]
     public async Task NaturalCodeWithAllFuzzyRulesFindsWordOnFirstPageAfterRestart()
     {

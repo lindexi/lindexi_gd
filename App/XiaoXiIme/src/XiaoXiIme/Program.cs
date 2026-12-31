@@ -8,7 +8,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         var openProductUi = args is ["ui", ..];
-        var useUi = args.Length == 0 || openProductUi || args[0] is "--experience" or "--dictionary-debug";
+        var useUi = args.Length == 0 || openProductUi || args[0] == "--dictionary-debug";
         if (!useUi)
         {
             AttachConsole(uint.MaxValue);

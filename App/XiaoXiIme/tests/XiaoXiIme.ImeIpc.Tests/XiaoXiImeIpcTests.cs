@@ -5,6 +5,17 @@ namespace XiaoXiIme.ImeIpc.Tests;
 
 public class XiaoXiImeIpcTests
 {
+    [Theory]
+    [InlineData(ProductUiCommand.Settings)]
+    [InlineData(ProductUiCommand.About)]
+    public void ProductUiNotification_PreservesNavigationCommand(ProductUiCommand command)
+    {
+        var notification = new ProductUiNotification(command);
+        var type = XiaoXiImeIpcJsonSerializerContext.Default.ProductUiNotification;
+        var json = JsonSerializer.Serialize(notification, type);
+        Assert.Equal(notification, JsonSerializer.Deserialize(json, type));
+    }
+
     [Fact]
     public void Routes_AreStableDirectRouteNames()
     {

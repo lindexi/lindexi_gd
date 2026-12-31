@@ -9,16 +9,16 @@ namespace XiaoXiIme.IntegrationTests;
 public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task WhenStartingWithoutProductArgumentsThenCreatesExperienceWindow(bool explicitExperience)
+    [InlineData(false, nameof(ControlCenterWindow))]
+    [InlineData(true, "DictionaryDebugWindow")]
+    public async Task WhenStartingStandaloneThenCreatesRequestedWindow(bool dictionaryDebug, string expectedWindow)
     {
         await fixture.Session.Dispatch
         (
             () =>
             {
                 var lifetime = new ClassicDesktopStyleApplicationLifetime
-                    { Args = explicitExperience ? ["--experience"] : [] };
+                    { Args = dictionaryDebug ? ["--dictionary-debug"] : [] };
                 var app = new App
                 {
                     ApplicationLifetime = lifetime,
@@ -31,7 +31,7 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
                 try
                 {
                     app.OnFrameworkInitializationCompleted();
-                    Assert.Equal("DictionaryDebugWindow", lifetime.MainWindow?.GetType().Name);
+                    Assert.Equal(expectedWindow, lifetime.MainWindow?.GetType().Name);
                 }
                 finally
                 {
@@ -51,7 +51,7 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
         (
             () =>
             {
-                var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = [] };
+                var lifetime = CreateDebugLifetime();
                 var app = new App { ApplicationLifetime = lifetime, ExperienceSettingsPath = path };
                 try
                 {
@@ -78,8 +78,8 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
                     Path.GetTempPath(), "XiaoXiIme.ExperienceStartupTests", Guid.NewGuid().ToString("N"),
                     "settings.json"
                 );
-                var first = new ClassicDesktopStyleApplicationLifetime { Args = [] };
-                var second = new ClassicDesktopStyleApplicationLifetime { Args = [] };
+                var first = CreateDebugLifetime();
+                var second = CreateDebugLifetime();
                 try
                 {
                     new App { ApplicationLifetime = first, ExperienceSettingsPath = path }
@@ -104,8 +104,8 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
         (
             () =>
             {
-                var first = new ClassicDesktopStyleApplicationLifetime { Args = [] };
-                var second = new ClassicDesktopStyleApplicationLifetime { Args = [] };
+                var first = CreateDebugLifetime();
+                var second = CreateDebugLifetime();
                 try
                 {
                     new App { ApplicationLifetime = first, ExperienceSettingsPath = NewProfile() }
@@ -131,7 +131,7 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
         (
             () =>
             {
-                var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = [] };
+                var lifetime = CreateDebugLifetime();
                 new App { ApplicationLifetime = lifetime, ExperienceSettingsPath = path }
                     .OnFrameworkInitializationCompleted();
                 lifetime.MainWindow!.Close();
@@ -149,7 +149,7 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
         (
             () =>
             {
-                var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = [] };
+                var lifetime = CreateDebugLifetime();
                 try
                 {
                     new App { ApplicationLifetime = lifetime, ExperienceSettingsPath = path }
@@ -172,8 +172,8 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
         (
             () =>
             {
-                var failed = new ClassicDesktopStyleApplicationLifetime { Args = [] };
-                var reopened = new ClassicDesktopStyleApplicationLifetime { Args = [] };
+                var failed = CreateDebugLifetime();
+                var reopened = CreateDebugLifetime();
                 try
                 {
                     using (var writer = new XiaoXiIme.ImeHost.ProductSettingsStore(path))
@@ -195,6 +195,54 @@ public class ExperienceStartupTests(CandidateWindowScreenshotFixture fixture)
             }, CancellationToken.None
         );
     }
+
+    [Fact]
+    public async Task DictionaryCommandUsesExplicitSettingsPathWithSpaces()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "XiaoXiIme Debug", Guid.NewGuid().ToString("N"), "settings.json");
+        await fixture.Session.Dispatch(() =>
+        {
+            var lifetime = new ClassicDesktopStyleApplicationLifetime
+            {
+                Args = ["--dictionary-debug", "--debug-settings-path", path]
+            };
+            try
+            {
+                new App { ApplicationLifetime = lifetime, ExperienceSettingsPath = NewProfile() }.OnFrameworkInitializationCompleted();
+                Assert.Throws<IOException>(() => new XiaoXiIme.ImeHost.ProductSettingsStore(path));
+            }
+            finally
+            {
+                lifetime.MainWindow?.Close();
+            }
+        }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task InvalidDictionaryArgumentsDoNotAffectNextStartup()
+    {
+        await fixture.Session.Dispatch(() =>
+        {
+            var invalid = new ClassicDesktopStyleApplicationLifetime { Args = ["--dictionary-debug", "--debug-package-path", "relative"] };
+            var valid = CreateDebugLifetime();
+            var profile = NewProfile();
+            try
+            {
+                new App { ApplicationLifetime = invalid, ExperienceSettingsPath = profile }.OnFrameworkInitializationCompleted();
+                Assert.Equal("ExperienceStartupError", invalid.MainWindow?.Name);
+                new App { ApplicationLifetime = valid, ExperienceSettingsPath = profile }.OnFrameworkInitializationCompleted();
+                Assert.Equal("DictionaryDebugWindow", valid.MainWindow?.GetType().Name);
+            }
+            finally
+            {
+                invalid.MainWindow?.Close();
+                valid.MainWindow?.Close();
+            }
+        }, CancellationToken.None);
+    }
+
+    private static ClassicDesktopStyleApplicationLifetime CreateDebugLifetime() =>
+        new() { Args = ["--dictionary-debug"] };
 
     private static string NewProfile() => Path.Combine
         (Path.GetTempPath(), "XiaoXiIme.ExperienceStartupTests", Guid.NewGuid().ToString("N"), "settings.json");
