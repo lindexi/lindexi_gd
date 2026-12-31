@@ -11,6 +11,7 @@ using LightTextEditorPlus.Highlighters;
 using LightTextEditorPlus.Primitive;
 using LightTextEditorPlus.Core.Primitive;
 
+using SimpleWrite.Business.DocumentEditingModes;
 using SimpleWrite.Business.ShortcutManagers;
 using SimpleWrite.Business.Snippets;
 
@@ -29,7 +30,7 @@ namespace SimpleWrite.Business.TextEditors;
 /// </summary>
 internal sealed class SimpleWriteTextEditor : TextEditor
 {
-    public SimpleWriteTextEditor()
+    internal SimpleWriteTextEditor()
     {
         _dispatcherRequiring =
             new AvaloniaTextEditorDispatcherRequiring(ApplyHighlight, Dispatcher.UIThread,
@@ -53,8 +54,7 @@ internal sealed class SimpleWriteTextEditor : TextEditor
             Foreground = new SolidColorSkiaTextBrush(SKColors.Azure)
         });
 
-        SetDocumentHighlightDefinition(DocumentHighlightDefinition.Markdown);
-
+        RequestHighlight(rebuildHighlighter: true);
     }
 
     private readonly AvaloniaTextEditorDispatcherRequiring _dispatcherRequiring;
@@ -71,20 +71,23 @@ internal sealed class SimpleWriteTextEditor : TextEditor
 
     public CommandPatternManager? CommandPatternManager { get; init; }
 
-    public void SetDocumentHighlightDefinition(DocumentHighlightDefinition definition)
+    private DocumentEditingMode _documentEditingMode = DocumentEditingModeSelector.Default;
+
+    internal DocumentEditingMode DocumentEditingMode
     {
-        _documentHighlightDefinition = definition;
-        DocumentHighlighter = CreateDocumentHighlighter(definition);
-        _rebuildDocumentHighlighter = false;
-        _dispatcherRequiring.Require();
+        get => _documentEditingMode;
+        set
+        {
+            if (_documentEditingMode == value)
+            {
+                return;
+            }
+
+            _documentEditingMode = value;
+            DocumentHighlighter = null;
+            RequestHighlight(rebuildHighlighter: true);
+        }
     }
-
-    /// <summary>
-    /// 当前文档的高亮定义。
-    /// </summary>
-    internal DocumentHighlightDefinition DocumentHighlightDefinition => _documentHighlightDefinition;
-
-    private DocumentHighlightDefinition _documentHighlightDefinition = DocumentHighlightDefinition.Markdown;
 
     private void TextEditorCore_TextChanged(object? sender, EventArgs e)
     {
@@ -102,7 +105,7 @@ internal sealed class SimpleWriteTextEditor : TextEditor
         if (_rebuildDocumentHighlighter)
         {
             // Restored or replaced runs may no longer match the previous highlighter state.
-            DocumentHighlighter = CreateDocumentHighlighter(DocumentHighlightDefinition);
+            DocumentHighlighter = DocumentEditingMode.CreateHighlighter(this);
             _rebuildDocumentHighlighter = false;
         }
 
@@ -127,7 +130,6 @@ internal sealed class SimpleWriteTextEditor : TextEditor
 
     /// <summary>
     /// 当前文档的文件路径。用于图片粘贴策略推导图片保存目录。
-    /// 由 <see cref="ViewModels.EditorViewModel"/> 在创建编辑器和另存为时设置。
     /// </summary>
     internal FileInfo? DocumentFilePath { get; set; }
 
@@ -135,18 +137,6 @@ internal sealed class SimpleWriteTextEditor : TextEditor
     /// 获取或设置是否启用回车自动缩进。默认为 <see langword="true"/>。
     /// </summary>
     public bool IsAutoIndentEnabled { get; set; } = true;
-
-    private IDocumentHighlighter CreateDocumentHighlighter(DocumentHighlightDefinition definition)
-    {
-        return definition.Category switch
-        {
-            DocumentHighlightCategory.Markdown => new MarkdownDocumentHighlighter(this),
-            DocumentHighlightCategory.CSharp => new CSharpDocumentHighlighter(this),
-            DocumentHighlightCategory.Other => new OtherCodeDocumentHighlighter(this,
-                definition.LanguageId ?? throw new InvalidOperationException("Other highlighter requires language id.")),
-            _ => throw new ArgumentOutOfRangeException(nameof(definition))
-        };
-    }
 
     protected override TextEditorHandler CreateTextEditorHandler()
     {

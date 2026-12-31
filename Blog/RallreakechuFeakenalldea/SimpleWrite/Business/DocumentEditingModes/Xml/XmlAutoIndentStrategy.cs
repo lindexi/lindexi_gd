@@ -1,6 +1,8 @@
 using System;
 
-namespace SimpleWrite.Business.TextEditors.AutoIndentStrategies;
+using SimpleWrite.Business.TextEditors.AutoIndentStrategies;
+
+namespace SimpleWrite.Business.DocumentEditingModes.Xml;
 
 /// <summary>
 /// XML 文档的自动缩进策略。复制当前行前导空格，并根据标签嵌套层级增加或减少缩进。

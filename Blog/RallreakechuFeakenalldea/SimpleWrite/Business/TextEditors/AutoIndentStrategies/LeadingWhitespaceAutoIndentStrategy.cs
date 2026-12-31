@@ -3,9 +3,9 @@ using System;
 namespace SimpleWrite.Business.TextEditors.AutoIndentStrategies;
 
 /// <summary>
-/// Markdown 文档的自动缩进策略。仅复制当前行的前导空格。
+/// 继承光标前的行首空白。
 /// </summary>
-public class MarkdownAutoIndentStrategy : IAutoIndentStrategy
+internal sealed class LeadingWhitespaceAutoIndentStrategy : IAutoIndentStrategy
 {
     /// <inheritdoc />
     public string GetIndentText(string currentLineText, int caretColumnInLine)
