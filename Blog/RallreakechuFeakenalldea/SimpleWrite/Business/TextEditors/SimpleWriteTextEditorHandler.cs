@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
@@ -17,7 +17,6 @@ using LightTextEditorPlus.Editing;
 using LightTextEditorPlus.Highlighters;
 
 using SimpleWrite.Business.ShortcutManagers;
-using SimpleWrite.Business.TextEditors.AutoIndentStrategies;
 using SimpleWrite.Business.TextEditors.PasteStrategies;
 
 namespace SimpleWrite.Business.TextEditors;
@@ -169,7 +168,7 @@ class SimpleWriteTextEditorHandler : TextEditorHandler
         var caretColumnInLine = caretOffset - paragraphStartOffset;
         var currentLineText = paragraph.GetText();
 
-        var strategy = AutoIndentStrategySelector.GetStrategy(SimpleWriteTextEditor.DocumentHighlightDefinition);
+        var strategy = SimpleWriteTextEditor.DocumentEditingMode.AutoIndentStrategy;
         var indentText = strategy.GetIndentText(currentLineText, caretColumnInLine);
 
         if (indentText.Length == 0)
@@ -221,8 +220,7 @@ class SimpleWriteTextEditorHandler : TextEditorHandler
             return;
         }
 
-        var strategy = PasteStrategySelector.GetStrategy(
-            SimpleWriteTextEditor.DocumentHighlightDefinition);
+        var strategy = SimpleWriteTextEditor.DocumentEditingMode.PasteStrategy;
 
         if (strategy is null)
         {

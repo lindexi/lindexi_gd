@@ -3,7 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 
-namespace SimpleWrite.Business.TextEditors.PasteStrategies;
+namespace SimpleWrite.Business.DocumentEditingModes.Markdown;
 
 /// <summary>
 /// 图片路径模板渲染辅助类。负责占位符替换和编号计算。

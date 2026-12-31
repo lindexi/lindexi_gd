@@ -2,8 +2,8 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 
 using LightTextEditorPlus;
-using LightTextEditorPlus.Highlighters;
 
+using SimpleWrite.Business.DocumentEditingModes;
 using SimpleWrite.Business.FileHandlers;
 using SimpleWrite.Business.ShortcutManagers;
 using SimpleWrite.Business.Snippets;
@@ -238,8 +238,10 @@ public class EditorViewModel : ViewModelBase
             SnippetManager = SnippetManager,
             CommandPatternManager = MainViewModel.CommandPatternManager,
         };
-        textEditor.SetDocumentHighlightDefinition(DocumentHighlighterSelector.GetDocumentHighlightDefinition(editorModel.FileInfo));
-        textEditor.DocumentFilePath = editorModel.FileInfo;
+        if (editorModel.FileInfo is { } file)
+        {
+            AssociateFile(textEditor, file);
+        }
         textEditor.TextEditorCore.SetExitDebugMode();
 
         textEditor.TextEditorCore.TextChanged += (sender, args) =>
@@ -249,6 +251,12 @@ public class EditorViewModel : ViewModelBase
         };
 
         return textEditor;
+    }
+
+    private static void AssociateFile(SimpleWriteTextEditor editor, FileInfo file)
+    {
+        editor.DocumentFilePath = file;
+        editor.DocumentEditingMode = DocumentEditingModeSelector.FromExtension(file.Extension);
     }
 
     private void UpdateEditorModel(TextEditor textEditor, EditorModel editorModel)
@@ -350,8 +358,7 @@ public class EditorViewModel : ViewModelBase
         editorModel.FileInfo = saveFile;
         if (editorModel.TextEditor is SimpleWriteTextEditor textEditor)
         {
-            textEditor.SetDocumentHighlightDefinition(DocumentHighlighterSelector.GetDocumentHighlightDefinition(saveFile));
-            textEditor.DocumentFilePath = saveFile;
+            AssociateFile(textEditor, saveFile);
         }
         UpdateLastLocalDocumentDirectory(editorModel);
         await SaveEditorModelToFileAsync(editorModel, saveFile).ConfigureAwait(false);

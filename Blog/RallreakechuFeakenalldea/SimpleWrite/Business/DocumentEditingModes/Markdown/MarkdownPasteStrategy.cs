@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 
 using Avalonia.Input.Platform;
 
-namespace SimpleWrite.Business.TextEditors.PasteStrategies;
+using SimpleWrite.Business.TextEditors.PasteStrategies;
+
+namespace SimpleWrite.Business.DocumentEditingModes.Markdown;
 
 /// <summary>
 /// Markdown 文档的粘贴策略。拥有完整粘贴能力，支持图片粘贴（保存文件并插入引用）和纯文本粘贴。
