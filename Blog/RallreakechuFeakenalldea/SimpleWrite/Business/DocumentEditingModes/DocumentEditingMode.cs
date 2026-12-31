@@ -11,26 +11,19 @@ using SimpleWrite.Business.TextEditors.PasteStrategies;
 
 namespace SimpleWrite.Business.DocumentEditingModes;
 
-internal abstract class DocumentEditingMode
+internal abstract class DocumentEditingMode(string name, IReadOnlyList<string> extensions)
 {
     private static readonly IAutoIndentStrategy DefaultAutoIndentStrategy = new LeadingWhitespaceAutoIndentStrategy();
 
-    protected DocumentEditingMode(string name, IReadOnlyList<string> extensions,
-        IAutoIndentStrategy? autoIndentStrategy = null, IPasteStrategy? pasteStrategy = null)
-    {
-        Name = name;
-        Extensions = extensions;
-        AutoIndentStrategy = autoIndentStrategy ?? DefaultAutoIndentStrategy;
-        PasteStrategy = pasteStrategy;
-    }
+    internal string Name { get; } = name;
 
-    internal string Name { get; }
+    internal IReadOnlyList<string> Extensions { get; } = extensions;
 
-    internal IReadOnlyList<string> Extensions { get; }
+    internal IAutoIndentStrategy AutoIndentStrategy { get; init; } = DefaultAutoIndentStrategy;
 
-    internal IAutoIndentStrategy AutoIndentStrategy { get; }
+    internal IPasteStrategy? PasteStrategy { get; init; }
 
-    internal IPasteStrategy? PasteStrategy { get; }
+    internal CommentStrategy? Comments { get; init; }
 
     internal ShortcutManager Shortcuts { get; } = new();
 

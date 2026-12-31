@@ -1,4 +1,4 @@
-﻿using Avalonia.Input;
+using Avalonia.Input;
 using LightTextEditorPlus;
 using SimpleWrite.Business.TextEditors;
 using SimpleWrite.ViewModels;
@@ -59,6 +59,14 @@ static class ShortcutManagerHelper
 
             var wordSelection = textEditor.GetCurrentCaretOffsetWord();
             textEditor.CurrentSelection = wordSelection;
+        });
+
+        shortcutManager.AddShortcut(KeyModifiers.Control, Key.OemQuestion, "ToggleComment", context =>
+        {
+            if (context.CurrentTextEditor is SimpleWriteTextEditor { IsEditable: true } editor)
+            {
+                editor.DocumentEditingMode.Comments?.Toggle(editor);
+            }
         });
 
         shortcutManager.AddShortcut(KeyModifiers.Control, Key.Back, "DeleteForwardWord", context =>

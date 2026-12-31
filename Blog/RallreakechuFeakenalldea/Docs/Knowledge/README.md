@@ -13,6 +13,7 @@
 | Copilot SendMessage 如何拆成可立即返回的分阶段结果 | `Design/Copilot-SendMessage-Staged-Result.md` |
 | Copilot 流式思考、工具调用和正文为何改成消息片段集合 | `Design/Copilot-Streaming-Message-Items-And-Workspace-Tools-Async.md` |
 | Copilot 工具调用如何接入人工审批按钮与执行等待 | `Design/Copilot-Streaming-Message-Items-And-Workspace-Tools-Async.md` |
+| 编辑模式如何扩展 Ctrl+/ 和其他可选能力 | `Design/Document-Editing-Mode-Strategies.md` |
 | 代码着色三分类与扩展名路由如何工作 | `Avalonia/Code-Highlighting-Categories-And-Extensions.md` |
 | Markdown 输入卡顿如何调查与自动化测量 | `Avalonia/Markdown-Highlighting-Performance.md` |
 | 如何在其他项目复用文本着色性能优化经验 | `Workflow/Text-Highlighting-Performance-Optimization-Playbook.md` |
